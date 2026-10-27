@@ -52,9 +52,16 @@ export interface AuditSink {
   decisionForwarded(sender: DeviceIdentity, decisionHash: string): void;
   /** At least one push service accepted a push for this phone. */
   pushSent(userId: string, phoneDeviceId: string): void;
+  /** An account quota (P-5) refused traffic; written once per window, never with a payload. */
+  quotaExceeded(
+    userId: string,
+    deviceId: string,
+    quota: 'bytes' | 'pending' | 'commands' | 'push',
+  ): void;
 }
 
 export const ignoreAudit: AuditSink = {
   decisionForwarded: () => undefined,
   pushSent: () => undefined,
+  quotaExceeded: () => undefined,
 };

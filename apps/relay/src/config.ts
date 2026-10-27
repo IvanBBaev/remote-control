@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { parseApnsKey } from './adapters/apns-sender.js';
+import { DEFAULT_ACCOUNT_QUOTAS, type AccountQuotaLimits } from './core/account-quotas.js';
 import { parseSentryDsn, type SentryDsn } from './core/sentry-dsn.js';
 
 /** Empty strings in the environment mean "unset" (Railway and compose both produce them). */
@@ -61,6 +62,11 @@ const EnvSchema = z
     RC_SPIKE: optional(z.enum(['0', '1'])),
     /** `pg` shares devices across relay processes over Postgres NOTIFY (ADR 0012); production default. */
     RC_HUB: optional(z.enum(['local', 'pg'])),
+    /** Per-account quotas (P-5); unset = the defaults in `core/account-quotas.ts`. */
+    RC_QUOTA_BYTES_PER_DAY: optional(z.coerce.number().int().min(1)),
+    RC_QUOTA_PENDING_PER_MACHINE: optional(z.coerce.number().int().min(1)),
+    RC_QUOTA_COMMANDS_PER_HOUR: optional(z.coerce.number().int().min(1)),
+    RC_QUOTA_PUSH_PER_HOUR: optional(z.coerce.number().int().min(1)),
     /** Sentry project DSN (D16); unset disables error reporting. */
     RC_SENTRY_DSN: optional(
       z.string().refine((value) => parseSentryDsn(value) !== null, 'must be an https Sentry DSN'),
@@ -207,6 +213,8 @@ export interface Config {
   readonly sentry: SentryDsn | undefined;
   /** `local`: one replica holds every socket; `pg`: replicas share them (ADR 0012). */
   readonly hub: 'local' | 'pg';
+  /** Per-account quotas (P-5). */
+  readonly quotas: AccountQuotaLimits;
 }
 
 /** Thrown when the environment is invalid; the message names variables, never values. */
@@ -262,6 +270,12 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     adminToken: e.RC_ADMIN_TOKEN,
     // A deploy overlaps the old and the new process (RV-RLY-01): production shares the hub.
     hub: e.RC_HUB ?? (e.NODE_ENV === 'production' ? 'pg' : 'local'),
+    quotas: {
+      bytesPerDay: e.RC_QUOTA_BYTES_PER_DAY ?? DEFAULT_ACCOUNT_QUOTAS.bytesPerDay,
+      pendingPerMachine: e.RC_QUOTA_PENDING_PER_MACHINE ?? DEFAULT_ACCOUNT_QUOTAS.pendingPerMachine,
+      commandsPerHour: e.RC_QUOTA_COMMANDS_PER_HOUR ?? DEFAULT_ACCOUNT_QUOTAS.commandsPerHour,
+      pushPerHour: e.RC_QUOTA_PUSH_PER_HOUR ?? DEFAULT_ACCOUNT_QUOTAS.pushPerHour,
+    },
     sentry:
       e.RC_SENTRY_DSN === undefined ? undefined : (parseSentryDsn(e.RC_SENTRY_DSN) ?? undefined),
   };

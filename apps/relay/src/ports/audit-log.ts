@@ -1,7 +1,13 @@
 import type { DeviceKind } from './device-directory.js';
 
 /** Audit events the relay core writes outside a store transaction (M1-13, 03 W12). */
-export type RelayAuditEvent = 'decision_forwarded' | 'push_sent';
+export type RelayAuditEvent =
+  | 'decision_forwarded'
+  | 'push_sent'
+  | 'quota_bytes'
+  | 'quota_pending'
+  | 'quota_commands'
+  | 'quota_push';
 
 /** One `audit_log` row: event, user, device, time — no bodies (02 §5.6, D19). */
 export interface AuditRow {

@@ -26,6 +26,7 @@ import { AuditRecorder } from './core/audit-recorder.js';
 import { DecisionVerifier } from './core/decision-verifier.js';
 import { RevocationService } from './core/revocation-service.js';
 import { DrainState } from './core/drain-state.js';
+import { AccountQuotas } from './core/account-quotas.js';
 import { DEVICE_CAP } from './core/hub-limits.js';
 import { LocalHub } from './core/local-hub.js';
 import { PairingService } from './core/pairing-service.js';
@@ -147,6 +148,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
   const revocationStore = db && createDrizzleDeviceRevocations(db.orm);
   const auditLog = db && createDrizzleAuditLog(db.orm);
   const audit = auditLog && new AuditRecorder({ clock, store: auditLog, logger });
+  const quotas = new AccountQuotas(clock, config.quotas);
   const pushStore =
     db && (config.push || config.apns) ? createDrizzlePushSubscriptionStore(db.orm) : undefined;
   const apns =
@@ -166,6 +168,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
         ...(config.push && { push: createWebPushSender(config.push) }),
         ...(apns && { apns }),
         logger,
+        quotas,
         ...(audit && { audit }),
       }),
       store: pushStore,
@@ -222,6 +225,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
           logger,
           commandGate: decisions,
           revocations: revocationStore,
+          quotas,
           ...(push && { pending: push.notifier }),
           ...(audit && { audit }),
         }),

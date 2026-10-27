@@ -525,6 +525,7 @@ function replica(c: Cluster): { hub: NotifyHub; router: RelayRouter } {
     audit: {
       decisionForwarded: vi.fn<AuditSink['decisionForwarded']>(),
       pushSent: vi.fn<AuditSink['pushSent']>(),
+      quotaExceeded: vi.fn<AuditSink['quotaExceeded']>(),
     },
     logger: createLogger({ level: 'info', destination: c.logs }),
   });

@@ -1,6 +1,7 @@
 // eslint-disable-next-line no-restricted-imports -- test keys for the APNs .p8 (node:crypto adapter).
 import { generateKeyPairSync } from 'node:crypto';
 
+import { DEFAULT_ACCOUNT_QUOTAS } from './core/account-quotas.js';
 import { describe, expect, it } from 'vitest';
 
 import { ConfigError, loadConfig } from './config.js';
@@ -23,6 +24,7 @@ describe('loadConfig', () => {
       sentry: undefined,
       spike: false,
       hub: 'local',
+      quotas: DEFAULT_ACCOUNT_QUOTAS,
     });
   });
 
@@ -184,6 +186,11 @@ describe('loadConfig', () => {
     expect(loadConfig({ RC_DATABASE_URL: url, RC_HUB: 'pg' }).hub).toBe('pg');
     expect(loadConfig({ DATABASE_URL: url, RC_HUB: 'pg' }).hub).toBe('pg');
     expect(loadConfig({ RC_HUB: 'local' }).hub).toBe('local');
+    expect(loadConfig({}).quotas.pendingPerMachine).toBe(100);
+    expect(
+      loadConfig({ RC_QUOTA_PENDING_PER_MACHINE: '5', RC_QUOTA_PUSH_PER_HOUR: '7' }).quotas,
+    ).toMatchObject({ pendingPerMachine: 5, pushPerHour: 7 });
+    expect(() => loadConfig({ RC_QUOTA_BYTES_PER_DAY: '0' })).toThrow(/RC_QUOTA_BYTES_PER_DAY/);
     expect(() => loadConfig({ RC_HUB: 'pg' })).toThrow(/RC_HUB/);
     expect(() => loadConfig({ RC_HUB: 'redis' })).toThrow(/RC_HUB/);
   });

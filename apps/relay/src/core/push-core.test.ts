@@ -7,9 +7,10 @@ import type {
   PushSubscriptionRecord,
   PushSubscriptionStore,
 } from '../ports/push-subscription-store.js';
-import type { UndeliveredEnvelope } from '../ports/relay-seams.js';
+import type { AuditSink, UndeliveredEnvelope } from '../ports/relay-seams.js';
 import { createFakeTime } from '../testing/fake-time.js';
 import { isKnownPushService } from './push-endpoint.js';
+import { AccountQuotas } from './account-quotas.js';
 import { PushNotifier, type PushLimits } from './push-notifier.js';
 import {
   encodePendingPayload,
@@ -127,8 +128,16 @@ function device(id: string, kind: DeviceRecord['kind'], extra: Partial<DeviceRec
   };
 }
 
-function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?: boolean } = {}) {
+function setup(
+  options: {
+    limits?: PushLimits;
+    result?: PushResult;
+    withoutApns?: boolean;
+    quotas?: Pick<AccountQuotas, 'push'>;
+  } = {},
+) {
   const pushSent = vi.fn<(userId: string, phoneDeviceId: string) => void>();
+  const quotaExceeded = vi.fn<AuditSink['quotaExceeded']>();
   const time = createFakeTime();
   const logs = createMemoryDestination();
   const logger = createLogger({ level: 'debug', destination: logs });
@@ -171,7 +180,8 @@ function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?
     push: { send },
     ...(options.withoutApns === true ? {} : { apns: { send: apnsSend } }),
     logger,
-    audit: { pushSent },
+    audit: { pushSent, quotaExceeded },
+    ...(options.quotas === undefined ? {} : { quotas: options.quotas }),
     ...(options.limits === undefined ? {} : { limits: options.limits }),
   });
   const request = (n: number, extra: Partial<UndeliveredEnvelope> = {}): UndeliveredEnvelope => ({
@@ -197,6 +207,7 @@ function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?
     notifier,
     request,
     pushSent,
+    quotaExceeded,
   };
 }
 
@@ -311,6 +322,22 @@ describe('PushNotifier with APNs subscriptions (M4-05, D5)', () => {
 });
 
 describe('PushNotifier (M0-12, D4, D5)', () => {
+  it('stops pushing past the account hourly quota and audits it once (P-5)', async () => {
+    const time = createFakeTime();
+    const quotas = new AccountQuotas(time.clock, {
+      bytesPerDay: 1,
+      pendingPerMachine: 1,
+      commandsPerHour: 1,
+      pushPerHour: 2,
+    });
+    const h = setup({ quotas });
+    for (const n of [1, 2, 3, 4]) h.notifier.undelivered(h.request(n));
+    await h.notifier.idle();
+    expect(h.send).toHaveBeenCalledTimes(2);
+    expect(h.quotaExceeded.mock.calls).toEqual([[USER, PHONE, 'push']]);
+    expect(h.logs.lines().join('\n')).toContain('"why":"quota"');
+  });
+
   it('writes one push_sent audit row per notified phone, none when nothing was sent (M1-13)', async () => {
     const sent = setup();
     sent.subscriptions.push({ ...sent.subscriptions[0]!, id: 'sub-2' });
@@ -442,6 +469,18 @@ describe('PushNotifier (M0-12, D4, D5)', () => {
     notifier.undelivered(envelope);
     await notifier.idle();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('charges the account push quota once for a push and its retry (P-5)', async () => {
+    const push = vi.fn<AccountQuotas['push']>(() => ({ ok: true }));
+    const { notifier, send, request, time } = setup({ quotas: { push } });
+    send.mockResolvedValueOnce({ kind: 'failed', status: 503 });
+    notifier.undelivered(request(1));
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(3000);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledTimes(1);
   });
 
   it('two retries never happen for one rid', async () => {

@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 
 import type { AuditLogStore, AuditRow } from '../ports/audit-log.js';
 import type { DeviceIdentity } from '../ports/device-directory.js';
+import type { QuotaName } from './account-quotas.js';
 import type { AuditSink } from '../ports/relay-seams.js';
 
 export interface AuditRecorderDeps {
@@ -34,6 +35,10 @@ export class AuditRecorder implements AuditSink {
 
   pushSent(userId: string, phoneDeviceId: string): void {
     this.#write({ userId, deviceId: phoneDeviceId, event: 'push_sent', at: this.deps.clock.now() });
+  }
+
+  quotaExceeded(userId: string, deviceId: string, quota: QuotaName): void {
+    this.#write({ userId, deviceId, event: `quota_${quota}`, at: this.deps.clock.now() });
   }
 
   /** Resolves once every write started so far has finished (tests, shutdown). */

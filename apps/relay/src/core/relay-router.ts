@@ -16,6 +16,7 @@ import {
   type CommandGate,
   type PendingRequestSink,
 } from '../ports/relay-seams.js';
+import type { AccountQuotas, QuotaName, QuotaVerdict } from './account-quotas.js';
 import { AckTracker } from './ack-tracker.js';
 import { DeviceSession, type DeviceSessionDeps, type SocketEvents } from './device-session.js';
 
@@ -29,6 +30,8 @@ export interface RelayRouterDeps extends DeviceSessionDeps {
   readonly commandGate?: CommandGate;
   readonly pending?: PendingRequestSink;
   readonly audit?: AuditSink;
+  /** Per-account abuse bounds (P-5); none when absent. */
+  readonly quotas?: AccountQuotas;
 }
 
 /** Counters for metrics and tests; headers only (I3). */
@@ -168,6 +171,7 @@ export class RelayRouter {
       sender.error('expired', envelope.id, 'envelope expired');
       return;
     }
+    if (!this.#withinQuotas(sender, envelope, text)) return;
     if (envelope.cls === 'command') {
       // The gate may answer asynchronously (ADR 0016); DeviceSession routes one frame at a
       // time, so a command is not overtaken by the sender's next frame.
@@ -202,6 +206,7 @@ export class RelayRouter {
         sender.error('unverified', envelope.id, 'decision not verified');
         return;
       }
+      if (envelope.to !== null) this.deps.quotas?.userActed(envelope.to);
     }
     if (envelope.to === null) {
       for (const peer of this.deps.hub.connections(identity.userId)) {
@@ -240,6 +245,43 @@ export class RelayRouter {
       'envelope for a device outside the user dropped',
     );
     sender.error('unknown_device', envelope.id, 'unknown recipient');
+  }
+
+  /** Charges the account's quotas (P-5); a refusal is answered `rate_limited` and audited once. */
+  #withinQuotas(sender: DeviceSession, envelope: Envelope, text: string): boolean {
+    const quotas = this.deps.quotas;
+    if (quotas === undefined) return true;
+    const { identity } = sender;
+    const checks: [QuotaName, () => QuotaVerdict][] = [
+      ['bytes', () => quotas.bytes(identity.userId, Buffer.byteLength(text))],
+    ];
+    if (envelope.cls === 'command')
+      checks.push(['commands', () => quotas.command(identity.userId)]);
+    if (envelope.cls === 'request') {
+      checks.push([
+        'pending',
+        () => quotas.requestOpened(identity.deviceId, envelope.to, envelope.id, envelope.expiresAt),
+      ]);
+    }
+    for (const [quota, check] of checks) {
+      const verdict = check();
+      if (verdict.ok) continue;
+      if (verdict.first) {
+        this.#audit.quotaExceeded(identity.userId, identity.deviceId, quota);
+        this.deps.logger.warn(
+          {
+            event: 'quota_exceeded',
+            quota,
+            user_id: identity.userId,
+            device_id: identity.deviceId,
+          },
+          'account quota exceeded',
+        );
+      }
+      sender.error('rate_limited', envelope.id, `${quota} quota exceeded`);
+      return false;
+    }
+    return true;
   }
 
   /** @internal Forwards the recipient's `ack` to each original sender (D4). */

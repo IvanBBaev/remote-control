@@ -11,6 +11,7 @@ import type { AuditSink, PendingRequestSink, UndeliveredEnvelope } from '../port
 import type { Timer } from '../ports/timer.js';
 import type { TrackedDelivery } from './ack-tracker.js';
 import { apnsExpiration, encodeApnsAlert } from './apns-payload.js';
+import type { AccountQuotas } from './account-quotas.js';
 import { encodePendingPayload, pushTopic, pushTtlSeconds } from './push-payload.js';
 import { FixedWindowRateLimiter, type RateLimit } from './rate-limiter.js';
 
@@ -43,7 +44,9 @@ export interface PushNotifierDeps {
   readonly logger: Logger;
   readonly limits?: PushLimits;
   /** Writes one `push_sent` audit row per notified phone (M1-13). */
-  readonly audit?: Pick<AuditSink, 'pushSent'>;
+  readonly audit?: Pick<AuditSink, 'pushSent' | 'quotaExceeded'>;
+  /** Per-account pushes per hour (P-5). */
+  readonly quotas?: Pick<AccountQuotas, 'push'>;
 }
 
 interface PendingRequest {
@@ -166,6 +169,14 @@ export class PushNotifier implements PendingRequestSink {
     const limits = this.#limits;
     if (!this.#limiter.hit(`device:${request.to}`, limits.perDevice).allowed) {
       this.deps.logger.warn({ event: 'push_skipped', ...log, why: 'rate_limited' }, 'push skipped');
+      return;
+    }
+
+    // The retry belongs to a push that was already charged.
+    const quota = retry === undefined ? this.deps.quotas?.push(request.userId) : undefined;
+    if (quota !== undefined && !quota.ok) {
+      if (quota.first) this.deps.audit?.quotaExceeded(request.userId, request.to, 'push');
+      this.deps.logger.warn({ event: 'push_skipped', ...log, why: 'quota' }, 'push skipped');
       return;
     }
 

@@ -17,6 +17,11 @@ import {
 } from './ack-tracker.js';
 import { CLOSE_GRACE_MS, DEVICE_CAP, MAX_FRAME_BYTES } from './hub-limits.js';
 import { LocalHub } from './local-hub.js';
+import {
+  AccountQuotas,
+  DEFAULT_ACCOUNT_QUOTAS,
+  type AccountQuotaLimits,
+} from './account-quotas.js';
 import { RelayRouter, type SocketEvents } from './relay-router.js';
 import { TokenBucket } from './token-bucket.js';
 
@@ -221,14 +226,17 @@ interface Harness {
   readonly hub: LocalHub;
   readonly directory: { readonly [K in keyof DeviceDirectory]: Mock<DeviceDirectory[K]> };
   readonly logs: MemoryDestination;
-  readonly audit: { readonly decisionForwarded: Mock<AuditSink['decisionForwarded']> };
+  readonly audit: {
+    readonly decisionForwarded: Mock<AuditSink['decisionForwarded']>;
+    readonly quotaExceeded: Mock<AuditSink['quotaExceeded']>;
+  };
   connect(identity: DeviceIdentity): { socket: FakeSocket; events: SocketEvents };
 }
 
 const agentIdentity: DeviceIdentity = { userId: USER, deviceId: AGENT, kind: 'agent' };
 const phoneIdentity: DeviceIdentity = { userId: USER, deviceId: PHONE, kind: 'phone' };
 
-function harness(commandGate?: CommandGate): Harness {
+function harness(commandGate?: CommandGate, quotas?: AccountQuotaLimits): Harness {
   const time = createFakeTime();
   const logs = createMemoryDestination();
   const hub = new LocalHub(time.clock, DEVICE_CAP);
@@ -243,6 +251,7 @@ function harness(commandGate?: CommandGate): Harness {
   const audit = {
     decisionForwarded: vi.fn<AuditSink['decisionForwarded']>(),
     pushSent: vi.fn<AuditSink['pushSent']>(),
+    quotaExceeded: vi.fn<AuditSink['quotaExceeded']>(),
   };
   const router = new RelayRouter({
     clock: time.clock,
@@ -252,6 +261,7 @@ function harness(commandGate?: CommandGate): Harness {
     audit,
     logger: createLogger({ level: 'info', destination: logs }),
     ...(commandGate === undefined ? {} : { commandGate }),
+    ...(quotas === undefined ? {} : { quotas: new AccountQuotas(time.clock, quotas) }),
   });
   return {
     time,
@@ -556,5 +566,73 @@ describe('RelayRouter routing property (W-S13)', () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe('RelayRouter account quotas (P-5)', () => {
+  const request = (n: number, expiresAt: number | null = null) =>
+    JSON.stringify({
+      v: 1,
+      kind: 'data',
+      id: envelopeId(n),
+      from: AGENT,
+      to: PHONE,
+      session: null,
+      cls: 'request',
+      seq: n,
+      ts: 0,
+      expiresAt,
+      payload: 'AAAA',
+    });
+  async function open(limits: Partial<typeof DEFAULT_ACCOUNT_QUOTAS>) {
+    const h = harness(undefined, { ...DEFAULT_ACCOUNT_QUOTAS, ...limits });
+    const agent = h.connect(agentIdentity);
+    const phone = h.connect(phoneIdentity);
+    agent.events.message(hello('agent'));
+    phone.events.message(hello('phone'));
+    await flush();
+    return { h, agent, phone };
+  }
+
+  it('refuses a request beyond the pending cap, audits once, and restarts when the user acts', async () => {
+    const { h, agent, phone } = await open({ pendingPerMachine: 2 });
+    for (const n of [1, 2, 3, 4]) agent.events.message(request(n));
+    await flush();
+    const errors = agent.socket.sent.filter((frame) => frame.kind === 'error');
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatchObject({ code: 'rate_limited', ref: envelopeId(3) });
+    expect(h.audit.quotaExceeded).toHaveBeenCalledTimes(1);
+    expect(h.audit.quotaExceeded).toHaveBeenCalledWith(USER, AGENT, 'pending');
+    phone.events.message(command(10));
+    await flush();
+    agent.events.message(request(5));
+    await flush();
+    expect(agent.socket.sent.filter((frame) => frame.kind === 'error')).toHaveLength(2);
+  });
+
+  it('refuses commands beyond the hourly cap', async () => {
+    const { h, phone } = await open({ commandsPerHour: 2 });
+    for (const n of [1, 2, 3]) phone.events.message(command(n));
+    await flush();
+    expect(phone.socket.sent.filter((frame) => frame.kind === 'error')).toMatchObject([
+      { code: 'rate_limited', ref: envelopeId(3) },
+    ]);
+    expect(h.audit.quotaExceeded).toHaveBeenCalledWith(USER, PHONE, 'commands');
+    h.time.advance(60 * 60 * 1000);
+    phone.events.message(command(4));
+    await flush();
+    expect(phone.socket.sent.filter((frame) => frame.kind === 'error')).toHaveLength(1);
+  });
+
+  it('refuses traffic beyond the daily byte budget without logging the payload', async () => {
+    const { h, phone } = await open({ bytesPerDay: 700 });
+    for (const n of [1, 2, 3, 4]) phone.events.message(event(n));
+    await flush();
+    expect(phone.socket.sent.some((f) => f.kind === 'error' && f.code === 'rate_limited')).toBe(
+      true,
+    );
+    expect(h.audit.quotaExceeded).toHaveBeenCalledWith(USER, PHONE, 'bytes');
+    expect(h.logs.lines().join('\n')).toContain('"event":"quota_exceeded"');
+    expect(h.logs.lines().join('\n')).not.toContain('AAAA');
   });
 });
