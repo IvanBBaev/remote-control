@@ -607,12 +607,20 @@ describe('audit log and admin counters (M1-13, 03 W12, D19)', () => {
     readonly devices: { readonly phone: number; readonly agent: number };
     readonly online: { readonly phone: number; readonly agent: number };
     readonly pushesPerDay: readonly { readonly day: string; readonly count: number }[];
+    readonly socketsTotal: number;
+    readonly notifyQueueUsage: number | null;
   }
   const counters = async (relay: Relay) => {
     const reply = await admin(relay, `Bearer ${ADMIN_TOKEN}`);
     expect(reply.statusCode).toBe(200);
     expect(reply.headers['cache-control']).toBe('no-store');
-    return reply.json<Counters>();
+    const body = reply.json<Counters>();
+    // W-P-2: both alert inputs are present; the queue usage is a fraction (or null).
+    expect(body.socketsTotal).toBe(body.online.phone + body.online.agent);
+    expect(
+      body.notifyQueueUsage === null || (body.notifyQueueUsage >= 0 && body.notifyQueueUsage <= 1),
+    ).toBe(true);
+    return body;
   };
   const today = (list: Counters['pushesPerDay'], day: string) =>
     list.find((entry) => entry.day === day)?.count ?? 0;

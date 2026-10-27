@@ -279,6 +279,18 @@ curl -s -H "Authorization: Bearer $RC_ADMIN_TOKEN" https://<relay-domain>/api/ad
 
 Use it with the cost check below: pushes and online devices explain most growth.
 
+The reply also carries two alert inputs (P-2): `socketsTotal` (live sockets on the replica
+that answered) and `notifyQueueUsage` (`pg_notification_queue_usage()`, a fraction from 0
+to 1, or `null` if it cannot be read). Postgres `NOTIFY` fails every commit once that queue
+is full, which stops cross-replica delivery, so poll it (for example with UptimeRobot's
+keyword monitor or a cron `curl | jq`) and act on these thresholds:
+
+| `notifyQueueUsage` | Action                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ≥ 0.25             | Warning: a LISTEN session is probably stuck. Check `socketsTotal` per replica; restart the replica whose count looks frozen.            |
+| ≥ 0.50             | Page: restart every relay replica (rolling) and look for a long-running transaction in Postgres (`pg_stat_activity`) holding the queue. |
+| `null`             | The query failed; treat as a database problem and follow [Relay down](#relay-down).                                                     |
+
 ## Cost check
 
 Monthly, and on any usage e-mail: dashboard → project → Usage.

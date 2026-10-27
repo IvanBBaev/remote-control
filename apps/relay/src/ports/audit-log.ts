@@ -31,6 +31,8 @@ export interface AdminStats {
   readonly devices: Readonly<Record<DeviceKind, number>>;
   /** `push_sent` rows per UTC day from `since` on, oldest first, days without pushes omitted. */
   readonly pushesPerDay: readonly DailyCount[];
+  /** `pg_notification_queue_usage()` (0–1), the NOTIFY queue of the cell (F8); null if unreadable. */
+  readonly notifyQueueUsage: number | null;
 }
 
 export interface AdminStatsStore {

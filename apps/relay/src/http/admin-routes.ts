@@ -28,7 +28,8 @@ export interface AdminRouteDeps {
 /**
  * Owner-only counters (M1-13, 03 W12): `GET /api/admin/counters` with
  * `Authorization: Bearer <RC_ADMIN_TOKEN>` →
- * `{ users, devices: { phone, agent }, online: { phone, agent }, pushesPerDay: [{ day, count }] }`.
+ * `{ users, devices: { phone, agent }, online: { phone, agent }, pushesPerDay: [{ day, count }], socketsTotal, notifyQueueUsage }`
+ * (`socketsTotal` counts this replica's live sockets; `notifyQueueUsage` is 0–1 or null).
  * Counts only — no ids, names or bodies (D19). A wrong token is a 401 logged as
  * `event` + `reason`, never the token.
  */
@@ -55,6 +56,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
       devices: stats.devices,
       online: { phone: deps.hub.online('phone'), agent: deps.hub.online('agent') },
       pushesPerDay: stats.pushesPerDay,
+      socketsTotal: deps.hub.online('phone') + deps.hub.online('agent'),
+      notifyQueueUsage: stats.notifyQueueUsage,
     });
   });
 }
