@@ -4,6 +4,7 @@ import {
   formatSoakLog,
   main,
   parseSoakArgs,
+  sampleRounds,
   verdict,
   warmupRounds,
   type SoakIo,
@@ -16,6 +17,7 @@ function report(overrides: Partial<SoakReport> = {}): SoakReport {
   return {
     startedAt: '2026-10-14T00:00:00.000Z',
     wallMs: 86_400_000,
+    sleptMs: 0,
     rounds: 1440,
     allowed: 1440,
     failures: [],
@@ -121,17 +123,17 @@ describe('verdict', () => {
       'RSS grew 25.0 MB (limit 20 MB)',
     ]);
     expect(verdict(report({ rssGrowthBytes: null }), 20).reasons).toEqual([
-      'no RSS baseline (run past the warm-up)',
+      'no RSS growth (under 6 samples past the warm-up)',
     ]);
   });
 
-  it('fails a run that slept through most of its wall time', () => {
-    const slept = report({ wallMs: 115_092_000, rounds: 358, allowed: 358 });
-    expect(verdict(slept, 20, 60).reasons).toEqual([
-      '358 rounds in 31.97 h (1918 expected): the machine slept',
+  it('fails a run asleep for over 5 % of its wall time, however many rounds it made', () => {
+    expect(verdict(report({ sleptMs: 28_800_000 }), 20).reasons).toEqual([
+      'asleep 8.00 h of 24.00 h: the machine slept',
     ]);
+    expect(verdict(report({ sleptMs: 4_320_000 }), 20).pass).toBe(true);
     // Reconnect waits stretch a smoke's rounds; that is not sleep.
-    expect(verdict(report({ wallMs: 250_000, rounds: 30 }), 20, 5).pass).toBe(true);
+    expect(verdict(report({ wallMs: 250_000, rounds: 30 }), 20).pass).toBe(true);
   });
 });
 
@@ -144,13 +146,24 @@ describe('warmupRounds', () => {
   });
 });
 
+describe('sampleRounds', () => {
+  it('is ten rounds, closer in a short run, so the growth has its samples', () => {
+    expect(sampleRounds(parseSoakArgs([]))).toBe(10);
+    expect(sampleRounds(parseSoakArgs(['--rounds', '30', '--interval-s', '5']))).toBe(2);
+    expect(sampleRounds(parseSoakArgs(['--hours', '0.5', '--interval-s', '30']))).toBe(5);
+    expect(sampleRounds(parseSoakArgs(['--rounds', '2']))).toBe(1);
+  });
+});
+
 describe('formatSoakLog', () => {
   it('writes the summary and at most 25 evenly spaced RSS samples', () => {
     const args = parseSoakArgs([]);
     const log = formatSoakLog(report(), args, verdict(report(), 20));
 
     expect(log).toMatch(/^## 2026-10-14T00:00:00.000Z — PASS\n/);
-    expect(log).toContain('- Wall time 24.00 h, 1440 rounds, one request every 60 s');
+    expect(log).toContain(
+      '- Wall time 24.00 h, asleep 0.00 h, 1440 rounds, one request every 60 s',
+    );
     expect(log).toContain('- Allowed 1440/1440; duplicate decisions 0; canary leaks 0');
     expect(log).toContain('growth 2.0 MB (limit 20 MB)');
     const rows = log.split('\n').filter((line) => /^\| \d/.test(line));
@@ -171,7 +184,7 @@ describe('formatSoakLog', () => {
 
     expect(log).toContain('— FAIL');
     expect(log).toContain('GC exposed: no');
-    expect(log).toContain('- Verdict: 1 failed round(s); no RSS baseline');
+    expect(log).toContain('- Verdict: 1 failed round(s); no RSS growth');
     expect(log).toContain('  - round 1: no request on the phone');
     expect(log).toContain('RSS baseline n/a, growth n/a');
     expect(log).not.toContain('| Round |');
@@ -188,6 +201,7 @@ describe('main', () => {
       durationMs: 1_800_000,
       intervalMs: 30_000,
       warmupRounds: 15,
+      sampleEvery: 5,
     });
     expect(out.options[0]).not.toHaveProperty('rounds');
     expect(out.stderr).toContain(

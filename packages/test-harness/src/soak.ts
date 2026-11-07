@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { ApprovalRequest } from '@remote-control/protocol';
 
+import { createRealClock } from './adapters/system-clock.js';
 import { createCanaries } from './canaries.js';
 import { eventually } from './eventually.js';
 import { permissionRequest } from './journeys/fixtures.js';
@@ -52,6 +53,8 @@ export interface RssSample {
 export interface SoakReport {
   readonly startedAt: string;
   readonly wallMs: number;
+  /** Wall ms the process did not run for, as measured by {@link createSleepMeter}. */
+  readonly sleptMs: number;
   readonly rounds: number;
   readonly allowed: number;
   /** Rounds whose hook did not answer `allow`, with the reason. */
@@ -69,6 +72,8 @@ export interface SoakReport {
    * Median RSS of the first {@link RSS_WINDOW} samples from the end of warm-up on; growth
    * is the median of the last {@link RSS_WINDOW} samples minus it. Medians, because a
    * single RSS sample swings by tens of MB with the allocator and the OS's memory pressure.
+   * Growth is `null` under `2 * RSS_WINDOW` warm samples: the two medians would share
+   * samples, and with exactly {@link RSS_WINDOW} of them growth is zero by construction.
    */
   readonly baselineRssBytes: number | null;
   readonly rssGrowthBytes: number | null;
@@ -87,6 +92,9 @@ const DEFAULTS = {
 
 /** Samples per median at each end of the run for the RSS growth. */
 export const RSS_WINDOW = 3;
+
+/** A gap this long between two watchdog ticks is the machine asleep, not a busy loop. */
+export const SLEEP_GAP_MS = 5_000;
 
 /** The close code the relay uses when it restarts (RFC 6455 1012): the agent reconnects. */
 const SERVICE_RESTART = 1012;
@@ -122,14 +130,19 @@ export async function runSoak(options: SoakOptions = {}): Promise<SoakReport> {
   };
   const decisions = new Map<string, number>();
   const decided = new Set<string>();
+  const wall = createRealClock();
+  const sleep = createSleepMeter(() => wall.now());
+  const watchdog = setInterval(sleep.tick, 1_000);
+  watchdog.unref();
 
   const report = (): SoakReport => {
     const warm = state.samples.filter((sample) => sample.round >= config.warmupRounds);
     const baseline = medianRss(warm.slice(0, RSS_WINDOW));
-    const end = medianRss(warm.slice(-RSS_WINDOW));
+    const end = warm.length < 2 * RSS_WINDOW ? null : medianRss(warm.slice(-RSS_WINDOW));
     return {
       startedAt,
       wallMs: Math.round(performance.now() - started),
+      sleptMs: sleep.sleptMs(),
       rounds: state.round,
       allowed: state.allowed,
       failures: [...state.failures],
@@ -183,8 +196,29 @@ export async function runSoak(options: SoakOptions = {}): Promise<SoakReport> {
     }
     return report();
   } finally {
+    clearInterval(watchdog);
     await running.close();
   }
+}
+
+/**
+ * Adds up the gaps between ticks of at least {@link SLEEP_GAP_MS}. It reads the wall clock,
+ * since a sleeping machine stops timers, and Linux's monotonic clock with them.
+ */
+export function createSleepMeter(now: () => number): {
+  readonly tick: () => void;
+  readonly sleptMs: () => number;
+} {
+  let last = now();
+  let slept = 0;
+  return {
+    tick() {
+      const current = now();
+      if (current - last >= SLEEP_GAP_MS) slept += current - last;
+      last = current;
+    },
+    sleptMs: () => slept,
+  };
 }
 
 /** Fires the request, waits for it on the phone, allows it and checks the hook's answer. */

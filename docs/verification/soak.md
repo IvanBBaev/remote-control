@@ -15,8 +15,8 @@ run (below) failed and is not a valid measurement (the machine slept); a rerun i
 | `allow`      | every round's hook answers `allow` (`Allowed N/N`, no failed round)                                                                    |
 | `duplicates` | no request id gets more than one `decision_result` on the phone                                                                        |
 | `reconnect`  | every agent drop (relay close 1012, every 15 rounds) is followed by exactly one new agent socket; the phone reconnects every 10 rounds |
-| `rss`        | the median of the last 3 RSS samples is under 20 MB above the median of the first 3 from the end of warm-up (1 h of rounds)            |
-| `awake`      | the run made at least half the rounds its wall time allows (otherwise the machine slept and the run measures nothing)                  |
+| `rss`        | the median of the last 3 RSS samples is under 20 MB above the median of the first 3 from the end of warm-up (1 h of rounds); needs 6+  |
+| `awake`      | the machine slept for at most 5 % of the wall time; a one-second watchdog counts every gap of 5 s or more as sleep                     |
 | `privacy`    | no run canary appears in relay or agent logs or in push bodies (I1)                                                                    |
 
 Harness buffers (log lines, pushes, decrypted phone messages) are drained every round,
@@ -102,6 +102,9 @@ summary. It does not gate a merge; a red smoke is a lead for the next soak.
 - Cause: the Mac ran on battery with the lid closed from about 10:40 on 2026-10-31 until a
   lid wake at 00:42 on 2026-11-01 (`pmset -g log`). `caffeinate -dims` does not prevent
   lid-close sleep on battery. Run 3 needs AC power and the lid open.
+- The growth of 0.0 MB is no evidence: only three samples followed the warm-up, so both
+  medians were the same sample. The verdict now reports no growth under six samples and
+  measures sleep directly instead of inferring it from the round count.
 
 | Round | Wall h | RSS MB | Heap MB |
 | ----: | -----: | -----: | ------: |

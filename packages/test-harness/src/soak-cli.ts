@@ -8,7 +8,7 @@
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { runSoak, type SoakOptions, type SoakReport } from './soak.js';
+import { RSS_WINDOW, runSoak, type SoakOptions, type SoakReport } from './soak.js';
 
 export interface SoakArgs {
   readonly hours: number | undefined;
@@ -24,6 +24,9 @@ export interface Verdict {
 }
 
 const MB = 1024 * 1024;
+
+/** The share of its wall time a run may spend asleep and still measure a soak. */
+const MAX_SLEPT_SHARE = 0.05;
 
 /** Parses the flags; throws a `TypeError` naming the bad one. */
 export function parseSoakArgs(argv: readonly string[]): SoakArgs {
@@ -61,21 +64,31 @@ export function parseSoakArgs(argv: readonly string[]): SoakArgs {
  * short smoke still gets a baseline.
  */
 export function warmupRounds(args: SoakArgs): number {
-  const planned = args.rounds ?? ((args.hours ?? 24) * 3_600) / args.intervalS;
+  const planned = plannedRounds(args);
   return Math.max(1, Math.min(Math.ceil(3_600 / args.intervalS), Math.floor(planned / 4)));
 }
 
 /**
- * The AC (03 W14, ROADMAP M1-15): RSS flat, every request allowed, no duplicate, no leak.
- * A run that managed under half the rounds its wall time allows was asleep for the rest
- * and measures nothing.
+ * Rounds between two RSS samples: ten, but closer in a short run, so a smoke still has
+ * the samples past its warm-up that the growth needs.
  */
-export function verdict(report: SoakReport, rssLimitMb: number, intervalS = 60): Verdict {
+export function sampleRounds(args: SoakArgs): number {
+  return Math.max(1, Math.min(10, Math.floor(plannedRounds(args) / 12)));
+}
+
+function plannedRounds(args: SoakArgs): number {
+  return args.rounds ?? ((args.hours ?? 24) * 3_600) / args.intervalS;
+}
+
+/**
+ * The AC (03 W14, ROADMAP M1-15): RSS flat, every request allowed, no duplicate, no leak.
+ * A run asleep for more than {@link MAX_SLEPT_SHARE} of its wall time measures too little.
+ */
+export function verdict(report: SoakReport, rssLimitMb: number): Verdict {
   const reasons: string[] = [];
-  const expected = Math.floor(report.wallMs / (intervalS * 1_000));
-  if (report.rounds < expected / 2) {
+  if (report.sleptMs > report.wallMs * MAX_SLEPT_SHARE) {
     reasons.push(
-      `${String(report.rounds)} rounds in ${hours(report.wallMs)} h (${String(expected)} expected): the machine slept`,
+      `asleep ${hours(report.sleptMs)} h of ${hours(report.wallMs)} h: the machine slept`,
     );
   }
   if (report.failures.length > 0) reasons.push(`${String(report.failures.length)} failed round(s)`);
@@ -88,8 +101,10 @@ export function verdict(report: SoakReport, rssLimitMb: number, intervalS = 60):
       `agent reconnected ${String(report.agentReconnects)} times for ${String(report.agentDrops)} drops`,
     );
   }
-  if (report.rssGrowthBytes === null) reasons.push('no RSS baseline (run past the warm-up)');
-  else if (report.rssGrowthBytes >= rssLimitMb * MB) {
+  if (report.rssGrowthBytes === null) {
+    reasons.push(`no RSS growth (under ${String(2 * RSS_WINDOW)} samples past the warm-up)`);
+  }
+  if (report.rssGrowthBytes !== null && report.rssGrowthBytes >= rssLimitMb * MB) {
     reasons.push(`RSS grew ${mb(report.rssGrowthBytes)} MB (limit ${String(rssLimitMb)} MB)`);
   }
   return { pass: reasons.length === 0, reasons };
@@ -101,7 +116,7 @@ export function formatSoakLog(report: SoakReport, args: SoakArgs, result: Verdic
     `## ${report.startedAt} — ${result.pass ? 'PASS' : 'FAIL'}`,
     '',
     `- Node ${process.version}, ${process.platform}/${process.arch}; GC exposed: ${report.gcExposed ? 'yes' : 'no'}`,
-    `- Wall time ${hours(report.wallMs)} h, ${String(report.rounds)} rounds, one request every ${String(args.intervalS)} s`,
+    `- Wall time ${hours(report.wallMs)} h, asleep ${hours(report.sleptMs)} h, ${String(report.rounds)} rounds, one request every ${String(args.intervalS)} s`,
     `- Allowed ${String(report.allowed)}/${String(report.rounds)}; duplicate decisions ${String(report.duplicateDecisions)}; canary leaks ${String(report.leaks.length)}`,
     `- Phone reconnects ${String(report.phoneReconnects)}; agent drops ${String(report.agentDrops)}, agent reconnects ${String(report.agentReconnects)}`,
     `- Hook round trip p50 ${String(report.latencyMs.p50)} ms, p99 ${String(report.latencyMs.p99)} ms, max ${String(report.latencyMs.max)} ms`,
@@ -140,6 +155,7 @@ export async function main(argv: readonly string[], io: SoakIo): Promise<number>
     ...(args.hours !== undefined && { durationMs: args.hours * 3_600_000 }),
     intervalMs: args.intervalS * 1_000,
     warmupRounds: warmupRounds(args),
+    sampleEvery: sampleRounds(args),
     onRound(round, so) {
       const sample = so.samples.at(-1);
       if (sample?.round !== round) return;
@@ -148,7 +164,7 @@ export async function main(argv: readonly string[], io: SoakIo): Promise<number>
       );
     },
   });
-  const result = verdict(report, args.rssLimitMb, args.intervalS);
+  const result = verdict(report, args.rssLimitMb);
   const log = formatSoakLog(report, args, result);
   if (args.out === undefined) io.stdout(log);
   else await io.append(args.out, `\n${log}`);

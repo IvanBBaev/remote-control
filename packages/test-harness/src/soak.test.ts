@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { runSoak } from './soak.js';
+import { createSleepMeter, runSoak, SLEEP_GAP_MS } from './soak.js';
 
 describe('soak (M1-15)', () => {
   it(
@@ -9,7 +9,7 @@ describe('soak (M1-15)', () => {
     async () => {
       const rounds: number[] = [];
       const report = await runSoak({
-        rounds: 6,
+        rounds: 7,
         intervalMs: 5_000,
         tickMs: 5,
         phoneDropEvery: 2,
@@ -21,16 +21,17 @@ describe('soak (M1-15)', () => {
 
       expect(report.failures).toEqual([]);
       expect(report).toMatchObject({
-        rounds: 6,
-        allowed: 6,
+        rounds: 7,
+        allowed: 7,
+        sleptMs: 0,
         duplicateDecisions: 0,
         phoneReconnects: 3,
         agentDrops: 2,
         agentReconnects: 2,
         leaks: [],
       });
-      expect(rounds).toEqual([1, 2, 3, 4, 5, 6]);
-      expect(report.samples.map((sample) => sample.round)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(rounds).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(report.samples.map((sample) => sample.round)).toEqual([1, 2, 3, 4, 5, 6, 7]);
       // Medians of the first and the last three samples from the end of warm-up (round 2).
       const rss = report.samples.slice(1).map((sample) => sample.rssBytes);
       const median = (values: number[]) => values.sort((a, b) => a - b)[1]!;
@@ -39,4 +40,41 @@ describe('soak (M1-15)', () => {
       expect(report.latencyMs.p99).toBeGreaterThan(0);
     },
   );
+
+  it(
+    'reports no growth while the two RSS medians would share samples',
+    { timeout: 60_000 },
+    async () => {
+      const report = await runSoak({
+        rounds: 3,
+        intervalMs: 1_000,
+        tickMs: 1,
+        phoneDropEvery: 0,
+        agentDropEvery: 0,
+        sampleEvery: 1,
+        warmupRounds: 1,
+      });
+
+      expect(report.samples).toHaveLength(3);
+      expect(report.baselineRssBytes).not.toBeNull();
+      expect(report.rssGrowthBytes).toBeNull();
+    },
+  );
+
+  it('counts only the gaps a sleep leaves between ticks', () => {
+    let now = 1_000;
+    const meter = createSleepMeter(() => now);
+    const after = (ms: number) => {
+      now += ms;
+      meter.tick();
+    };
+
+    after(1_000);
+    after(SLEEP_GAP_MS - 1);
+    expect(meter.sleptMs()).toBe(0);
+    after(3_600_000);
+    after(1_000);
+    after(SLEEP_GAP_MS);
+    expect(meter.sleptMs()).toBe(3_600_000 + SLEEP_GAP_MS);
+  });
 });
