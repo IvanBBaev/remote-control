@@ -1,12 +1,17 @@
+import { execFileSync } from 'node:child_process';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   formatSoakLog,
   main,
+  parsePmset,
   parseSoakArgs,
   sampleRounds,
+  powerSource,
   verdict,
   warmupRounds,
+  type PowerSource,
   type SoakIo,
 } from './soak-cli.js';
 import type { SoakOptions, SoakReport } from './soak.js';
@@ -40,7 +45,7 @@ function report(overrides: Partial<SoakReport> = {}): SoakReport {
   };
 }
 
-function io(result: SoakReport = report()) {
+function io(result: SoakReport = report(), power: PowerSource = 'ac') {
   const out = {
     stderr: '',
     stdout: '',
@@ -54,6 +59,7 @@ function io(result: SoakReport = report()) {
       out.appended.push([file, text]);
       return Promise.resolve();
     },
+    power: () => Promise.resolve(power),
     run: (options) => {
       out.options.push(options);
       options.onRound?.(9, { ...result, samples: [] });
@@ -65,13 +71,15 @@ function io(result: SoakReport = report()) {
 }
 
 describe('parseSoakArgs', () => {
-  it('defaults to a 24 h run, one request a minute and a 20 MB limit', () => {
+  it('defaults to a 24 h run, one request a minute, a 20 MB limit and 10 min a round', () => {
     expect(parseSoakArgs([])).toEqual({
       hours: 24,
       rounds: undefined,
       intervalS: 60,
       rssLimitMb: 20,
+      maxRoundS: 600,
       out: undefined,
+      onBattery: false,
     });
   });
 
@@ -87,7 +95,24 @@ describe('parseSoakArgs', () => {
         '--out',
         'x.md',
       ]),
-    ).toEqual({ hours: undefined, rounds: 30, intervalS: 1, rssLimitMb: 5, out: 'x.md' });
+    ).toEqual({
+      hours: undefined,
+      rounds: 30,
+      intervalS: 1,
+      rssLimitMb: 5,
+      maxRoundS: 60,
+      out: 'x.md',
+      onBattery: false,
+    });
+  });
+
+  it('takes the round limit and the battery switch in any order', () => {
+    expect(
+      parseSoakArgs(['--on-battery', '--max-round-s', '7', '--interval-s', '5']),
+    ).toMatchObject({ maxRoundS: 7, onBattery: true, intervalS: 5 });
+    // Ten intervals, at least a minute.
+    expect(parseSoakArgs(['--interval-s', '5']).maxRoundS).toBe(60);
+    expect(parseSoakArgs(['--interval-s', '90']).maxRoundS).toBe(900);
   });
 
   it('rejects an unknown flag, a missing value and a non-positive number', () => {
@@ -95,6 +120,7 @@ describe('parseSoakArgs', () => {
     expect(() => parseSoakArgs(['--hours'])).toThrow('--hours needs a value');
     expect(() => parseSoakArgs(['--hours', '0'])).toThrow('--hours must be > 0');
     expect(() => parseSoakArgs(['--hours', 'x'])).toThrow('--hours must be > 0');
+    expect(() => parseSoakArgs(['--on-battery', 'yes'])).toThrow('unknown flag yes');
   });
 });
 
@@ -191,6 +217,30 @@ describe('formatSoakLog', () => {
   });
 });
 
+describe('powerSource', () => {
+  it("reads the 'Now drawing from' line of pmset", () => {
+    expect(
+      parsePmset(
+        "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t99%; charged; 0:00 remaining present: true\n",
+      ),
+    ).toBe('ac');
+    expect(
+      parsePmset(
+        "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t58%; discharging; 4:10 remaining present: true\n",
+      ),
+    ).toBe('battery');
+    expect(parsePmset('')).toBe('unknown');
+  });
+
+  it('asks pmset on macOS and reports unknown elsewhere', async () => {
+    const expected =
+      process.platform === 'darwin'
+        ? parsePmset(execFileSync('pmset', ['-g', 'batt'], { encoding: 'utf8' }))
+        : 'unknown';
+    expect(await powerSource()).toBe(expected);
+  });
+});
+
 describe('main', () => {
   it('runs for the hours given, prints progress on sampled rounds and the log on stdout', async () => {
     const { out, deps } = io();
@@ -202,6 +252,7 @@ describe('main', () => {
       intervalMs: 30_000,
       warmupRounds: 15,
       sampleEvery: 5,
+      maxRoundWallMs: 300_000,
     });
     expect(out.options[0]).not.toHaveProperty('rounds');
     expect(out.stderr).toContain(
@@ -233,5 +284,23 @@ describe('main', () => {
 
     expect(out.options).toEqual([]);
     expect(out.stderr).toBe('soak: unknown flag --bogus\n');
+  });
+
+  it('refuses to start on battery power unless --on-battery says it is meant', async () => {
+    const battery = io(report(), 'battery');
+    expect(await main(['--rounds', '5'], battery.deps)).toBe(2);
+    expect(battery.out.options).toEqual([]);
+    expect(battery.out.stderr).toBe(
+      'soak: on battery power; the Mac sleeps when the lid closes. Plug in AC (or pass --on-battery).\n',
+    );
+
+    const meant = io(report(), 'battery');
+    expect(await main(['--rounds', '5', '--on-battery'], meant.deps)).toBe(0);
+    expect(meant.out.options).toHaveLength(1);
+
+    // No pmset (Linux, Windows): nothing to refuse on.
+    const unknown = io(report(), 'unknown');
+    expect(await main(['--rounds', '5'], unknown.deps)).toBe(0);
+    expect(unknown.out.options).toHaveLength(1);
   });
 });

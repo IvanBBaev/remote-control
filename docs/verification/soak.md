@@ -5,19 +5,20 @@ A long run of the real relay, agent and a headless phone in one process, with on
 looks for memory growth, broken reconnects and duplicate decisions.
 
 **Status: pending the owner.** The soak harness (`packages/test-harness/src/soak.ts`),
-its CLI (`pnpm soak`) and a 30-round load smoke on every OS in CI are in place. The first 24 h
-run (below) failed and is not a valid measurement (the machine slept); a rerun is due.
+its CLI (`pnpm soak`) and a 30-round load smoke on every OS in CI are in place. Runs 1 and 2
+(below) failed and are not valid measurements (the Mac slept both times); run 3 is due on AC
+power with the lid open.
 
 ## What is checked
 
-| Id           | Holds when                                                                                                                             |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `allow`      | every round's hook answers `allow` (`Allowed N/N`, no failed round)                                                                    |
-| `duplicates` | no request id gets more than one `decision_result` on the phone                                                                        |
-| `reconnect`  | every agent drop (relay close 1012, every 15 rounds) is followed by exactly one new agent socket; the phone reconnects every 10 rounds |
-| `rss`        | the median of the last 3 RSS samples is under 20 MB above the median of the first 3 from the end of warm-up (1 h of rounds); needs 6+  |
-| `awake`      | the machine slept for at most 5 % of the wall time; a one-second watchdog counts every gap of 5 s or more as sleep                     |
-| `privacy`    | no run canary appears in relay or agent logs or in push bodies (I1)                                                                    |
+| Id           | Holds when                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `allow`      | every round's hook answers `allow` (`Allowed N/N`, no failed round)                                                                                                                                                |
+| `duplicates` | no request id gets more than one `decision_result` on the phone                                                                                                                                                    |
+| `reconnect`  | every agent drop (relay close 1012, every 15 rounds) is followed by exactly one new agent socket; the phone reconnects every 10 rounds                                                                             |
+| `rss`        | the median of the last 3 RSS samples is under 20 MB above the median of the first 3 from the end of warm-up (1 h of rounds); needs 6+                                                                              |
+| `awake`      | the machine slept for at most 5 % of the wall time (a one-second watchdog counts every gap of 5 s or more as sleep) and no round took more than `--max-round-s` of wall time (the run stops at the first that did) |
+| `privacy`    | no run canary appears in relay or agent logs or in push bodies (I1)                                                                                                                                                |
 
 Harness buffers (log lines, pushes, decrypted phone messages) are drained every round,
 so they do not count as growth; every drained line still goes through the privacy gate.
@@ -29,14 +30,17 @@ backoff and expiry run as they would in production.
 1. `pnpm install`.
 2. `NODE_OPTIONS=--expose-gc pnpm soak --hours 24 --out docs/verification/soak.md`
    (`--expose-gc` lets each RSS sample follow a full GC; the log says whether it did).
-   Keep the machine awake and on power: `caffeinate -dims` on macOS, lid open (closing
-   the lid or a low battery still sleeps the Mac, and a sleep shows up as hook latency
-   spikes and a skewed RSS).
+   Keep the machine awake and on power: AC plugged in, lid open, `caffeinate -dims` on
+   macOS. Closing the lid or a low battery still sleeps the Mac despite `caffeinate` (runs
+   1 and 2 were lost that way), so on a Mac the CLI refuses to start on battery (exit 2;
+   `--on-battery` overrides) and stops with a failed round as soon as one round takes
+   more than `--max-round-s` of wall time (default ten intervals, at least 60 s).
 3. Progress goes to stderr every 10 rounds; at the end the run appends a log entry below
    and exits 0 on PASS, 1 on FAIL.
 
 Other flags: `--rounds N` (instead of `--hours`), `--interval-s` (default 60),
-`--rss-limit-mb` (default 20).
+`--rss-limit-mb` (default 20), `--max-round-s` (default 10 × interval, at least 60),
+`--on-battery` (run on battery anyway).
 
 ## CI load smoke
 

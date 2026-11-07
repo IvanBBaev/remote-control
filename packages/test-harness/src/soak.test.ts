@@ -77,4 +77,24 @@ describe('soak (M1-15)', () => {
     after(SLEEP_GAP_MS);
     expect(meter.sleptMs()).toBe(3_600_000 + SLEEP_GAP_MS);
   });
+
+  it(
+    'stops at the first round that took longer than its wall-time limit (the machine slept)',
+    { timeout: 60_000 },
+    async () => {
+      // Real-time ticks: a 2 s interval against a 1 s limit overruns in round 1.
+      const report = await runSoak({
+        rounds: 3,
+        intervalMs: 2_000,
+        tickMs: 1_000,
+        maxRoundWallMs: 1_000,
+      });
+
+      expect(report.rounds).toBe(1);
+      expect(report.allowed).toBe(1);
+      expect(report.failures).toEqual([
+        expect.stringMatching(/^round 1: \d+ s of wall time \(limit 1 s\): the machine slept$/),
+      ]);
+    },
+  );
 });

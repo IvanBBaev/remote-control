@@ -1,21 +1,31 @@
 // The soak runner (M1-15):
 //
-//   pnpm soak [--hours 24] [--rounds N] [--interval-s 60] [--rss-limit-mb 20] [--out FILE]
+//   pnpm soak [--hours 24] [--rounds N] [--interval-s 60] [--rss-limit-mb 20]
+//             [--max-round-s 10×interval] [--out FILE] [--on-battery]
 //
 // Runs `runSoak` in real time (one request a minute by default), prints progress to
 // stderr, and appends a Markdown log entry to FILE (or prints it). Exit 0 when the
-// verdict passes, 1 when it does not, 2 on bad arguments.
+// verdict passes, 1 when it does not, 2 on bad arguments or on battery power: a Mac on
+// battery sleeps when the lid closes whatever `caffeinate` says (runs 1 and 2 were lost
+// that way), so the run refuses to start unless `--on-battery` says it is meant.
+import { execFile as execFileCallback } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { RSS_WINDOW, runSoak, type SoakOptions, type SoakReport } from './soak.js';
+
+const execFile = promisify(execFileCallback);
 
 export interface SoakArgs {
   readonly hours: number | undefined;
   readonly rounds: number | undefined;
   readonly intervalS: number;
   readonly rssLimitMb: number;
+  /** Wall seconds one round may take before the run stops as slept. */
+  readonly maxRoundS: number;
   readonly out: string | undefined;
+  readonly onBattery: boolean;
 }
 
 export interface Verdict {
@@ -23,7 +33,11 @@ export interface Verdict {
   readonly reasons: readonly string[];
 }
 
+export type PowerSource = 'ac' | 'battery' | 'unknown';
+
 const MB = 1024 * 1024;
+const VALUED = ['--hours', '--rounds', '--interval-s', '--rss-limit-mb', '--max-round-s', '--out'];
+const SWITCHES = ['--on-battery'];
 
 /** The share of its wall time a run may spend asleep and still measure a soak. */
 const MAX_SLEPT_SHARE = 0.05;
@@ -31,14 +45,18 @@ const MAX_SLEPT_SHARE = 0.05;
 /** Parses the flags; throws a `TypeError` naming the bad one. */
 export function parseSoakArgs(argv: readonly string[]): SoakArgs {
   const values = new Map<string, string>();
-  for (let i = 0; i < argv.length; i += 2) {
+  const switches = new Set<string>();
+  for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i]!;
-    const value = argv[i + 1];
-    if (!['--hours', '--rounds', '--interval-s', '--rss-limit-mb', '--out'].includes(flag)) {
-      throw new TypeError(`unknown flag ${flag}`);
+    if (SWITCHES.includes(flag)) {
+      switches.add(flag);
+      continue;
     }
+    if (!VALUED.includes(flag)) throw new TypeError(`unknown flag ${flag}`);
+    const value = argv[i + 1];
     if (value === undefined) throw new TypeError(`${flag} needs a value`);
     values.set(flag, value);
+    i += 1;
   }
   const number = (flag: string): number | undefined => {
     const raw = values.get(flag);
@@ -49,12 +67,17 @@ export function parseSoakArgs(argv: readonly string[]): SoakArgs {
   };
   const hours = number('--hours');
   const rounds = number('--rounds');
+  const intervalS = number('--interval-s') ?? 60;
   return {
     hours: hours === undefined && rounds === undefined ? 24 : hours,
     rounds,
-    intervalS: number('--interval-s') ?? 60,
+    intervalS,
     rssLimitMb: number('--rss-limit-mb') ?? 20,
+    // Ten intervals, at least a minute: a round is the interval plus a hook round trip and
+    // the reconnect waits, so only a sleep makes one this long.
+    maxRoundS: number('--max-round-s') ?? Math.max(60, 10 * intervalS),
     out: values.get('--out'),
+    onBattery: switches.has('--on-battery'),
   };
 }
 
@@ -139,6 +162,8 @@ export interface SoakIo {
   readonly stderr: (text: string) => void;
   readonly stdout: (text: string) => void;
   readonly append: (file: string, text: string) => Promise<void>;
+  /** The machine's power source before the run starts. */
+  readonly power: () => Promise<PowerSource>;
   readonly run: (options: SoakOptions) => Promise<SoakReport>;
 }
 
@@ -150,12 +175,19 @@ export async function main(argv: readonly string[], io: SoakIo): Promise<number>
     io.stderr(`soak: ${(error as Error).message}\n`);
     return 2;
   }
+  if (!args.onBattery && (await io.power()) === 'battery') {
+    io.stderr(
+      'soak: on battery power; the Mac sleeps when the lid closes. Plug in AC (or pass --on-battery).\n',
+    );
+    return 2;
+  }
   const report = await io.run({
     ...(args.rounds !== undefined && { rounds: args.rounds }),
     ...(args.hours !== undefined && { durationMs: args.hours * 3_600_000 }),
     intervalMs: args.intervalS * 1_000,
     warmupRounds: warmupRounds(args),
     sampleEvery: sampleRounds(args),
+    maxRoundWallMs: args.maxRoundS * 1_000,
     onRound(round, so) {
       const sample = so.samples.at(-1);
       if (sample?.round !== round) return;
@@ -170,6 +202,24 @@ export async function main(argv: readonly string[], io: SoakIo): Promise<number>
   else await io.append(args.out, `\n${log}`);
   io.stderr(`soak: ${result.pass ? 'PASS' : `FAIL — ${result.reasons.join('; ')}`}\n`);
   return result.pass ? 0 : 1;
+}
+
+/** `pmset -g batt` on macOS; elsewhere, or when pmset fails, the source is unknown. */
+export async function powerSource(): Promise<PowerSource> {
+  if (process.platform !== 'darwin') return 'unknown';
+  try {
+    const { stdout } = await execFile('pmset', ['-g', 'batt']);
+    return parsePmset(stdout);
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** The `Now drawing from '…'` line of `pmset -g batt`. */
+export function parsePmset(output: string): PowerSource {
+  if (output.includes("'AC Power'")) return 'ac';
+  if (output.includes("'Battery Power'")) return 'battery';
+  return 'unknown';
 }
 
 function mb(bytes: number): string {
@@ -192,6 +242,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     stderr: (text) => process.stderr.write(text),
     stdout: (text) => process.stdout.write(text),
     append: (file, text) => appendFile(file, text),
+    power: powerSource,
     run: runSoak,
   });
 }

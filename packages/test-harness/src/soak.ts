@@ -38,6 +38,13 @@ export interface SoakOptions {
   readonly sampleEvery?: number;
   /** Rounds before the RSS baseline is taken (default 10). */
   readonly warmupRounds?: number;
+  /**
+   * Wall time one round may take before the run stops with a failure (default: no
+   * limit). A round is the interval plus a hook round trip and the reconnect waits; one
+   * that takes many times the interval means the machine slept, and a slept run measures
+   * nothing, so the run ends at the first round after the wake rather than hours later.
+   */
+  readonly maxRoundWallMs?: number;
   /** Called after every round with its number (1-based); progress output for the CLI. */
   readonly onRound?: (round: number, report: SoakReport) => void;
 }
@@ -88,6 +95,7 @@ const DEFAULTS = {
   agentDropEvery: 15,
   sampleEvery: 10,
   warmupRounds: 10,
+  maxRoundWallMs: Number.POSITIVE_INFINITY,
 };
 
 /** Samples per median at each end of the run for the RSS growth. */
@@ -164,6 +172,7 @@ export async function runSoak(options: SoakOptions = {}): Promise<SoakReport> {
     drain(running, canaries.all(), state, decisions);
     state.agentOpens = 0;
     while (state.round < rounds && performance.now() < deadline) {
+      const roundStarted = performance.now();
       state.round += 1;
       await oneRound(running, input, state, decided);
       drain(running, canaries.all(), state, decisions);
@@ -192,7 +201,15 @@ export async function runSoak(options: SoakOptions = {}): Promise<SoakReport> {
           heapUsedBytes: memory.heapUsed,
         });
       }
+      const took = performance.now() - roundStarted;
+      const slept = took > config.maxRoundWallMs;
+      if (slept) {
+        state.failures.push(
+          `round ${String(state.round)}: ${seconds(took)} s of wall time (limit ${seconds(config.maxRoundWallMs)} s): the machine slept`,
+        );
+      }
       options.onRound?.(state.round, report());
+      if (slept) break;
     }
     return report();
   } finally {
@@ -342,6 +359,10 @@ function medianRss(samples: readonly RssSample[]): number | null {
 
 function every(period: number, round: number): boolean {
   return period > 0 && round % period === 0;
+}
+
+function seconds(ms: number): string {
+  return String(Math.round(ms / 1_000));
 }
 
 function percentiles(values: readonly number[]): SoakReport['latencyMs'] {
