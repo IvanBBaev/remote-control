@@ -172,7 +172,7 @@ describe('pair screen', () => {
 
   it.each([
     [
-      new PairingError('That code has expired. Run `npx remotectl pair` again.'),
+      new PairingError('That code has expired. Run `remotectl pair` again.'),
       'That code has expired',
     ],
     [new Error('boom'), 'Pairing failed. Try again.'],
@@ -207,7 +207,10 @@ describe('pair screen', () => {
     await type(input(app, 'enrol-name'), '  Studio Mac ');
     await click(button);
     expect(enroll).toHaveBeenCalledWith('Studio Mac');
-    expect(app.container.textContent).toContain('npx remotectl login rc-enroll:abc');
+    expect(app.container.textContent).toContain('remotectl login rc-enroll:abc');
+    // A global install, never npx: `remotectl install` needs it (ADR 0002, RV-UX-01).
+    expect(app.container.textContent).toContain('npm install -g remotectl');
+    expect(app.container.textContent).not.toContain('npx');
   });
 
   it('explains a failed enrolment', async () => {

@@ -68,8 +68,10 @@ function EnrolComputer({ online }: { readonly online: boolean }) {
         </form>
       ) : (
         <>
-          <p>On the computer, run once:</p>
-          <pre className="command">npx remotectl login {token}</pre>
+          <p>On the computer, install remotectl once:</p>
+          <pre className="command">npm install -g remotectl</pre>
+          <p>Then run once:</p>
+          <pre className="command">remotectl login {token}</pre>
         </>
       )}
     </section>
@@ -153,7 +155,7 @@ function EnterCode({
     <section className="pair-step" aria-labelledby="pair-title">
       <h2 id="pair-title">2. Pair it</h2>
       <p>On the computer, run:</p>
-      <pre className="command">npx remotectl pair</pre>
+      <pre className="command">remotectl pair</pre>
       <p>
         {scanner
           ? 'Then scan the QR code it shows, or enter the code.'
@@ -278,7 +280,7 @@ export function PairScreen() {
     >
       {!online && <Notice>You are offline — pairing needs a connection.</Notice>}
       {cancelled && (
-        <Notice>Pairing cancelled. Run `npx remotectl pair` again to get a new code.</Notice>
+        <Notice>Pairing cancelled. Run `remotectl pair` again to get a new code.</Notice>
       )}
       <EnrolComputer online={online} />
       <EnterCode
