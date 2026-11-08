@@ -25,11 +25,13 @@ async function mount(
   state: OnboardingState = firstComputer,
   phone?: PhoneService,
   qrScanner?: QrScanner,
+  extra: Partial<PlatformActions> = {},
 ) {
   const test = phone ?? createTestPhone().phone;
   const platform: PlatformActions = {
     requestNotificationPermission: () => Promise.resolve('granted'),
     ...(qrScanner && { qrScanner }),
+    ...extra,
   };
   mounted = await renderApp('/onboarding/pair', state, { phone: test, platform });
   return { app: mounted, phone: test };
@@ -207,10 +209,57 @@ describe('pair screen', () => {
     await type(input(app, 'enrol-name'), '  Studio Mac ');
     await click(button);
     expect(enroll).toHaveBeenCalledWith('Studio Mac');
-    expect(app.container.textContent).toContain('remotectl login rc-enroll:abc');
+    // Without an injected origin the command names the page's own origin.
+    expect(app.container.textContent).toContain(
+      `remotectl login --relay ${window.location.origin} rc-enroll:abc`,
+    );
     // A global install, never npx: `remotectl install` needs it (ADR 0002, RV-UX-01).
     expect(app.container.textContent).toContain('npm install -g remotectl');
     expect(app.container.textContent).not.toContain('npx');
+  });
+
+  it('shows the full login command with the relay origin and copies it (RV-UX-03)', async () => {
+    const test = createTestPhone().phone;
+    const enrollToken = `rc-enroll:${'aZ0_-'.repeat(8)}abc`;
+    vi.spyOn(test, 'enroll').mockResolvedValue({ deviceId: 'agent-1', enrollToken });
+    const copyText = vi.fn(() => Promise.resolve());
+    const { app } = await mount(firstComputer, test, undefined, {
+      relayOrigin: 'https://rc.example.test',
+      copyText,
+    });
+    await type(input(app, 'enrol-name'), 'Studio Mac');
+    await click(app.button('Get the login command'));
+    const shown = [...app.container.querySelectorAll('pre.command')].map((pre) => pre.textContent);
+    const command = shown.find((text) => text?.startsWith('remotectl login'));
+    expect(command).toMatch(/^remotectl login --relay https:\/\/\S+ rc-enroll:[A-Za-z0-9_-]{43}$/);
+    expect(command).toBe(`remotectl login --relay https://rc.example.test ${enrollToken}`);
+    await click(app.button('Copy command'));
+    expect(copyText).toHaveBeenCalledWith(command);
+    expect(app.container.querySelector('[role="status"]')?.textContent).toBe(
+      "Copied. Paste it into the computer's terminal.",
+    );
+  });
+
+  it('says so when copying fails, and offers no Copy without a clipboard', async () => {
+    const test = createTestPhone().phone;
+    vi.spyOn(test, 'enroll').mockResolvedValue({ deviceId: 'agent-1', enrollToken: 'rc-enroll:x' });
+    const { app } = await mount(firstComputer, test, undefined, {
+      copyText: () => Promise.reject(new Error('denied')),
+    });
+    await type(input(app, 'enrol-name'), 'Studio Mac');
+    await click(app.button('Get the login command'));
+    await click(app.button('Copy command'));
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe(
+      'Could not copy. Select the command instead.',
+    );
+    app.unmount();
+    const bare = await mount(firstComputer, test);
+    await type(input(bare.app, 'enrol-name'), 'Studio Mac');
+    await click(bare.app.button('Get the login command'));
+    expect(bare.app.container.textContent).toContain('remotectl login --relay');
+    expect(
+      [...bare.app.container.querySelectorAll('button')].map((b) => b.textContent),
+    ).not.toContain('Copy command');
   });
 
   it('explains a failed enrolment', async () => {

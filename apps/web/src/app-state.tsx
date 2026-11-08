@@ -28,6 +28,10 @@ export interface PlatformActions {
   readonly rememberInstallSkip?: () => void;
   /** Wide screens get the two-pane layout (M2-05); missing means narrow. */
   readonly wideLayout?: MediaQuery;
+  /** The relay's origin for `remotectl login --relay` (RV-UX-03); the relay serves the PWA. */
+  readonly relayOrigin?: string;
+  /** Puts text on the clipboard; missing without the Clipboard API (no secure context). */
+  readonly copyText?: (text: string) => Promise<void>;
 }
 
 export interface AppStateValue {

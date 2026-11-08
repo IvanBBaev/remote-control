@@ -43,6 +43,11 @@ export interface BadgeApi {
   readonly clearAppBadge?: () => Promise<void>;
 }
 
+/** The slice of `navigator.clipboard` the app uses. */
+export interface ClipboardApi {
+  readonly writeText: (text: string) => Promise<void>;
+}
+
 export interface PlatformApis {
   readonly relay: Pick<RelayApi, 'pushKey' | 'savePushSubscription'>;
   readonly serviceWorker?: ServiceWorkerApi;
@@ -50,15 +55,28 @@ export interface PlatformApis {
   readonly qrScanner?: QrScanner;
   readonly installChoice?: InstallChoice;
   readonly wideLayout?: MediaQuery;
+  readonly relayOrigin?: string;
+  readonly clipboard?: ClipboardApi;
 }
 
 export function createPlatformActions(
   api: NotificationApi | undefined,
-  { relay, serviceWorker, badge, qrScanner, installChoice, wideLayout }: PlatformApis,
+  {
+    relay,
+    serviceWorker,
+    badge,
+    qrScanner,
+    installChoice,
+    wideLayout,
+    relayOrigin,
+    clipboard,
+  }: PlatformApis,
 ): PlatformActions {
   return {
     ...(qrScanner && { qrScanner }),
     ...(wideLayout && { wideLayout }),
+    ...(relayOrigin !== undefined && { relayOrigin }),
+    ...(clipboard && { copyText: (text: string) => clipboard.writeText(text) }),
     ...(installChoice && { rememberInstallSkip: () => installChoice.skip() }),
     requestNotificationPermission: async () => {
       if (api === undefined) return 'unsupported';
@@ -91,6 +109,9 @@ export interface BootstrapOptions {
   readonly checkWebCrypto?: WebCryptoCheck;
   readonly installChoice?: InstallChoice;
   readonly wideLayout?: MediaQuery;
+  /** The origin that served the PWA, which is the relay's (RV-UX-03). */
+  readonly relayOrigin?: string;
+  readonly clipboard?: ClipboardApi;
 }
 
 /** Probes the platform and the session, then mounts the app. */
@@ -127,6 +148,8 @@ export async function bootstrap(options: BootstrapOptions): Promise<Root> {
             ...(options.qrScanner && { qrScanner: options.qrScanner }),
             ...(options.installChoice && { installChoice: options.installChoice }),
             ...(options.wideLayout && { wideLayout: options.wideLayout }),
+            ...(options.relayOrigin !== undefined && { relayOrigin: options.relayOrigin }),
+            ...(options.clipboard && { clipboard: options.clipboard }),
           })}
           auth={auth}
           relay={relay}

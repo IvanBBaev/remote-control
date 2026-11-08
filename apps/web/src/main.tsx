@@ -59,4 +59,8 @@ void bootstrap({
   ...(typeof window.matchMedia === 'function' && {
     wideLayout: browserMediaQuery(window, WIDE_LAYOUT_QUERY),
   }),
+  // The relay serves the PWA, so this origin is the one `remotectl login --relay` needs.
+  relayOrigin: window.location.origin,
+  // `navigator.clipboard` is missing outside a secure context.
+  ...('clipboard' in navigator && { clipboard: navigator.clipboard }),
 });
