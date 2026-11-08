@@ -94,7 +94,7 @@ Setup (once, dashboard):
    - `RC_HUB=pg`;
    - `RC_DATABASE_URL`, a reference to the staging Postgres;
    - `RC_RP_ID` and `RC_ORIGIN` for the staging domain;
-   - new `RC_VAPID_PUBLIC` and `RC_VAPID_PRIVATE` (`node dist/admin.js vapid-keys`);
+   - new `RC_VAPID_PUBLIC` and `RC_VAPID_PRIVATE` (`pnpm --filter @remote-control/relay admin vapid-keys`);
    - a new `RC_ADMIN_TOKEN` if the counters are wanted;
    - no `RC_SENTRY_DSN`, or a separate Sentry environment.
 
@@ -196,8 +196,11 @@ curl -s https://<relay-domain>/health
 Proves that a crash reaches Sentry and that the report carries no payload (M0-26 AC):
 
 ```sh
-railway run node dist/admin.js sentry-test
+railway ssh -- node dist/admin.js sentry-test
 ```
+
+`railway ssh` runs it inside the relay container (`/app`), which reaches the private
+database; `railway run` would run it on the laptop, where neither exists.
 
 It sends one error (`event:sentry_test`, cause `TypeError: forced crash`) whose message
 contains the planted canary `payload=Q0FOQVJZ…`. In Sentry, the issue must show the
@@ -212,7 +215,7 @@ Exit 1 means `RC_SENTRY_DSN` is unset or the send timed out.
 
 | Secret                                                 | Where                                                    | How                                                                                                         | Effect                                                                                                                                                                                                 |
 | ------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| VAPID key pair (`RC_VAPID_PUBLIC`, `RC_VAPID_PRIVATE`) | `relay` → Variables                                      | `node dist/admin.js vapid-keys`, set both, redeploy                                                         | Every push subscription becomes invalid (push services reject the new key). Phones resubscribe the next time the PWA opens; until then pending requests are not pushed. Rotate only on suspected leak. |
+| VAPID key pair (`RC_VAPID_PUBLIC`, `RC_VAPID_PRIVATE`) | `relay` → Variables                                      | `pnpm --filter @remote-control/relay admin vapid-keys`, set both, redeploy                                  | Every push subscription becomes invalid (push services reject the new key). Phones resubscribe the next time the PWA opens; until then pending requests are not pushed. Rotate only on suspected leak. |
 | Agent bearer token                                     | Agent machine (`remotectl` config) and relay (hash only) | The agent calls `POST /api/agents/token` with its current token and stores the new one (client side: M0-16) | The old token stops working at once. A leaked token whose agent machine is gone cannot be revoked from the PWA yet (device revocation is a later work package); remove the agent's device row by hand. |
 | Sentry DSN (`RC_SENTRY_DSN`)                           | `relay` → Variables                                      | Sentry → Project → Client Keys → create a key, set it, redeploy, then disable the old key                   | A DSN only allows sending events; a leak means spam, not data loss.                                                                                                                                    |
 | Database password                                      | Postgres service                                         | Dashboard → Postgres → Variables → regenerate, then redeploy `relay` (it reads `DATABASE_URL` by reference) | Brief `/health` 503 while the relay restarts.                                                                                                                                                          |

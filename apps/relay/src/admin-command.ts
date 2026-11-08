@@ -61,7 +61,7 @@ function positiveInt(text: string | undefined, fallback: number, max: number): n
 }
 
 /**
- * `railway run node dist/admin.js invite` — the operator's CLI (D8, 02 §5.7). Mints
+ * `railway ssh -- node dist/admin.js invite` — the operator's CLI (D8, 02 §5.7). Mints
  * invite codes and prints them once; the database keeps only their SHA-256 hashes.
  * Exit code 0 on success, 1 on an error, 2 on a usage error.
  */

@@ -9,7 +9,7 @@ run goes to [docs/verification/second-user.md](../verification/second-user.md).
   Code daily, has not seen this project's code or design, and owns the computer and phone
   used.
 - **Before the session:** the relay is deployed (M0-02b), `remotectl@0.1.0` is on npm
-  (M1-09b), and the owner mints one invite (`node dist/admin.js invite`, see
+  (M1-09b), and the owner mints one invite (`railway ssh -- node dist/admin.js invite`, see
   [apps/relay/README.md](../../apps/relay/README.md)). The participant gets the invite link and the README
   link, nothing else.
 - **Rules:** the owner watches (in person or screen share) and does not help. If the
