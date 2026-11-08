@@ -4,6 +4,9 @@ The relay runs on Railway (Hobby): one `relay` service built from the root `Dock
 and one Postgres 17 service. Nobody watches it day to day, so this runbook covers what
 to do when an alert arrives and the few routine tasks (06 W10, W12, W20; D16, D19).
 
+Going live the first time (domain, Railway, npm, first passkey) follows the ordered
+[day-one checklist](day-one.md).
+
 Commands assume the [Railway CLI](https://docs.railway.com/guides/cli) linked to the
 project (`railway link`) and run from the repository root.
 
