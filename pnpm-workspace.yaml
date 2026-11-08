@@ -25,6 +25,9 @@ overrides:
 # bundled into the app and never runs in the relay or the agent):
 # - GHSA-mrhx-c7xc-m3w5 (zod): fixed only in zod 4.6.6; @expo/cli pins zod ^3.25.76 and
 #   there is no patched 3.x. Our own zod is 4.6.7.
+# Every ignored GHSA carries an `# expires YYYY-MM-DD` comment: on that date
+# `tools/audit-waivers.test.ts` fails until the entry is removed or its date extended
+# after a fresh look at the advisory.
 auditConfig:
   ignoreGhsas:
-    - GHSA-mrhx-c7xc-m3w5
+    - GHSA-mrhx-c7xc-m3w5 # expires 2027-02-01
