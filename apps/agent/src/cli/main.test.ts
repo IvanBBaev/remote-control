@@ -230,8 +230,17 @@ describe('runCli', () => {
       expect(await r.login()).toBe(EXIT_ERROR);
       await writeConfig({ relay: { url: RELAY_URL } });
       expect(await r.run(['login', 'rc-enroll:wrong'])).toBe(EXIT_ERROR);
-      expect(h.err()).toContain('the relay refused the token (unauthorized)');
+      expect(h.err()).toContain('this login command is no longer valid');
+      expect(h.err()).not.toContain('unauthorized');
       expect(await r.login()).toBe(EXIT_OK);
+      const steps = [
+        'remotectl hooks install',
+        'remotectl install',
+        'remotectl pair',
+        'remotectl status --self-test',
+      ].map((step) => h.out().indexOf(step));
+      expect(steps.every((at) => at >= 0)).toBe(true);
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
       const stored = await h.c.keyStore.readRelayCredentials();
       expect(stored).toMatchObject({ userId: r.relay.userId });
       expect(stored!.token).not.toBe(r.relay.agent.token);
@@ -240,6 +249,29 @@ describe('runCli', () => {
       }
       // The enrolment token is spent.
       expect(await r.login()).toBe(EXIT_ERROR);
+    });
+
+    it.each([
+      ['invalid_token', 'this login command is no longer valid'],
+      ['expired', 'Get a new one on the phone: Add a computer'],
+      ['rate_limited', 'too many login attempts'],
+      ['network', `could not reach the relay at ${RELAY_URL}`],
+      ['bad_response', 'could not log this computer in'],
+    ])('login turns the refusal %s into a sentence (RV-UX-04)', async (error, sentence) => {
+      await writeConfig({ relay: { url: RELAY_URL } });
+      const r = relayHarness();
+      const c: Container = {
+        ...r.c,
+        relayApi: (baseUrl, token) => ({
+          ...createRelayHttp({ baseUrl, token, fetch: r.relay.fetch }),
+          rotateToken: () => Promise.resolve({ ok: false, status: 401, error }),
+        }),
+      };
+      expect(
+        await runCli(['login', 'rc-enroll:x'], c, { signal: new AbortController().signal }),
+      ).toBe(EXIT_ERROR);
+      expect(h.err()).toContain(sentence);
+      expect(h.err()).not.toContain(`(${error})`);
     });
 
     it('login --user-id cross-checks the account the relay reports', async () => {

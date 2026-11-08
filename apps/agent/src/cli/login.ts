@@ -17,6 +17,29 @@ const ENROLL_PREFIX = 'rc-enroll:';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** Relay refusals that mean "this enrolment token is spent, wrong or too old". */
+const SPENT_TOKEN = new Set(['unauthenticated', 'unauthorized', 'invalid_token', 'expired']);
+
+/** What a refused login means for the user, as a sentence, never the raw code (09 F11). */
+function refusal(error: string, relayUrl: string): string {
+  if (SPENT_TOKEN.has(error)) {
+    return 'this login command is no longer valid (each one works once and expires). Get a new one on the phone: Add a computer → Get the login command';
+  }
+  if (error === 'rate_limited') return 'too many login attempts; wait an hour and try again';
+  if (error === 'network') {
+    return `could not reach the relay at ${relayUrl}; check the address and the connection`;
+  }
+  return `the relay at ${relayUrl} could not log this computer in; get a new login command on the phone and try again`;
+}
+
+/** The setup steps after a login, in order (09 F5): hooks, daemon, phone, end-to-end check. */
+const NEXT_STEPS = `Logged in; relay credentials stored. Next, on this computer:
+  1. remotectl hooks install        connect Claude Code's approval hooks
+  2. remotectl install              run the agent as a login service
+  3. remotectl pair                 pair your phone (the phone's step 2)
+  4. remotectl status --self-test   send a test request to the phone
+`;
+
 /** The relay origin `--relay` names: https, or plain http only on this machine. */
 function relayOrigin(value: string): string | undefined {
   let url: URL;
@@ -123,7 +146,7 @@ export async function loginCommand(args: readonly string[], c: Container): Promi
   const token = enroll.startsWith(ENROLL_PREFIX) ? enroll.slice(ENROLL_PREFIX.length) : enroll;
   const rotated = await c.relayApi(relayEndpoints(relay.url).http, token).rotateToken();
   if (!rotated.ok) {
-    c.output.stderr(`remotectl login: the relay refused the token (${rotated.error})\n`);
+    c.output.stderr(`remotectl login: ${refusal(rotated.error, relay.url)}\n`);
     return EXIT_ERROR;
   }
   const { token: agentToken, userId } = rotated.value;
@@ -135,6 +158,6 @@ export async function loginCommand(args: readonly string[], c: Container): Promi
   }
   await relay.record?.();
   await c.keyStore.writeRelayCredentials({ token: agentToken, userId });
-  c.output.stdout('Logged in; relay credentials stored. Run `remotectl pair` next.\n');
+  c.output.stdout(NEXT_STEPS);
   return EXIT_OK;
 }
