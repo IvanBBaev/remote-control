@@ -258,6 +258,69 @@ describe('runCli', () => {
       expect(await h.c.keyStore.readRelayCredentials()).toMatchObject({ userId: s.relay.userId });
     });
 
+    it('login --relay writes the relay URL into a new default config (RV-UX-02)', async () => {
+      const r = relayHarness();
+      const path = join(h.c.paths.config, 'config.json');
+      const token = `rc-enroll:${r.relay.agent.token}`;
+      expect(await r.run(['login', '--relay', 'http://r.example', token])).toBe(EXIT_USAGE);
+      expect(h.err()).toContain('--relay must be an https: URL');
+      expect(await r.run(['login', '--relay', 'not a url', token])).toBe(EXIT_USAGE);
+      expect(await r.run(['login', '--relay', 'https://r.example', token])).toBe(EXIT_OK);
+      const config = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+      expect(config['relay']).toEqual({ url: 'https://r.example' });
+      expect(config['repositories']).toEqual([]);
+      expect(await h.c.keyStore.readRelayCredentials()).toMatchObject({ userId: r.relay.userId });
+      if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o600);
+      // Recorded once: the same relay again is no conflict.
+      const s = relayHarness();
+      expect(
+        await s.run(['login', '--relay', 'https://r.example/', `rc-enroll:${s.relay.agent.token}`]),
+      ).toBe(EXIT_OK);
+    });
+
+    it('login --relay keeps the rest of an existing config and accepts loopback http', async () => {
+      const path = await writeConfig({ repositories: ['/work'], hooks: { holdSeconds: 60 } });
+      const r = relayHarness();
+      expect(
+        await r.run([
+          'login',
+          '--relay',
+          'http://127.0.0.1:8787',
+          `rc-enroll:${r.relay.agent.token}`,
+        ]),
+      ).toBe(EXIT_OK);
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+        repositories: ['/work'],
+        hooks: { holdSeconds: 60 },
+        relay: { url: 'http://127.0.0.1:8787' },
+      });
+    });
+
+    it('login --relay never replaces a different configured relay (RV-UX-02)', async () => {
+      const path = await writeConfig({ relay: { url: 'wss://other.example' } });
+      const r = relayHarness();
+      expect(
+        await r.run(['login', '--relay', 'https://r.example', `rc-enroll:${r.relay.agent.token}`]),
+      ).toBe(EXIT_ERROR);
+      expect(h.err()).toContain('--relay https://r.example differs from the relay');
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+        relay: { url: 'wss://other.example' },
+      });
+      expect(await h.c.keyStore.readRelayCredentials()).toBeUndefined();
+    });
+
+    it('login --relay records nothing when the relay refuses the token', async () => {
+      const r = relayHarness();
+      expect(await r.run(['login', '--relay', 'https://r.example', 'rc-enroll:wrong'])).toBe(
+        EXIT_ERROR,
+      );
+      expect(await h.c.fs.readText(join(h.c.paths.config, 'config.json'))).toBeUndefined();
+    });
+
+    it('the help names login --relay', () => {
+      expect(HELP_TEXT).toContain('login [--relay <url>]');
+    });
+
     it('pair needs a relay and a login', async () => {
       const r = relayHarness();
       expect(await r.run(['pair'])).toBe(EXIT_ERROR);

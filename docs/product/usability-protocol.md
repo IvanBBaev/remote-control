@@ -41,8 +41,9 @@ unaided; **≤ 2 blocking issues**. T6 is informational.
 
 ## Known friction to watch
 
-- The relay URL must be typed into `config.json` before `remotectl login` works; the
-  README says so, but no command writes it.
+- The relay URL: `remotectl login --relay <url>` now writes it into `config.json`
+  (RV-UX-02); until the phone shows it in the login command (RV-UX-03) the participant
+  still has to know it.
 - The repository allow-list is edited by hand in the same file.
 - Claude Code runs hooks only in trusted folders; the "hooks seen" line on Computers is
   the signal.

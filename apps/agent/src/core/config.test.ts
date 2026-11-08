@@ -62,11 +62,17 @@ describe('parseConfig', () => {
     });
   });
 
-  it('accepts ws: only on loopback', () => {
-    for (const url of ['ws://localhost:8080', 'ws://127.0.0.1:1', 'ws://[::1]:2']) {
+  it('accepts wss: and https:, and ws: or http: only on loopback', () => {
+    for (const url of [
+      'ws://localhost:8080',
+      'ws://127.0.0.1:1',
+      'ws://[::1]:2',
+      'http://localhost:8787',
+      'https://relay.example.com',
+    ]) {
       expect(parseConfig(JSON.stringify({ relay: { url } }), nodePaths).ok).toBe(true);
     }
-    for (const url of ['ws://relay.example.com', 'https://relay.example.com', 'not a url']) {
+    for (const url of ['ws://relay.example.com', 'http://relay.example.com', 'not a url']) {
       expect(errorsOf(JSON.stringify({ relay: { url } }))[0]).toMatch(/^relay\.url: /);
     }
   });
