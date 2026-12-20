@@ -69,7 +69,7 @@ what a stranger or the first production deploy would hit.
 | RV-WEB-08 | Real `APP_VERSION` from package.json | 05 F8 | — | S | feeds V3-C12 | done df747e7 |
 | RV-WEB-09 | Prompted service-worker update instead of unconditional `skipWaiting` | 05 F9 | — | M | RV-WEB-08 | done 98655d6 |
 | RV-WEB-10 | Backoff jitter and relay-time outbox expiry | 05 F10 | — | S | — | done 01eb456 |
-| RV-WEB-11 | State hygiene: `paired`, ack-after-decrypt, prune resolved views | 05 | — | S | — | todo |
+| RV-WEB-11 | State hygiene: `paired`, ack-after-decrypt, prune resolved views | 05 | — | S | — | doing — review/rv-web-11 |
 | RV-UX-01 | Drop `npx` from every phone instruction | 09 F2 | — | S | — | doing — rv/RV-UX-01 |
 | RV-UX-02 | `remotectl login --relay <url>` writes the relay URL | 09 F3 | hotspot | M | — | doing — rv/RV-UX-02 |
 | RV-UX-03 | Phone shows the full login command with relay origin + Copy/Share | 09 | — | S | RV-UX-01, RV-UX-02 | todo |
