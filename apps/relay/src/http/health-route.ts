@@ -2,10 +2,11 @@ import type { Clock } from '@remote-control/protocol';
 import type { FastifyInstance } from 'fastify';
 
 import type { DrainState } from '../core/drain-state.js';
-import { healthReport } from '../core/health-report.js';
+import { healthReport, type PushStatus } from '../core/health-report.js';
 import type { DatabaseHealth } from '../ports/database-health.js';
 
 export interface HealthRouteDeps {
+  readonly push: PushStatus;
   readonly clock: Clock;
   readonly database: DatabaseHealth;
   readonly drain: DrainState;
@@ -24,6 +25,7 @@ export function registerHealthRoute(app: FastifyInstance, deps: HealthRouteDeps)
     const draining = deps.drain.isDraining();
     const report = healthReport({
       draining,
+      push: deps.push,
       db: draining ? undefined : await deps.database.check(),
       version: deps.version,
       commit: deps.commit,

@@ -61,6 +61,36 @@ describe('startServer', () => {
     expect(client.closed).toBe(true);
   });
 
+  it('warns about push_disabled in production without VAPID or APNs and stays healthy', async () => {
+    const destination = createMemoryDestination();
+    const { app } = await startServer({
+      env: {
+        NODE_ENV: 'production',
+        RC_DATABASE_URL: 'postgres://h/db',
+        RC_HUB: 'local',
+        RC_RP_ID: 'rc.example.com',
+        RC_ORIGIN: 'https://rc.example.com',
+        RC_HOST: '127.0.0.1',
+        RC_PORT: '0',
+        RC_LOG_LEVEL: 'warn',
+      },
+      signals: new EventEmitter(),
+      exit: vi.fn(),
+      destination,
+      db: createPgliteDb(new PGlite(), { migrationsFolder: MIGRATIONS_DIR }),
+    });
+    try {
+      const health = await app.inject('/health');
+      expect(health.statusCode).toBe(200);
+      expect(health.json()).toMatchObject({ push: 'off', status: 'ok' });
+      expect(destination.lines().map((line) => JSON.parse(line) as unknown)).toContainEqual(
+        expect.objectContaining({ event: 'push_disabled', level: 'warn' }),
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it('closes the database and fails the boot when migrating fails', async () => {
     const close = vi.fn(() => Promise.resolve());
     const db = {

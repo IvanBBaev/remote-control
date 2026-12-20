@@ -111,9 +111,17 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ RC_TLS_CERT_FILE: 'c.pem' })).toThrow(/set together/);
   });
 
+  it('rejects RC_REQUIRE_PUSH=1 without credentials', () => {
+    expect(() => loadConfig({ RC_REQUIRE_PUSH: '1' })).toThrow(/RC_REQUIRE_PUSH/);
+    expect(() => loadConfig({ RC_REQUIRE_PUSH: '0' })).not.toThrow();
+    expect(() => loadConfig({ RC_REQUIRE_PUSH: 'yes' })).toThrow(/RC_REQUIRE_PUSH/);
+  });
+
   it('reads the VAPID keys, defaulting the subject to an https origin (M0-12)', () => {
     const keys = { RC_VAPID_PUBLIC: `B${'A'.repeat(86)}`, RC_VAPID_PRIVATE: 'a'.repeat(43) };
-    expect(loadConfig({ ...keys, RC_ORIGIN: 'https://rc.example.com/' }).push).toEqual({
+    expect(
+      loadConfig({ ...keys, RC_REQUIRE_PUSH: '1', RC_ORIGIN: 'https://rc.example.com/' }).push,
+    ).toEqual({
       publicKey: keys.RC_VAPID_PUBLIC,
       privateKey: keys.RC_VAPID_PRIVATE,
       subject: 'https://rc.example.com',
@@ -137,7 +145,7 @@ describe('loadConfig', () => {
       RC_APNS_TOPIC: 'dev.ivanbaev.remotecontrol',
     };
     expect(loadConfig({}).apns).toBeUndefined();
-    expect(loadConfig(apns).apns).toEqual({
+    expect(loadConfig({ ...apns, RC_REQUIRE_PUSH: '1' }).apns).toEqual({
       privateKey: pem,
       keyId: 'ABC123DEFG',
       teamId: 'TEAM123456',

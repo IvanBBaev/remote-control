@@ -215,6 +215,11 @@ Exit 1 means `RC_SENTRY_DSN` is unset or the send timed out.
 
 ## Native iOS push and the device spike
 
+Check `GET /health` after deployment. The `push` field reports `on` when Web Push or
+APNs is configured. It does not confirm delivery. With neither configured, production
+logs a `push_disabled` warning and reports `off` without changing the HTTP status.
+Set `RC_REQUIRE_PUSH=1` to reject startup without either set of credentials.
+
 APNs and browser Web Push use separate credentials. To enable native push:
 
 1. Enable Push Notifications for the native app. Follow [Apple's APNs signing key procedure](https://developer.apple.com/help/account/capabilities/communicate-with-apns-using-authentication-tokens/)

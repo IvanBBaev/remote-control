@@ -150,11 +150,12 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
       publicKey: config.push?.publicKey,
       apns: config.apns !== undefined,
     };
-  if (db !== undefined && config.push === undefined) {
-    logger.info({ event: 'push_disabled' }, 'web push disabled (RC_VAPID_* not set)');
-  }
-  if (db !== undefined && config.apns === undefined) {
-    logger.info({ event: 'apns_disabled' }, 'apns disabled (RC_APNS_* not set)');
+  if (config.nodeEnv === 'production' && push === undefined) {
+    logger.warn({ event: 'push_disabled' }, 'no push transport configured (Web Push or APNs)');
+  } else if (db !== undefined) {
+    if (!config.push)
+      logger.info({ event: 'web_push_disabled' }, 'web push disabled (RC_VAPID_* not set)');
+    if (!config.apns) logger.info({ event: 'apns_disabled' }, 'apns disabled (RC_APNS_* not set)');
   }
   const errors =
     config.sentry === undefined

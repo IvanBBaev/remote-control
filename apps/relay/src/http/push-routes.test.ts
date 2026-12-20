@@ -872,6 +872,9 @@ describe('APNs token store and routes (M4-05, D19)', () => {
   it('registers only the routes whose push service is configured', async () => {
     const apnsOnly = await startRelay({ vapid: false });
     const webOnly = await startRelay({ apns: false });
+    for (const relay of [apnsOnly, webOnly]) {
+      expect((await relay.app.inject('/health')).json()).toMatchObject({ push: 'on' });
+    }
     const phone = await addPhone(await addUser(), apnsOnly.time.clock.now());
     const status = async (relay: Relay, method: 'GET' | 'PUT', url: string) =>
       (

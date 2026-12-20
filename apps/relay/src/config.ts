@@ -31,6 +31,7 @@ const EnvSchema = z
     RC_ORIGIN: optional(z.url({ protocol: /^https?$/, error: 'must be an http(s) origin' })),
     /** Reverse proxies in front of the relay whose X-Forwarded-For entry is trusted. */
     RC_TRUST_PROXY_HOPS: optional(z.coerce.number().int().min(0).max(5)),
+    RC_REQUIRE_PUSH: optional(z.enum(['0', '1'])),
     /** Web Push VAPID key pair (M0-12), base64url; `node dist/admin.js vapid-keys` makes one. */
     RC_VAPID_PUBLIC: optional(
       z.string().regex(/^B[A-Za-z0-9_-]{86}$/, 'must be a base64url P-256 public key'),
@@ -122,6 +123,13 @@ const EnvSchema = z
         path: ['RC_APNS_KEY'],
         message:
           'RC_APNS_KEY, RC_APNS_KEY_ID, RC_APNS_TEAM_ID and RC_APNS_TOPIC must be set together',
+      });
+    }
+    if (env.RC_REQUIRE_PUSH === '1' && !env.RC_VAPID_PUBLIC && !env.RC_APNS_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RC_REQUIRE_PUSH'],
+        message: 'requires Web Push or APNs credentials',
       });
     }
     if (env.RC_SPIKE === '1' && env.RC_VAPID_PUBLIC === undefined) {

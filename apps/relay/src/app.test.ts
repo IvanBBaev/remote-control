@@ -55,6 +55,7 @@ describe('GET /health', () => {
       commit: 'abc123',
       uptimeSec: 42,
       db: 'ok',
+      push: 'off',
     });
     await app.close();
   });

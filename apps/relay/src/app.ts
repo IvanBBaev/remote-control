@@ -163,6 +163,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     clock: deps.clock,
     database: deps.database,
     drain: deps.drain,
+    push: deps.push?.publicKey !== undefined || deps.push?.apns ? 'on' : 'off',
     startedAt: deps.clock.now(),
   });
   registerVersionRoute(app, shared);
