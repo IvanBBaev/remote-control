@@ -38,8 +38,9 @@ export interface HubCluster {
 export interface HubPort {
   /** Registers `connection`; an existing one for the same device is returned as `superseded`. */
   attach(connection: HubConnection): AttachResult;
-  /** Removes `connection` if it is still the current one for its device; `true` if removed. */
-  detach(connection: HubConnection): boolean;
+  /** Returns true if the current connection was removed. During a drain the replica
+   * announces its departure once instead of publishing individual offline events. */
+  detach(connection: HubConnection, reason?: 'drain'): boolean;
   connection(userId: string, deviceId: string): HubConnection | undefined;
   connections(userId: string): readonly HubConnection[];
   /** Live devices of the user. */

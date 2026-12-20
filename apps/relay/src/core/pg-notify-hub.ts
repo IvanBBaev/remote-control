@@ -182,11 +182,12 @@ export class PgNotifyHub implements HubPort, HubCluster {
     return { ok: true, superseded: local ?? remote?.connection };
   }
 
-  detach(connection: HubConnection): boolean {
+  detach(connection: HubConnection, reason?: 'drain'): boolean {
     const { userId, deviceId } = connection.identity;
     const key = displacedKey(userId, deviceId);
     if (this.#displaced.get(key)?.connection === connection) this.#displaced.delete(key);
     if (!this.#local.detach(connection)) return false;
+    if (reason === 'drain') return true;
     this.#publish([this.#broadcast({ t: 'off', r: this.replicaId, u: userId, d: deviceId })]);
     return true;
   }

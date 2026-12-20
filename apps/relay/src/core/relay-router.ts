@@ -398,14 +398,14 @@ class DeviceSession implements HubConnection, SocketEvents {
   }
 
   closed(): void {
-    const wasClosed = this.#phase === 'closed';
     this.#phase = 'closed';
     this.#stopTimers();
     this.#terminator?.cancel();
     this.router.forget(this);
     if (!this.#attached) return;
     this.#attached = false;
-    if (!this.router.deps.hub.detach(this) || (wasClosed && this.router.draining)) return;
+    const draining = this.router.draining;
+    if (!this.router.deps.hub.detach(this, draining ? 'drain' : undefined) || draining) return;
     this.router.broadcastPresence(this.identity, false);
     void this.router.markSeen(this.identity.deviceId, this.router.deps.clock.now());
   }

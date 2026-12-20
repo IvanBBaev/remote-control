@@ -73,6 +73,7 @@ export interface Container {
   readonly push:
     | {
         readonly notifier: PushNotifier;
+        readonly close: () => void;
         readonly store: PushSubscriptionStore;
         /** `undefined` without VAPID keys (APNs only). */
         readonly publicKey: string | undefined;
@@ -135,6 +136,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
   const audit = auditLog && new AuditRecorder({ clock, store: auditLog, logger });
   const pushStore =
     db && (config.push || config.apns) ? createDrizzlePushSubscriptionStore(db.orm) : undefined;
+  const apns = pushStore && config.apns && createApnsSender(config.apns);
   const push = directory &&
     pushStore && {
       notifier: new PushNotifier({
@@ -142,13 +144,14 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
         directory,
         store: pushStore,
         ...(config.push && { push: createWebPushSender(config.push) }),
-        ...(config.apns && { apns: createApnsSender(config.apns) }),
+        ...(apns && { apns }),
         logger,
         ...(audit && { audit }),
       }),
       store: pushStore,
       publicKey: config.push?.publicKey,
-      apns: config.apns !== undefined,
+      apns: apns !== undefined,
+      close: () => apns?.close(),
     };
   if (config.nodeEnv === 'production' && push === undefined) {
     logger.warn({ event: 'push_disabled' }, 'no push transport configured (Web Push or APNs)');

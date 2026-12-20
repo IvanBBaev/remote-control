@@ -75,7 +75,8 @@ Secrets stay in the dashboard. The file declares them `preserve()`.
 Pushes to `main` deploy automatically once CI is green. A deployment builds the image,
 runs `node dist/migrate.js` (pre-deploy), starts the new container, waits for
 `/health` = 200 (timeout 100 s), overlaps the old one for 20 s, then drains it (SIGTERM →
-`/health` 503, sockets closed with 1012, exit within 25 s).
+listener closes, sockets close with 1012, exit within 25 s). A probe during shutdown
+may see a refused connection or a 503 response.
 
 1. Watch it: `railway logs --deployment` or the dashboard's deployment view.
 2. Check: `curl -s https://<relay-domain>/health` shows the new `commit`.

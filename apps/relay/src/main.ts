@@ -93,6 +93,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     await container.relay?.cluster?.stop();
     // Background pushes and audit writes finish before the pool closes (pushes write audit rows).
     await container.push?.notifier.idle();
+    container.push?.close();
     await container.audit?.idle();
     await container.errors.flush(ERRORS_FLUSH_TIMEOUT_MS);
     await container.database.close();

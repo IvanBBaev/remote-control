@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createMemoryDestination } from '@remote-control/log';
 import { describe, expect, it, vi } from 'vitest';
 
+import * as apns from './adapters/apns-sender.js';
 import { createPgliteDb } from './adapters/pglite-db.js';
 import { startServer } from './main.js';
 import { MIGRATIONS_DIR } from './package-paths.js';
@@ -88,6 +89,36 @@ describe('startServer', () => {
       );
     } finally {
       await app.close();
+    }
+  });
+
+  it('closes the APNs sender when the app closes', async () => {
+    const close = vi.fn();
+    const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+      'sign',
+      'verify',
+    ]);
+    const der = await crypto.subtle.exportKey('pkcs8', keys.privateKey);
+    const factory = vi.spyOn(apns, 'createApnsSender').mockReturnValue({ send: vi.fn(), close });
+    try {
+      const { app } = await startServer({
+        env: {
+          RC_HOST: '127.0.0.1',
+          RC_PORT: '0',
+          RC_LOG_LEVEL: 'silent',
+          RC_APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString('base64')}\n-----END PRIVATE KEY-----`,
+          RC_APNS_KEY_ID: 'ABC123DEFG',
+          RC_APNS_TEAM_ID: 'TEAM123456',
+          RC_APNS_TOPIC: 'com.example.relay',
+        },
+        signals: new EventEmitter(),
+        exit: vi.fn(),
+        db: createPgliteDb(new PGlite(), { migrationsFolder: MIGRATIONS_DIR }),
+      });
+      await app.close();
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      factory.mockRestore();
     }
   });
 

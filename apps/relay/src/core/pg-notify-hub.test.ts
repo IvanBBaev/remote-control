@@ -513,6 +513,30 @@ function replica(c: Cluster): { hub: PgNotifyHub; router: RelayRouter } {
 }
 
 describe('RelayRouter over PgNotifyHub', () => {
+  it('publishes one bye and no per-device off when draining a replica', async () => {
+    const c = cluster();
+    const { hub, router } = replica(c);
+    await hub.start();
+    const phone = router.accept(phoneIdentity, new FakeSocket());
+    const agent = router.accept(agentIdentity, new FakeSocket());
+    phone.message(hello('phone'));
+    agent.message(hello('agent'));
+    await flushNotifications();
+    expect(hub.count(USER)).toBe(2);
+
+    const before = c.network.published.length;
+    await router.drain();
+    phone.closed();
+    agent.closed();
+    expect(hub.count(USER)).toBe(0);
+    await hub.stop();
+    await flushNotifications();
+    const events = c.network.published
+      .slice(before)
+      .map(({ payload }) => (JSON.parse(payload) as { t: string }).t);
+    expect(events).toEqual(['bye']);
+  });
+
   it('routes an envelope, its ack and presence between two replicas', async () => {
     const c = cluster();
     const a = replica(c);

@@ -19,7 +19,7 @@ origin. It sees metadata only (invariants I1–I4). Ports & adapters layout:
 ## Endpoints
 
 - `GET /health` — `200 {"status":"ok",...}` while serving; `503 "degraded"` when
-  `SELECT 1` fails (2 s timeout); `503 "draining"` once shutdown has started (D15).
+  `SELECT 1` fails (2 s timeout); `503 "draining"` if handled during shutdown (D15).
   Logged at `warn` only, so Railway's probes stay out of the info log.
 - `GET /api/version` — `{ version, commit, protocol: { id, v, minSupported } }`.
 - Static PWA from `RC_PUBLIC_DIR` (default `apps/web/dist`): `/assets/*` immutable for a
@@ -208,7 +208,8 @@ The image is built from the root `Dockerfile` (base pinned by digest, `pnpm depl
 --prod`, runs as `USER node`). Service values (06 §5.1, D15): healthcheck `/health`
 with timeout 100 s, restart `ON_FAILURE` × 10, 1 replica, Serverless off,
 `overlapSeconds 20`, `drainingSeconds 30`, pre-deploy `node dist/migrate.js`. On
-SIGTERM, `/health` turns 503 and the process exits within 25 s. `.railway/railway.ts`
+SIGTERM, the relay stops listening and exits within 25 s. A health probe may see
+a refused connection before it sees a 503 response. `.railway/railway.ts`
 records these values (ADR 0023). Apply them with `railway config plan` and then
 `railway config apply`.
 Both environments run `RC_HUB=pg`, which shares the hub and the WebAuthn challenges
