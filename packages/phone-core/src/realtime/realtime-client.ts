@@ -33,7 +33,7 @@ import type { RelayApi } from '../auth/relay-api.js';
 import type { KeyStore, PairedMachine } from '../pairing/key-store.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
 import { fromBase64, header, toBase64, uuidV7 } from './envelope.js';
-import { createRelaySocket } from './relay-socket.js';
+import { BACKOFF_MIN_MS, BACKOFF_MAX_MS, createRelaySocket } from './relay-socket.js';
 import type { SocketFactory } from './relay-socket.js';
 import { diffKey } from './realtime-store.js';
 import type {
@@ -50,6 +50,7 @@ export const POLL_AFTER_FAILURES = 2;
 export const POLL_INTERVAL_MS = 15_000;
 /** How long the phone waits for the agent's half of the pairing handshake. */
 export const PAIRING_TIMEOUT_MS = 60_000;
+const KK_TIMEOUT_MS = 10_000;
 /** How long the phone waits for a diff (M2-02); an older agent never answers one. */
 export const DIFF_TIMEOUT_MS = 15_000;
 
@@ -143,6 +144,7 @@ type QueuedMessage = Exclude<PhoneMessage, DiffRequestMessage>;
 interface Peer {
   paired: PairedMachine;
   kk?: HandshakeState;
+  kkTimer?: TimerHandle;
   transport?: TransportSession;
 }
 
@@ -306,6 +308,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   }
 
   function dropSession(peer: Peer): void {
+    peer.kkTimer?.cancel();
+    peer.kkTimer = undefined;
     peer.transport?.close();
     peer.transport = undefined;
     peer.kk = undefined;
@@ -314,12 +318,22 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
 
   function resetSessions(): void {
     for (const peer of peers.values()) {
-      if (peer.kk !== undefined || peer.transport !== undefined) dropSession(peer);
+      if (peer.kkTimer !== undefined || peer.transport !== undefined) dropSession(peer);
     }
   }
 
+  // Offline presence, removal and socket resets invalidate even callbacks already queued.
+  function scheduleKk(peer: Peer, delay: number, work: () => Promise<void>): void {
+    const handle = timer.after(delay, () => {
+      enqueue(() => {
+        if (peer.kkTimer === handle) return work();
+      });
+    });
+    peer.kkTimer = handle;
+  }
+
   /** The KK initiator (D3): a fresh session on every connection, never resumed. */
-  async function handshake(peer: Peer): Promise<void> {
+  async function handshake(peer: Peer, attempt = 0): Promise<void> {
     dropSession(peer);
     const agentDeviceId = peer.paired.deviceId;
     const kk = await HandshakeState.initialize({
@@ -334,8 +348,18 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       staticKeyPair: identity.keyPair,
       remoteStaticPublicKey: peer.paired.publicKey,
     });
-    if (!control(agentDeviceId, HANDSHAKE_TAG.kk, await kk.writeMessage())) return;
+    const message = await kk.writeMessage();
+    if (peers.get(agentDeviceId) !== peer || !control(agentDeviceId, HANDSHAKE_TAG.kk, message))
+      return;
     peer.kk = kk;
+    scheduleKk(peer, KK_TIMEOUT_MS, async () => {
+      // Retry the first loss immediately. Repeated losses add capped exponential jitter.
+      if (attempt === 0) return handshake(peer, 1);
+      dropSession(peer);
+      const cap = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** (attempt - 1));
+      const delay = Math.floor(cap * (0.5 + random.bytes(1)[0]! / 510));
+      scheduleKk(peer, delay, () => handshake(peer, attempt + 1));
+    });
     updateMachine(agentDeviceId, { session: 'handshaking' });
   }
 
@@ -433,8 +457,12 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     const peer = peers.get(from);
     if (peer?.kk === undefined) return;
     const kk = peer.kk;
+    const deadline = peer.kkTimer;
     peer.kk = undefined;
     await kk.readMessage(message);
+    if (peer.kkTimer !== deadline) return;
+    deadline?.cancel();
+    peer.kkTimer = undefined;
     peer.transport = TransportSession.fromHandshake(kk.result());
     updateMachine(from, { session: 'open' });
     await flush(from);

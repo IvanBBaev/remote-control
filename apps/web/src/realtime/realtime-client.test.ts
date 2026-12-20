@@ -134,8 +134,8 @@ async function setup(options: { visible?: () => boolean; state?: () => Promise<R
     ...(options.visible === undefined ? {} : { isVisible: options.visible }),
     onError: (error) => errors.push(error),
   });
-  /** Opens the socket with the agent online and completes KK. */
-  const connect = async (socket?: FakeSocket): Promise<FakeSocket> => {
+  /** Opens the socket with the agent online and waits for the first KK message. */
+  const beginHandshake = async (socket?: FakeSocket): Promise<FakeSocket> => {
     const current = socket ?? sockets.last;
     current.open();
     current.helloOk(PHONE, timer.now() + 500, [
@@ -156,6 +156,10 @@ async function setup(options: { visible?: () => boolean; state?: () => Promise<R
       },
       { interval: 5, timeout: 2000 },
     );
+    return current;
+  };
+  const connect = async (socket?: FakeSocket): Promise<FakeSocket> => {
+    const current = await beginHandshake(socket);
     await agent.acceptKk(current);
     await settle();
     return current;
@@ -169,6 +173,7 @@ async function setup(options: { visible?: () => boolean; state?: () => Promise<R
     errors,
     state,
     connect,
+    beginHandshake,
     setPaired: (machines: PairedMachine[]) => {
       paired = machines;
     },
@@ -389,6 +394,47 @@ describe('realtime client', () => {
   });
 
   describe('decisions', () => {
+    it('restarts KK after ten seconds without a reply and flushes once on success', async () => {
+      const t = await setup();
+      await t.client.start();
+      const made = decision(t.timer.now());
+      t.client.decide(AGENT, made);
+      const socket = await t.beginHandshake();
+      t.timer.advance(9_999);
+      await settle();
+      expect(socket.of('data')).toHaveLength(1);
+      t.timer.advance(1);
+      await vi.waitFor(() => expect(socket.of('data')).toHaveLength(2));
+      const [first, retry] = socket.of('data');
+      expect(retry!.payload).not.toBe(first!.payload);
+      await t.agent.acceptKk(socket);
+      await vi.waitFor(() => expect(socket.of('data')).toHaveLength(3));
+      await expect(t.agent.read(socket.of('data')[2]!)).resolves.toEqual({
+        t: 'decision',
+        decision: made,
+      });
+      t.timer.advance(10_000);
+      await settle();
+      expect(socket.of('data')).toHaveLength(3);
+      expect(t.store.getState().machines[AGENT]?.session).toBe('open');
+    });
+
+    it('backs off repeated KK timeouts and cancels the pending retry on offline presence', async () => {
+      const t = await setup();
+      await t.client.start();
+      const socket = await t.beginHandshake();
+      t.timer.advance(10_000);
+      await vi.waitFor(() => expect(socket.of('data')).toHaveLength(2));
+      t.timer.advance(10_000);
+      await settle();
+      expect(t.store.getState().machines[AGENT]?.session).toBe('none');
+      socket.receive({ v: 1, kind: 'presence', deviceId: AGENT, online: false, at: t.timer.now() });
+      t.timer.advance(BACKOFF_MIN_MS);
+      await settle();
+      expect(socket.of('data')).toHaveLength(2);
+      expect(t.errors).toEqual([]);
+    });
+
     it('queues until the session opens, then sends with the decision hash', async () => {
       const t = await setup();
       await t.client.start();
