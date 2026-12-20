@@ -50,7 +50,7 @@ what a stranger or the first production deploy would hit.
 | RV-SEC-04 | Remove the readable-seed fallback in the PWA key store | 01 | — | S | — | done 4fdc777 |
 | RV-SEC-05 | Assertion check verifies `clientDataJSON.origin` and `crossOrigin` | 01 | requester | S | V3-A03 if started | done 4a4ce66 |
 | RV-SEC-06 | Refuse decisions with `issued_at` > now + 60 s | 01 | requester | S | V3-A03 if started | done 030ccf4 |
-| RV-SEC-09 | Extend redaction keys and test them | 01 | — | S | — | doing — review/rv-sec-09 |
+| RV-SEC-09 | Extend redaction keys and test them | 01 | — | S | — | done eda2dd2 |
 | RV-AGT-01 | Hand off at once when no phone can answer (no 30-min silent hold) | 03 F1 | — | M | — | done dc1e4fa |
 | RV-AGT-02 | Several pending requests per session | 03 F2 | — | M | Q-AGT-5 | todo |
 | RV-AGT-03 | Unshowable request: immediate handoff, no doorbell | 03 | — | S | — | todo |
