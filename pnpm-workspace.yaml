@@ -27,4 +27,4 @@ overrides:
 #   there is no patched 3.x. Our own zod is 4.6.7.
 auditConfig:
   ignoreGhsas:
-    - GHSA-mrhx-c7xc-m3w5
+    - GHSA-mrhx-c7xc-m3w5 # expires 2026-12-31
