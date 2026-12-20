@@ -60,6 +60,7 @@ export function createPlatformActions(
     ...(qrScanner && { qrScanner }),
     ...(wideLayout && { wideLayout }),
     ...(installChoice && { rememberInstallSkip: () => installChoice.skip() }),
+    readNotificationPermission: () => readNotificationPermission(api),
     requestNotificationPermission: async () => {
       if (api === undefined) return 'unsupported';
       return api.requestPermission();

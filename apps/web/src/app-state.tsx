@@ -9,11 +9,14 @@ import type { NotificationPermissionState, OnboardingState } from './onboarding.
 import type { MediaQuery } from './ports/media-query.js';
 import type { QrScanner } from './pairing/qr-scanner.js';
 import type { NavigationSource } from './push/navigation.js';
+import { bindLifecycle } from './realtime/realtime-client.js';
 import type { PhoneService } from './realtime/phone.js';
 import type { RealtimeState } from './realtime/realtime-store.js';
 
 /** Side effects the onboarding screens trigger; injected so tests stay in jsdom. */
 export interface PlatformActions {
+  /** Reads the current browser setting without requesting permission. */
+  readonly readNotificationPermission?: () => NotificationPermissionState;
   /** Must run inside the tap handler: iOS grants permission only to a user gesture. */
   readonly requestNotificationPermission: () => Promise<NotificationPermissionState>;
   /** Subscribes to Web Push and stores the subscription on the relay (M0-21). */
@@ -70,12 +73,29 @@ export function AppStateProvider({
   phone,
   children,
 }: AppStateProviderProps) {
-  const [device, setState] = useState(initialState);
+  const [installSkipped, setInstallSkipped] = useState(initialState.installSkipped);
+  // A new reading triggers a subscription check even if permission is still granted.
+  const [notification, setNotification] = useState({
+    notificationPermission: initialState.notificationPermission,
+  });
   const signedIn = useStore(auth, isSignedIn);
   const userId = useStore(auth, signedInUser);
   const machines = useStore(phone.realtime, hasMachines);
   const revoked = useStore(phone.realtime, isRevoked);
-  const permission = device.notificationPermission;
+  useEffect(() => {
+    const read = platform.readNotificationPermission;
+    if (!read) return;
+    return bindLifecycle(
+      {
+        wake() {
+          if (document.visibilityState === 'visible') {
+            setNotification({ notificationPermission: read() });
+          }
+        },
+      },
+      { window, document },
+    );
+  }, [platform]);
   useEffect(() => {
     // The relay revoked this phone or deleted the account (M1-10): its session is gone.
     if (revoked)
@@ -91,22 +111,36 @@ export function AppStateProvider({
     }
     // A failure (e.g. offline) is retried when the app wakes up; see `PhoneService.wake`.
     // Push needs the bound phone (the relay answers `no_phone` before), so it follows.
+    let active = true;
     phone
       .connect(userId)
-      .then(() => (permission === 'granted' ? platform.registerPush?.() : undefined))
+      .then(() =>
+        active && notification.notificationPermission === 'granted'
+          ? platform.registerPush?.()
+          : undefined,
+      )
       .catch(() => undefined);
-  }, [phone, userId, permission, platform]);
+    return () => {
+      active = false;
+    };
+  }, [phone, userId, notification, platform]);
   const state = useMemo(
-    () => ({ ...device, signedIn, paired: device.paired || machines }),
-    [device, signedIn, machines],
+    () => ({
+      ...initialState,
+      ...notification,
+      installSkipped,
+      signedIn,
+      paired: initialState.paired || machines,
+    }),
+    [initialState, notification, installSkipped, signedIn, machines],
   );
   const skipInstall = useCallback(() => {
     platform.rememberInstallSkip?.();
-    setState((s) => ({ ...s, installSkipped: true }));
+    setInstallSkipped(true);
   }, [platform]);
   const requestNotifications = useCallback(async () => {
     const notificationPermission = await platform.requestNotificationPermission();
-    setState((s) => ({ ...s, notificationPermission }));
+    setNotification({ notificationPermission });
   }, [platform]);
   const value = useMemo(
     () => ({ state, auth, relay, phone, platform, skipInstall, requestNotifications }),

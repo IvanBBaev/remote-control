@@ -37,9 +37,11 @@ describe('push registration', () => {
   function setup(permission: OnboardingState['notificationPermission']) {
     const test = createTestPhone();
     const connect = vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    const readNotificationPermission = vi.fn(() => permission);
     const registerPush = vi.fn(() => Promise.resolve('registered'));
     const platform = {
       requestNotificationPermission: () => Promise.resolve('granted' as const),
+      readNotificationPermission,
       registerPush,
     };
     return { test, connect, registerPush, platform, permission };
@@ -51,6 +53,61 @@ describe('push registration', () => {
     await settle();
     expect(connect).toHaveBeenCalledWith('user-1');
     expect(registerPush).toHaveBeenCalled();
+  });
+
+  it('advances after a Settings grant, checks each visible wake and reflects revocation', async () => {
+    const { test, registerPush, platform } = setup('denied');
+    mounted = await renderApp(
+      '/onboarding/notifications',
+      { ...fixtures.onboarded, notificationPermission: 'denied' },
+      { phone: test.phone, platform },
+    );
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      platform.readNotificationPermission.mockReturnValue('granted');
+      visibility.mockReturnValue('hidden');
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(platform.readNotificationPermission).not.toHaveBeenCalled();
+      visibility.mockReturnValue('visible');
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await settle();
+      expect(mounted.path()).toBe('/sessions');
+      expect(registerPush).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        window.dispatchEvent(new Event('pageshow'));
+      });
+      await settle();
+      expect(registerPush).toHaveBeenCalledTimes(2);
+      platform.readNotificationPermission.mockReturnValue('denied');
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await settle();
+      expect(mounted.path()).toBe('/onboarding/notifications');
+      expect(registerPush).toHaveBeenCalledTimes(2);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it('skips registration if the provider unmounts while connecting', async () => {
+    const { test, connect, registerPush, platform } = setup('granted');
+    let finish!: () => void;
+    connect.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const app = await renderApp('/sessions', fixtures.onboarded, { phone: test.phone, platform });
+    app.unmount();
+    finish();
+    await settle();
+    expect(registerPush).not.toHaveBeenCalled();
   });
 
   it('does not register push without permission', async () => {

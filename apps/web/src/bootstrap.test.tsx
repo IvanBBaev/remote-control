@@ -18,6 +18,15 @@ describe('notification permission', () => {
     expect(readNotificationPermission(notificationApi('denied'))).toBe('denied');
   });
 
+  it('reads the live permission without prompting again', () => {
+    const api = { permission: 'denied' as NotificationPermission, requestPermission: vi.fn() };
+    const actions = createPlatformActions(api, { relay: fakeRelay() });
+    expect(actions.readNotificationPermission?.()).toBe('denied');
+    api.permission = 'granted';
+    expect(actions.readNotificationPermission?.()).toBe('granted');
+    expect(api.requestPermission).not.toHaveBeenCalled();
+  });
+
   it('requests the permission through the API', async () => {
     const api = notificationApi('default');
     await expect(
