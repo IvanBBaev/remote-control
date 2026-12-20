@@ -139,7 +139,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | todo |
 | RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | todo |
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | todo |
-| RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | todo |
+| RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | doing — review/rv-ops-11 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | todo |
 | RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | todo |
 | RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | todo |
