@@ -46,6 +46,33 @@ describe('createLogger', () => {
     expect(parsed).toMatchObject(objectWithEveryRedactedPath(REDACT_CENSOR));
   });
 
+  it.each([
+    'psk',
+    'seed',
+    'private_key',
+    'privateKey',
+    'assertion',
+    'signature',
+    'authenticator_data',
+    'authenticatorData',
+    'device_token',
+    'deviceToken',
+    'apns_token',
+    'apnsToken',
+    'hook_token',
+    'hookToken',
+  ])('redacts %s at the top level and inside a child object', (key) => {
+    const destination = createMemoryDestination();
+    const logger = createLogger({ destination, timestamp: false });
+    logger.info({ [key]: CANARY, x: { [key]: CANARY, event: 'received' } });
+    const lines = destination.lines();
+    assertNoCanary(lines, [CANARY]);
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      [key]: '[Redacted]',
+      x: { [key]: '[Redacted]', event: 'received' },
+    });
+  });
+
   it('covers every key D19 names, at the top level and one level down', () => {
     expect(REDACT_PATHS).toEqual(
       expect.arrayContaining([

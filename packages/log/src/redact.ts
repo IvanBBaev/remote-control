@@ -4,7 +4,7 @@ export const REDACT_CENSOR = '[Redacted]';
 /**
  * Keys that must never reach a log line (ROADMAP D19, reports 06 §5.5 and 02 §5.6):
  * credentials, message payloads (encrypted or not), push endpoints (capability URLs),
- * WebAuthn challenges and pairing codes.
+ * WebAuthn material, pairing codes, key material and device tokens.
  */
 const SENSITIVE_KEYS = [
   'token',
@@ -15,6 +15,20 @@ const SENSITIVE_KEYS = [
   'challenge',
   'pairing_code',
   'password',
+  'psk',
+  'seed',
+  'private_key',
+  'privateKey',
+  'assertion',
+  'signature',
+  'authenticator_data',
+  'authenticatorData',
+  'device_token',
+  'deviceToken',
+  'apns_token',
+  'apnsToken',
+  'hook_token',
+  'hookToken',
 ] as const;
 
 /**
