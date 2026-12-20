@@ -33,7 +33,7 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | todo |
 | RV-OPS-05 | Document APNs and spike variables; config-coverage test | 06 | — | S | — | done fe55d4f |
 | RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
-| RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | doing — review/rv-ops-07 |
+| RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | done acfd902 |
 | RV-OPS-08 | Runbook drift fixes | 06 | — | S | — | todo |
 | RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | todo |
 | RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | todo |
