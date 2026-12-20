@@ -208,16 +208,39 @@ Exit 1 means `RC_SENTRY_DSN` is unset or the send timed out.
 | ------------- | ---------- | ------------- | --- |
 | _not run yet_ |            |               |     |
 
+## Native iOS push and the device spike
+
+APNs and browser Web Push use separate credentials. To enable native push:
+
+1. Enable Push Notifications for the native app. Follow [Apple's APNs signing key procedure](https://developer.apple.com/help/account/capabilities/communicate-with-apns-using-authentication-tokens/)
+   to create an APNs-enabled key, download the `.p8` and record its key ID.
+2. Stage all four relay variables in one deployment. Set `RC_APNS_KEY` to the
+   P-256 PEM contents (actual line breaks or literal `\n`), `RC_APNS_KEY_ID`
+   to the key ID, `RC_APNS_TEAM_ID` to the Apple team ID and `RC_APNS_TOPIC`
+   to the app's bundle ID. Both IDs are ten uppercase letters or digits.
+   Keep the PEM in the relay secret store. A partial set prevents startup.
+   Unset all four together to disable native push.
+3. Register a device and verify delivery with a test notification. The app
+   sends the environment with each device token. Development builds select
+   sandbox and release builds (including TestFlight) select production.
+   The relay chooses the APNs endpoint per subscription, independently of
+   the relay's deployment environment.
+
+For a browser device test, configure the VAPID pair and set `RC_SPIKE=1`
+to serve `/spike/`. Without those keys the relay refuses to start in this mode.
+After testing, set `RC_SPIKE=0` or unset it and redeploy.
+
 ## Rotating secrets
 
 | Secret                                                 | Where                                                    | How                                                                                                         | Effect                                                                                                                                                                                                 |
 | ------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | VAPID key pair (`RC_VAPID_PUBLIC`, `RC_VAPID_PRIVATE`) | `relay` → Variables                                      | `node dist/admin.js vapid-keys`, set both, redeploy                                                         | Every push subscription becomes invalid (push services reject the new key). Phones resubscribe the next time the PWA opens; until then pending requests are not pushed. Rotate only on suspected leak. |
+| APNs signing key (`.p8`)                               | Apple Developer and relay variables                      | Create a replacement, update the PEM and key ID together, and redeploy.                                     | Verify delivery on all apps sharing the key before revoking the old key.                                                                                                                               |
 | Agent bearer token                                     | Agent machine (`remotectl` config) and relay (hash only) | The agent calls `POST /api/agents/token` with its current token and stores the new one (client side: M0-16) | The old token stops working at once. A leaked token whose agent machine is gone cannot be revoked from the PWA yet (device revocation is a later work package); remove the agent's device row by hand. |
 | Sentry DSN (`RC_SENTRY_DSN`)                           | `relay` → Variables                                      | Sentry → Project → Client Keys → create a key, set it, redeploy, then disable the old key                   | A DSN only allows sending events; a leak means spam, not data loss.                                                                                                                                    |
 | Database password                                      | Postgres service                                         | Dashboard → Postgres → Variables → regenerate, then redeploy `relay` (it reads `DATABASE_URL` by reference) | Brief `/health` 503 while the relay restarts.                                                                                                                                                          |
 
-Unset `RC_SENTRY_DSN` disables error reporting; unset VAPID keys disable push. Both
+Unset `RC_SENTRY_DSN` disables error reporting; unset VAPID keys disable Web Push. Both
 leave the relay running.
 
 ## Owner counters
