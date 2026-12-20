@@ -29,7 +29,8 @@
     "dev:session": "tsx packages/test-harness/src/dev-session.ts",
     "release:version": "tsx tools/release.ts version",
     "release:verify": "tsx tools/release.ts verify",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check": "pnpm check:migrations && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

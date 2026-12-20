@@ -46,6 +46,7 @@ export default tseslint.config(
         projectService: {
           allowDefaultProject: [
             '*.mjs',
+            'scripts/*.mjs',
             'packages/*/bin/*.mjs',
             'apps/*/tsdown.config.ts',
             'apps/agent/scripts/*.mjs',
@@ -83,7 +84,13 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': 'off' },
   },
   {
-    files: ['*.mjs', 'packages/*/bin/*.mjs', 'apps/agent/scripts/*.mjs', 'apps/web/scripts/*.mjs'],
+    files: [
+      '*.mjs',
+      'scripts/*.mjs',
+      'packages/*/bin/*.mjs',
+      'apps/agent/scripts/*.mjs',
+      'apps/web/scripts/*.mjs',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: { process: 'readonly', Buffer: 'readonly', URL: 'readonly' },
