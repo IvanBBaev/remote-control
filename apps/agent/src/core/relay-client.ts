@@ -10,6 +10,7 @@ import {
   type RelayError,
 } from '@remote-control/protocol';
 
+import type { Clock } from '../ports/clock.js';
 import type { Random } from '../ports/random.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
 import type { WebSocketConnection, WebSocketFactory } from '../ports/web-socket.js';
@@ -22,6 +23,9 @@ export const BACKOFF_MAX_MS = 60_000;
 export const HELLO_OK_TIMEOUT_MS = 10_000;
 /** How often a held connect attempt (`canConnect` said no) asks again. */
 export const HOLD_RETRY_MS = 2_000;
+const PING_INTERVAL_MS = 25_000;
+const INBOUND_TIMEOUT_MS = 35_000;
+const HEARTBEAT_TIMEOUT_CODE = 4008;
 
 /**
  * Full-jitter-half backoff: the ceiling doubles per failed attempt from 1 s up to 60 s,
@@ -42,6 +46,7 @@ export interface RelayClientOptions {
   /** The `remotectl` package version, sent in `hello`. */
   readonly version: string;
   readonly webSocket: WebSocketFactory;
+  readonly clock: Clock;
   readonly timer: Timer;
   readonly random: Random;
   /**
@@ -99,6 +104,14 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
   let ready = false;
   let pendingTimer: TimerHandle | undefined;
   let helloTimer: TimerHandle | undefined;
+  let pingTimer: TimerHandle | undefined;
+  let inboundTimer: TimerHandle | undefined;
+
+  function cancelSocketTimers(): void {
+    helloTimer?.cancel();
+    pingTimer?.cancel();
+    inboundTimer?.cancel();
+  }
 
   function schedule(ms: number, run: () => void): void {
     pendingTimer?.cancel();
@@ -149,11 +162,43 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
     if (stopped) return;
     let open = true;
     let wasReady = false;
+    function closed(code: number, reason: string): void {
+      if (!open) return;
+      open = false;
+      cancelSocketTimers();
+      if (socket === connection) socket = undefined;
+      // After `stop` the owner is shutting down (its log may be closed): no `onDown`.
+      if (wasReady && !stopped) {
+        ready = false;
+        options.onDown?.(code, reason);
+      }
+      if (code === REVOKED_CLOSE_CODE) revoked(reason);
+      else if (wasReady) retry(code, reason);
+      else void failedBeforeReady(code, reason);
+    }
+
+    function ping(): void {
+      if (!open || stopped) return;
+      pingTimer = timer.after(PING_INTERVAL_MS, ping);
+      connection.send(encodeFrame({ v: VERSION_TABLE.v, kind: 'ping', t: options.clock.now() }));
+    }
+
+    function watchInbound(): void {
+      inboundTimer?.cancel();
+      inboundTimer = timer.after(INBOUND_TIMEOUT_MS, () => {
+        // A half-open socket may never complete its close handshake. Retire it now
+        // and ignore any late callbacks after the next connection takes over.
+        closed(HEARTBEAT_TIMEOUT_CODE, 'relay timeout');
+        connection.close(HEARTBEAT_TIMEOUT_CODE, 'relay timeout');
+      });
+    }
+
     const connection = options.webSocket(
       options.url,
       { authorization: `Bearer ${options.token}` },
       {
         onOpen() {
+          if (!open || stopped) return;
           connection.send(
             encodeFrame({
               v: VERSION_TABLE.v,
@@ -167,7 +212,7 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
           );
         },
         onMessage(text) {
-          if (!open) return;
+          if (!open || stopped) return;
           const parsed = parseFrame(text);
           if (!parsed.ok) return;
           const frame = parsed.frame;
@@ -177,9 +222,12 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
             wasReady = true;
             ready = true;
             attempt = 0;
+            pingTimer = timer.after(PING_INTERVAL_MS, ping);
+            watchInbound();
             options.onReady(frame);
             return;
           }
+          watchInbound();
           switch (frame.kind) {
             case 'data':
               connection.send(encodeFrame({ v: VERSION_TABLE.v, kind: 'ack', ids: [frame.id] }));
@@ -199,19 +247,7 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
               return;
           }
         },
-        onClose(code, reason) {
-          open = false;
-          helloTimer?.cancel();
-          if (socket === connection) socket = undefined;
-          // After `stop` the owner is shutting down (its log may be closed): no `onDown`.
-          if (wasReady && !stopped) {
-            ready = false;
-            options.onDown?.(code, reason);
-          }
-          if (code === REVOKED_CLOSE_CODE) revoked(reason);
-          else if (wasReady) retry(code, reason);
-          else void failedBeforeReady(code, reason);
-        },
+        onClose: closed,
       },
     );
     socket = connection;
@@ -235,7 +271,7 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
       stopped = true;
       ready = false;
       pendingTimer?.cancel();
-      helloTimer?.cancel();
+      cancelSocketTimers();
       socket?.close(1000, 'agent stopping');
       socket = undefined;
     },

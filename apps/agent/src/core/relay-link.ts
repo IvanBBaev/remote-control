@@ -60,6 +60,7 @@ export function createRelayLink(options: RelayLinkOptions): RelayLink {
     token: options.token,
     version: options.version,
     webSocket: options.webSocket,
+    clock: options.clock,
     timer: options.timer,
     random: options.random,
     ...(options.canConnect === undefined ? {} : { canConnect: options.canConnect }),

@@ -146,6 +146,7 @@ export async function runPairing(options: PairingOptions): Promise<PairingOutcom
     token: options.token,
     version: options.version,
     webSocket: options.webSocket,
+    clock,
     timer: options.timer,
     random,
     onReady(helloOk) {

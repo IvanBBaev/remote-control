@@ -300,7 +300,10 @@ describe('relay link (fake relay, fake phones)', () => {
     const request = await t.requestOn(phone, registration.request.id);
 
     // The store's deadline is T − 10 s: the request expires before the hook does.
-    t.time.advance(50_000);
+    t.time.advance(25_000);
+    // Let the fake relay deliver its pong before advancing through the deadline.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    t.time.advance(25_000);
     await expect(registration.settled).resolves.toEqual({ type: 'handoff', reason: 'deadline' });
     await waitFor(() => phone.of('expired').length === 1);
     expect(phone.of('expired')[0]).toEqual({ t: 'expired', requestId: request.id });

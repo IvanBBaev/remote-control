@@ -58,6 +58,7 @@ function setup(overrides: Partial<RelayClientOptions> = {}) {
     url: 'wss://relay.example/ws',
     token: 'tok',
     version: '1.2.3',
+    clock: time.clock,
     timer: time.timer,
     random: fixed(0),
     webSocket(url, headers, handlers) {
@@ -142,6 +143,54 @@ describe('createRelayClient', () => {
     // No hello_ok timeout once ready.
     t.time.advance(HELLO_OK_TIMEOUT_MS);
     expect(t.last().closed).toBeUndefined();
+  });
+
+  it('pings every 25 seconds while valid inbound frames keep the link alive', () => {
+    const t = setup();
+    t.client.start();
+    t.last().handlers.onOpen();
+    t.deliver(HELLO_OK);
+    const start = t.time.clock.now();
+    t.time.advance(24_999);
+    expect(t.last().sent).toHaveLength(1);
+    t.time.advance(1);
+    t.deliver({ v: 1, kind: 'pong', t: start + 25_000, relayTs: 1 });
+    t.time.advance(25_000);
+    expect(t.last().sent.slice(1)).toEqual([
+      { v: 1, kind: 'ping', t: start + 25_000 },
+      { v: 1, kind: 'ping', t: start + 50_000 },
+    ]);
+    t.deliver(DATA);
+    t.time.advance(34_999);
+    expect(t.client.ready).toBe(true);
+    t.client.stop();
+    expect(t.time.active()).toBe(0);
+  });
+
+  it('reconnects after 35 seconds of silence even if the old socket never closes', () => {
+    const t = setup();
+    t.client.start();
+    const old = t.last();
+    old.handlers.onOpen();
+    t.deliver(HELLO_OK);
+    t.time.advance(34_999);
+    old.handlers.onMessage('invalid');
+    expect(old.closed).toBeUndefined();
+    t.time.advance(1);
+    expect(old.closed).toEqual({ code: 4008, reason: 'relay timeout' });
+    expect(t.client.ready).toBe(false);
+    expect(t.events.slice(-2)).toEqual(['down 4008', 'retry 4008 500']);
+    t.time.advance(500);
+    expect(t.sockets).toHaveLength(2);
+    t.last().handlers.onOpen();
+    t.deliver(HELLO_OK);
+    old.handlers.onClose(1006, '');
+    old.handlers.onMessage(encodeFrame(DATA));
+    t.time.advance(25_000);
+    expect(t.sockets).toHaveLength(2);
+    expect(t.events.at(-1)).toBe(`ready ${AGENT}`);
+    expect(t.last().sent.at(-1)?.kind).toBe('ping');
+    t.client.stop();
   });
 
   it('never gives up: reconnects with growing jittered backoff and resets it on hello_ok', async () => {
