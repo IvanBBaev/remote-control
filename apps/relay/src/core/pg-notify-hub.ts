@@ -12,7 +12,7 @@ import type {
 } from '../ports/hub.js';
 import type { Notification, NotifyBus } from '../ports/notify-bus.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
-import { CloseCode } from './hub-limits.js';
+import { CloseCode, MAX_FRAME_BYTES } from './hub-limits.js';
 import { LocalHub, MAX_PRESENCE_ENTRIES } from './local-hub.js';
 
 /** The channel every replica listens on; each also listens on `<base>_<replica id>`. */
@@ -25,6 +25,7 @@ export const HUB_REPLICA_TIMEOUT_MS = 15_000;
 export const MAX_NOTIFY_BYTES = 7_900;
 /** Base64 characters per chunk of a frame that does not fit one notification. */
 const CHUNK_CHARS = 7_000;
+const MAX_CHUNKS = Math.ceil((4 * Math.ceil(MAX_FRAME_BYTES / 3)) / CHUNK_CHARS);
 /** Ack ids per notification (ids are UUIDs, ~40 bytes each as JSON). */
 const ACK_IDS_PER_MESSAGE = 128;
 /** Partly received frames kept at once; the oldest is dropped beyond this. */
@@ -379,9 +380,19 @@ export class PgNotifyHub implements HubPort, HubCluster {
 
   #frame(message: Extract<Message, { t: 'tx' }>): void {
     let text = message.x;
-    if (message.c !== undefined) {
-      const key = `${message.r}:${String(message.c)}`;
-      const total = message.n ?? 0;
+    if (message.c !== undefined || message.i !== undefined || message.n !== undefined) {
+      const { i: index, n: total } = message;
+      if (
+        message.c === undefined ||
+        index === undefined ||
+        total === undefined ||
+        index < 0 ||
+        index >= total ||
+        total > MAX_CHUNKS ||
+        message.x.length > CHUNK_CHARS
+      )
+        return;
+      const key = JSON.stringify([message.r, message.c, message.u, message.d]);
       let partial = this.#partial.get(key);
       if (partial === undefined) {
         if (this.#partial.size >= MAX_PARTIAL_FRAMES) {
@@ -390,7 +401,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
         partial = { parts: new Array<string>(total), received: 0 };
         this.#partial.set(key, partial);
       }
-      const index = message.i ?? 0;
+      if (partial.parts.length !== total) return;
       if (partial.parts[index] === undefined) partial.received += 1;
       partial.parts[index] = message.x;
       if (partial.received < total) return;

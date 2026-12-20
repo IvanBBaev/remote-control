@@ -129,6 +129,30 @@ describe('PgNotifyHub', () => {
     }
   });
 
+  it('drops out-of-range and inconsistent chunk indexes before counting parts', async () => {
+    const c = cluster();
+    const [a] = await started(c, 1);
+    const socket = connection(agentIdentity);
+    a?.attach(socket);
+    const send = async (i: number, n: number, x: string) => {
+      await c.network.bus().publish([
+        {
+          channel: `${HUB_CHANNEL}_${a?.replicaId ?? ''}`,
+          payload: JSON.stringify({ t: 'tx', r: 'ff', u: USER, d: AGENT, c: 1, i, n, x }),
+        },
+      ]);
+      await flushNotifications();
+    };
+    await send(2, 2, 'YmFk');
+    await send(-1, 2, 'YmFk');
+    await send(0, 1000000, 'YmFk');
+    await send(0, 2, 'YWJj');
+    await send(1, 3, 'YmFk');
+    expect(socket.send).not.toHaveBeenCalled();
+    await send(1, 2, 'ZA==');
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith('abcd');
+  });
+
   it('closes the device on its own replica when a proxy is closed', async () => {
     const c = cluster();
     const [a, b] = await started(c, 2);

@@ -5,7 +5,7 @@
 export interface ErrorContext {
   /** Stable event name, e.g. `http_error`, `uncaught_exception`. */
   readonly event: string;
-  /** Railway's request id (`req_id` in the logs), to find the matching log lines. */
+  /** Relay-generated request id (`req_id` in the logs), to find the matching log lines. */
   readonly reqId?: string;
   readonly method?: string;
   /** The route pattern (`/api/pairings/:id`), never the concrete URL. */

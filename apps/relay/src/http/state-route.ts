@@ -2,11 +2,18 @@ import type { Clock } from '@remote-control/protocol';
 import type { FastifyInstance } from 'fastify';
 
 import type { AccountService } from '../core/account-service.js';
+import type { FixedWindowRateLimiter } from '../core/rate-limiter.js';
 import { sessionCookie } from '../core/session-cookie.js';
 import type { DeviceDirectory, DeviceKind, DeviceRecord } from '../ports/device-directory.js';
 import type { HubPort } from '../ports/hub.js';
 
+import { rejectLimited } from './device-auth.js';
+
+/** Per IP and replica, before session or directory lookups. */
+export const STATE_LIMIT = { max: 60, windowMs: 60_000 } as const;
+
 export interface StateRouteDeps {
+  readonly limiter: FixedWindowRateLimiter;
   readonly accounts: AccountService;
   readonly directory: DeviceDirectory;
   readonly hub: HubPort;
@@ -45,6 +52,9 @@ function changedAt(device: DeviceRecord, presence: number | undefined): number {
  */
 export function registerStateRoute(app: FastifyInstance, deps: StateRouteDeps): void {
   app.get('/api/state', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const hit = deps.limiter.hit(`state:ip:${request.ip}`, STATE_LIMIT);
+    if (!hit.allowed) return rejectLimited(reply, hit.retryAfterMs);
     const { since } = request.query as { since?: unknown };
     if (since !== undefined && (typeof since !== 'string' || !CURSOR.test(since))) {
       return reply.code(400).send({ error: 'bad_cursor' });
@@ -53,7 +63,6 @@ export function registerStateRoute(app: FastifyInstance, deps: StateRouteDeps): 
     if (!session.ok) {
       return reply
         .code(401)
-        .header('cache-control', 'no-store')
         .header('set-cookie', sessionCookie.clear())
         .send({ error: 'unauthenticated' });
     }
@@ -78,6 +87,6 @@ export function registerStateRoute(app: FastifyInstance, deps: StateRouteDeps): 
         };
       });
     const body: StateBody = { relayTs: now, cursor: now, devices };
-    return reply.header('cache-control', 'no-store').send(body);
+    return reply.send(body);
   });
 }

@@ -101,15 +101,27 @@ describe('GET /health', () => {
     expect(drain.isDraining()).toBe(true);
   });
 
-  it('logs the Railway request id as req_id', async () => {
+  it('generates distinct request ids and logs valid Railway ids separately', async () => {
     const destination = createMemoryDestination();
     const logger = createLogger({ level: 'info', destination, timestamp: false });
     const app = await buildApp(deps({ logger }));
-    await app.inject({ url: '/api/version', headers: { 'x-railway-request-id': 'rw-1' } });
+    for (const id of ['rw-1', 'rw-1', 'invalid id']) {
+      await app.inject({
+        url: '/api/version',
+        headers: { 'x-railway-request-id': id, 'request-id': 'client-id' },
+      });
+    }
     await app.inject('/health');
     await app.close();
     const lines = destination.lines().map((line) => JSON.parse(line) as Record<string, unknown>);
-    expect(lines.some((line) => line.req_id === 'rw-1')).toBe(true);
+    const ids = new Set(
+      lines.filter((line) => line.railway_request_id === 'rw-1').map((line) => line.req_id),
+    );
+    expect(ids.size).toBe(2);
+    expect(ids.has('rw-1')).toBe(false);
+    expect(ids.has('client-id')).toBe(false);
+    expect(ids.has(undefined)).toBe(false);
+    expect(lines.some((line) => line.railway_request_id === 'invalid id')).toBe(false);
     // Health pings stay out of the info log (03 §5.12).
     expect(destination.lines().some((line) => line.includes('/health'))).toBe(false);
   });

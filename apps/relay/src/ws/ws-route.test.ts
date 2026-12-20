@@ -25,7 +25,7 @@ import type { Db } from '../ports/db.js';
 import type { CommandGate, PendingRequestSink } from '../ports/relay-seams.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
 import { WsPeer } from '../testing/ws-peer.js';
-import type { StateBody } from '../http/state-route.js';
+import { STATE_LIMIT, type StateBody } from '../http/state-route.js';
 import { rawText } from './ws-route.js';
 
 const ORIGIN = 'https://rc.example.test';
@@ -727,6 +727,27 @@ describe('SIGTERM with open sockets (D15, 03 §5.13)', () => {
 });
 
 describe('GET /api/state (D23)', () => {
+  it('answers 429 past the /api/state limit and resets after the window', async () => {
+    const relay = await startRelay();
+    const { phone } = await pair(relay);
+    const fetchState = (remoteAddress: string) =>
+      relay.app.inject({
+        url: '/api/state',
+        headers: { cookie: phone.headers.cookie! },
+        remoteAddress,
+      });
+    for (let i = 0; i < STATE_LIMIT.max; i++) {
+      expect((await fetchState('192.0.2.1')).statusCode).toBe(200);
+    }
+    const limited = await fetchState('192.0.2.1');
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers['retry-after']).toBe('60');
+    expect(limited.headers['cache-control']).toBe('no-store');
+    expect((await fetchState('192.0.2.2')).statusCode).toBe(200);
+    relay.time.advance(STATE_LIMIT.windowMs);
+    expect((await fetchState('192.0.2.1')).statusCode).toBe(200);
+  });
+
   it('requires a session and a numeric cursor', async () => {
     const relay = await startRelay();
     expect((await relay.app.inject('/api/state')).statusCode).toBe(401);

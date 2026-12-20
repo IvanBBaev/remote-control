@@ -120,8 +120,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const hops = deps.trustProxyHops ?? 0;
   const common = {
     loggerInstance: deps.logger,
-    // Railway's edge sets this per request; it becomes `req_id` in every log line (D19).
-    requestIdHeader: 'x-railway-request-id',
+    requestIdHeader: false as const,
     logController: new LogController({ requestIdLogLabel: 'req_id' }),
     // Trust the nearest `hops` proxies (Railway's edge) for `request.ip`, nothing beyond.
     trustProxy: hops > 0 ? (_address: string, hop: number) => hop < hops : false,
@@ -130,6 +129,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = (deps.tls
     ? fastify({ ...common, https: deps.tls })
     : fastify(common)) as unknown as FastifyInstance;
+
+  // The edge id is untrusted metadata. Keep Fastify's generated id for correlation.
+  app.setChildLoggerFactory((logger, bindings, options, request) => {
+    const id = request.headers['x-railway-request-id'];
+    return logger.child(
+      typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+        ? { ...bindings, railway_request_id: id }
+        : bindings,
+      options,
+    );
+  });
 
   registerSecurityHeaders(app, { origin: deps.auth?.origin, hsts: deps.hsts ?? false });
 
@@ -176,6 +186,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     if (deps.relay !== undefined) {
       registerStateRoute(app, {
+        limiter: new FixedWindowRateLimiter(deps.clock),
         accounts: deps.auth.service,
         directory: deps.relay.directory,
         hub: deps.relay.hub,

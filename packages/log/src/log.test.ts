@@ -71,6 +71,7 @@ describe('createLogger', () => {
     const logger = createLogger({ destination: dest, timestamp: false, name: 'relay' });
     const fields: Required<LogFields> = {
       req_id: 'r-1',
+      railway_request_id: 'rw-1',
       user_id: 'u-1',
       device_id: 'd-1',
       event: 'ws_closed',
