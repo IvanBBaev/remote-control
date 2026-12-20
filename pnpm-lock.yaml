@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  remotectl>@anthropic-ai/claude-agent-sdk: '-'
   '@xmldom/xmldom@<0.8.15': 0.8.15
   node-forge@<1.4.2: 1.4.2
 

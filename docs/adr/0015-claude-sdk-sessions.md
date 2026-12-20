@@ -26,9 +26,10 @@ Three facts shape the design:
   `"sdk"` mode the phone's start and follow-up both go through the SDK. Sessions the user
   started in a terminal still report through their settings-file hooks.
 - **Optional peer, lazy import.** `remotectl` names the SDK as an optional peer in
-  `peerDependenciesMeta` only. A version range in `peerDependencies` made pnpm's
-  `auto-install-peers` pull in the SDK and its binaries, so the range is left out. The
-  code is typed against 0.3.292. The SDK is loaded with `import()` on the first SDK start
+  `peerDependencies` and `peerDependenciesMeta` (RV-OPS-09). A workspace override
+  scoped to `remotectl` prevents pnpm from installing the SDK and its binaries
+  automatically during development. The published package retains the optional peer.
+  The code is typed against 0.3.292. The SDK is loaded with `import()` on the first SDK start
   only. Without the package, a start fails and logs `sdk_unavailable`.
 - **The key lives in the environment only.** The agent never reads or writes the key in a
   config file. It passes its environment to the SDK and starts nothing unless

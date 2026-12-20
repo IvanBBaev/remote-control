@@ -25,6 +25,8 @@ export interface AgentManifest {
   readonly bin?: Record<string, string>;
   readonly scripts?: Record<string, string>;
   readonly dependencies?: Record<string, string>;
+  readonly peerDependencies?: Record<string, string>;
+  readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>;
   readonly repository?: { readonly url?: string; readonly directory?: string };
   readonly publishConfig?: {
     readonly access?: string;
@@ -89,6 +91,10 @@ export function manifestProblems(manifest: AgentManifest, tag: string): string[]
   // tsdown bundles everything; a runtime dependency would make `npx` install a tree (06 §5.3).
   if (Object.keys(manifest.dependencies ?? {}).length > 0)
     problems.push('has runtime dependencies');
+  for (const peer of Object.keys(manifest.peerDependenciesMeta ?? {})) {
+    if (!Object.hasOwn(manifest.peerDependencies ?? {}, peer))
+      problems.push(`peerDependenciesMeta lists ${peer} without a peerDependencies entry`);
+  }
   if (manifest.repository?.url !== REPOSITORY_URL)
     problems.push(`repository.url must be ${REPOSITORY_URL}`);
   if (manifest.repository?.directory !== 'apps/agent')

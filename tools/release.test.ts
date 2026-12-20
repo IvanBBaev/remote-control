@@ -87,6 +87,20 @@ describe('release manifest check (M1-09)', () => {
     expect(manifestProblems(bad, 'remotectl-vx')).toHaveLength(11);
   });
 
+  it('reports each undeclared peer even when the peer map is missing', () => {
+    const peerDependenciesMeta = { sdk: { optional: true }, other: { optional: true } };
+    const manifest = { ...good, peerDependenciesMeta };
+    const tag = 'remotectl-v0.1.0';
+    const missing = 'peerDependenciesMeta lists other without a peerDependencies entry';
+    expect(manifestProblems(manifest, tag)).toEqual([
+      'peerDependenciesMeta lists sdk without a peerDependencies entry',
+      missing,
+    ]);
+    expect(manifestProblems({ ...manifest, peerDependencies: { sdk: '^1' } }, tag)).toEqual([
+      missing,
+    ]);
+  });
+
   it('passes for the committed apps/agent/package.json at its own tag', async () => {
     const manifest = JSON.parse(await read('apps/agent/package.json')) as AgentManifest;
     expect(manifestProblems(manifest, tagFor(manifest.version ?? ''))).toEqual([]);

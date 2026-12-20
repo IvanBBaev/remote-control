@@ -33,6 +33,9 @@
   "scripts": {
     "build": "node scripts/check-argv-policy.mjs && tsdown src/cli.ts --no-config --external @anthropic-ai/claude-agent-sdk --platform node --target node22 --format esm --sourcemap --shims --no-dts --clean && tsdown src/hook/hook.ts --no-config --platform node --target node22 --format cjs --no-dts --no-clean"
   },
+  "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.292"
+  },
   "peerDependenciesMeta": {
     "@anthropic-ai/claude-agent-sdk": {
       "optional": true

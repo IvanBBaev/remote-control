@@ -15,6 +15,9 @@ minimumReleaseAge: 10080
 # 0.7 line carries high advisories fixed only in 0.8.15. 0.8 keeps the DOMParser API
 # that plist parsing uses.
 overrides:
+  # ADR 0015: keep the optional SDK and its native binaries out of workspace installs.
+  'remotectl>@anthropic-ai/claude-agent-sdk': '-'
+
   '@xmldom/xmldom@<0.8.15': 0.8.15
 
   # node-forge 1.4.0 (expo -> @expo/cli) carries high advisories fixed in 1.4.1.

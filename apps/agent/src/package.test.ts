@@ -73,7 +73,9 @@ describe('npm package', () => {
     >;
     expect(pkg['dependencies']).toBeUndefined();
     expect(pkg['optionalDependencies']).toBeUndefined();
-    expect(pkg['peerDependencies']).toBeUndefined();
+    const sdk = '@anthropic-ai/claude-agent-sdk';
+    expect(pkg['peerDependencies']).toEqual({ [sdk]: '^0.3.292' });
+    expect(pkg['peerDependenciesMeta']).toEqual({ [sdk]: { optional: true } });
     expect(pkg['bundledDependencies']).toBeUndefined();
     const scripts = (pkg['scripts'] ?? {}) as Record<string, string>;
     for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) {
