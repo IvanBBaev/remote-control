@@ -248,6 +248,8 @@ export function createContainer(options: ContainerOptions): Container {
       execPath: options.execPath ?? process.execPath,
       scriptPath: options.scriptPath ?? process.argv[1],
       pathEnv: options.env['PATH'],
+      claudeConfigDirEnv: options.env['CLAUDE_CONFIG_DIR'],
+      codexHomeEnv: options.env['CODEX_HOME'],
       xdgConfigHome: options.env['XDG_CONFIG_HOME'] || posix.join(options.homedir, '.config'),
       windowsUser: windowsUser(options.env),
     },

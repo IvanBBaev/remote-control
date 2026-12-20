@@ -7,7 +7,7 @@ import {
   EXIT_ERROR,
   EXIT_OK,
   resolveScript,
-  servicePath,
+  serviceEnvironment,
   type ServiceOptions,
 } from './service-shared.js';
 
@@ -46,7 +46,7 @@ export async function installLaunchd(c: Container, options: ServiceOptions): Pro
   const plist = launchdPlist({
     label: LAUNCHD_LABEL,
     programArguments: [c.service.execPath, script.scriptPath, 'run'],
-    environment: { HOME: c.service.homedir, PATH: servicePath(c, FALLBACK_PATH) },
+    environment: serviceEnvironment(c, FALLBACK_PATH),
     stdoutPath: posix.join(c.paths.log, LAUNCHD_STDOUT_FILE),
     stderrPath: posix.join(c.paths.log, LAUNCHD_STDERR_FILE),
   });

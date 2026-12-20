@@ -16,10 +16,21 @@ export interface ServiceOptions {
 }
 
 /** The service `PATH` (POSIX): the installing shell's, with the Node binary's directory first. */
-export function servicePath(c: Container, fallback: string): string {
+function servicePath(c: Container, fallback: string): string {
   const nodeDir = posix.dirname(c.service.execPath);
   const entries = (c.service.pathEnv ?? fallback).split(':').filter((entry) => entry !== '');
   return [nodeDir, ...entries.filter((entry) => entry !== nodeDir)].join(':');
+}
+
+// Service definitions are readable on disk. Never copy the full shell environment.
+export function serviceEnvironment(c: Container, fallback: string): Record<string, string> {
+  const { homedir, claudeConfigDirEnv, codexHomeEnv } = c.service;
+  return {
+    HOME: homedir,
+    PATH: servicePath(c, fallback),
+    ...(claudeConfigDirEnv && { CLAUDE_CONFIG_DIR: claudeConfigDirEnv }),
+    ...(codexHomeEnv && { CODEX_HOME: codexHomeEnv }),
+  };
 }
 
 export type ResolvedScript = { ok: true; scriptPath: string } | { ok: false; message: string };

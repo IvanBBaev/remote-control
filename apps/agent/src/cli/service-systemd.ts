@@ -10,7 +10,7 @@ import {
   attempt,
   firstLine,
   resolveScript,
-  servicePath,
+  serviceEnvironment,
   type ServiceOptions,
 } from './service-shared.js';
 
@@ -77,7 +77,7 @@ export async function installSystemd(c: Container, options: ServiceOptions): Pro
   const unit = systemdUnit({
     description: 'remotectl agent',
     execStart: [c.service.execPath, script.scriptPath, 'run'],
-    environment: { HOME: c.service.homedir, PATH: servicePath(c, FALLBACK_PATH) },
+    environment: serviceEnvironment(c, FALLBACK_PATH),
   });
   if (options.dryRun) {
     c.output.stdout(unit);

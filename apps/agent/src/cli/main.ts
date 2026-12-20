@@ -1163,8 +1163,17 @@ async function logsCommand(
   return EXIT_OK;
 }
 
-function installCommand(args: readonly string[], c: Container): Promise<number> {
+async function installCommand(args: readonly string[], c: Container): Promise<number> {
   const { values } = parse(args, { options: { 'dry-run': { type: 'boolean' } } });
+  if (c.platform === 'darwin' || c.platform === 'linux') {
+    const loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
+    if (loaded.status === 'ok' && loaded.config.agent.sessions === 'sdk') {
+      c.output.stderr(
+        'remotectl install: SDK sessions require ANTHROPIC_API_KEY in the service environment. ' +
+          'The installer does not copy it from your shell. Configure it separately or use `remotectl run`.\n',
+      );
+    }
+  }
   return installService(c, { dryRun: values['dry-run'] === true });
 }
 

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { API_KEY_SOURCE } from '../adapters/claude-sdk/sdk-sessions.js';
 import { createContainer, type Container } from '../container.js';
 import type { ProcessResult } from '../ports/process-result.js';
 import type { Systemctl } from '../ports/systemctl.js';
@@ -154,6 +155,31 @@ describePosix('remotectl install / uninstall / status (systemd --user)', () => {
   afterEach(async () => {
     await rm(base, { recursive: true, force: true });
   });
+
+  it.each([false, true])(
+    'keeps config directories and warns about SDK service credentials (shell key set: %s)',
+    async (hasKey) => {
+      const c = container({
+        env: {
+          CLAUDE_CONFIG_DIR: '/x',
+          CODEX_HOME: '/A & B/50%',
+          ...(hasKey && { [API_KEY_SOURCE]: 'CANARY-service' }),
+          REMOTECTL_NO_UPDATE_CHECK: '1',
+        },
+      });
+      await mkdir(c.paths.config, { recursive: true });
+      await writeFile(
+        join(c.paths.config, 'config.json'),
+        JSON.stringify({ agent: { sessions: 'sdk' } }),
+      );
+      expect(await run(['install', '--dry-run'], c)).toBe(EXIT_OK);
+      expect(stdout).toContain('"CLAUDE_CONFIG_DIR=/x"');
+      expect(stdout).toContain('"CODEX_HOME=/A & B/50%%"');
+      expect(stdout).not.toContain(API_KEY_SOURCE);
+      expect(stderr).toContain(`SDK sessions require ${API_KEY_SOURCE}`);
+      expect(stdout + stderr).not.toContain('CANARY-service');
+    },
+  );
 
   it('install --dry-run prints the unit and touches nothing', async () => {
     const c = container();
