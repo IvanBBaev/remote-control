@@ -11,6 +11,7 @@ import {
 import type { ApprovalRequest, Question, Repository } from '@remote-control/protocol';
 import { describe, expect, it, vi } from 'vitest';
 
+import manifest from '../../package.json?raw';
 import { RelayError } from '../auth/relay-api.js';
 import type { RelayApi } from '../auth/relay-api.js';
 import {
@@ -82,6 +83,14 @@ async function setup(
 }
 
 describe('phone service', () => {
+  it('reports the web package version in the relay hello', async () => {
+    const t = await setup();
+    await t.phone.connect(USER);
+    t.sockets.last.open();
+    const { version } = JSON.parse(manifest) as { version: string };
+    expect(t.sockets.last.of('hello')[0]?.client.version).toBe(version);
+  });
+
   it('binds a new phone and remembers its device id', async () => {
     const t = await setup();
     await t.phone.connect(USER);

@@ -18,9 +18,6 @@ import { bindLifecycle } from './realtime/realtime-client.js';
 import { browserUsageStorage } from './realtime/usage-stats.js';
 import { WIDE_LAYOUT_QUERY } from './screens/split.js';
 
-/** Sent in `hello`; the relay refuses versions below its floor. */
-const APP_VERSION = '0.0.0';
-
 const container = document.getElementById('root');
 if (container === null) throw new Error('#root is missing from index.html');
 
@@ -33,7 +30,6 @@ const phone = createPhoneService({
   random: webCryptoRandom,
   createSocket: browserSocketFactory(WebSocket),
   url: relaySocketUrl(window.location),
-  version: APP_VERSION,
   phoneName: phoneNameFrom(navigator.userAgent),
   isVisible: () => document.visibilityState === 'visible',
   usageStorage: browserUsageStorage(() => window.localStorage),

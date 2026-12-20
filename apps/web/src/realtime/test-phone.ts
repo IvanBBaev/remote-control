@@ -45,7 +45,6 @@ export function createTestPhone(
     random: webCryptoRandom,
     createSocket: sockets.create,
     url: 'wss://rc.example.test/ws',
-    version: '0.0.0-test',
     phoneName: 'iPhone',
     passkeys,
   };
@@ -53,6 +52,7 @@ export function createTestPhone(
     ? createCorePhoneService({
         ...options,
         ...native,
+        version: '0.0.0-test',
         deleteAccount: () => Promise.resolve({ ok: false, failure: 'failed' }),
       })
     : createPhoneService(options);

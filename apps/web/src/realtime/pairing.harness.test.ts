@@ -102,7 +102,6 @@ async function start(): Promise<Running> {
     random: webCryptoRandom,
     createSocket: sockets.create,
     url: `${relay.wsOrigin}/ws`,
-    version: '0.0.0-harness',
     phoneName: 'iPhone',
   });
   await phone.connect(userId);
