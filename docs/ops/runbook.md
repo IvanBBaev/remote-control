@@ -25,13 +25,14 @@ breadcrumbs (the relay does not use the Sentry SDK — see the relay README). At
 
 ## CI and branch protection
 
-| Workflow  | Jobs                                     | Runs on                                 | Checks                                                                                                                                                                                                            |
-| --------- | ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CI`      | `ci`                                     | every PR, push to `main`                | `pnpm audit --prod --audit-level=high`, `pnpm audit signatures`, `pnpm check` (coverage thresholds per D18 + `tools/coverage-policy.test.ts`, journeys)                                                           |
-| `CI`      | `image`                                  | every PR, push to `main`                | `docker build` of the relay image, Trivy scan (fixable HIGH/CRITICAL fail)                                                                                                                                        |
-| `CI`      | `agent-os (ubuntu/macos/windows-latest)` | every PR, push to `main`                | agent + fake Claude Code suites, journeys J1/J2/J5; `agent-os` passes only when all three do                                                                                                                      |
-| `pg-real` | `pg-real`                                | push to `main`, nightly, manual         | relay suites against a real Postgres 17 service                                                                                                                                                                   |
-| `e2e`     | `browser-crypto`, `playwright`           | push to `main`, nightly, PR label `e2e` | crypto known-answer vectors in Chromium and WebKit (`pnpm test:browser`); Playwright journeys P1–P9 (Chromium) and WebKit smoke W1–W2 (`pnpm test:e2e`), HTML report uploaded as the `playwright-report` artifact |
+| Workflow  | Jobs                                     | Runs on                                         | Checks                                                                                                                                                  |
+| --------- | ---------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI`      | `ci`                                     | every PR, push to `main`                        | `pnpm audit --prod --audit-level=high`, `pnpm audit signatures`, `pnpm check` (coverage thresholds per D18 + `tools/coverage-policy.test.ts`, journeys) |
+| `CI`      | `image`                                  | every PR, push to `main`                        | `docker build` of the relay image, Trivy scan (fixable HIGH/CRITICAL fail)                                                                              |
+| `CI`      | `agent-os (ubuntu/macos/windows-latest)` | every PR, push to `main`                        | agent + fake Claude Code suites, journeys J1/J2/J5; `agent-os` passes only when all three do                                                            |
+| `pg-real` | `pg-real`                                | push to `main`, nightly, manual                 | relay suites against a real Postgres 17 service                                                                                                         |
+| `e2e`     | `browser-crypto`, `playwright`           | push to `main`, nightly, manual, PR label `e2e` | Chromium crypto vectors and Playwright projects `mobile-chromium` and `desktop-chromium` on Linux. Report artifact: `playwright-report`.                |
+| `e2e`     | `webkit`                                 | push to `main`, nightly, manual, PR label `e2e` | WebKit crypto vectors and the `mobile-webkit` Playwright project on macOS. Report artifact: `playwright-report-webkit`.                                 |
 
 Dependabot opens grouped weekly PRs for npm, GitHub Actions and the Docker base image;
 they go through the same checks, and pnpm's 7-day `minimumReleaseAge` still applies.
@@ -51,6 +52,10 @@ gh api -X PUT repos/IvanBBaev/remote-control/branches/main/protection \
   -f 'required_status_checks[contexts][]=image' \
   -F enforce_admins=false -F required_pull_request_reviews=null -F restrictions=null
 ```
+
+With `enforce_admins=false`, these checks block non-admin merges. An admin can push
+directly to `main` before the checks run. For an admin push, verify all three results
+on the pushed commit before deploying.
 
 A red `pg-real` or `e2e` on `main` does not block merges; fix it before the next deploy.
 Coverage thresholds live in `vitest.config.ts`; lowering one below its D18 floor, adding
@@ -133,7 +138,7 @@ Locally, `RC_HUB=pg docker compose --profile replicas up --build` runs the same 
 
 1. Dashboard → `relay` → Deployments → the last good deployment → **Redeploy**
    (or `git revert` the bad commit and push, which also keeps `main` honest).
-2. Migrations are forward-only (M0-03). A rollback across a migration works only when
+2. Migrations are forward-only (M0-08). A rollback across a migration works only when
    the migration was additive; otherwise restore the database from the backup taken
    before the deploy ([Backup and restore](#backup-and-restore)).
 3. Check `/health` and `/api/version` show the old `commit`.
@@ -236,9 +241,16 @@ After testing, set `RC_SPIKE=0` or unset it and redeploy.
 | ------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | VAPID key pair (`RC_VAPID_PUBLIC`, `RC_VAPID_PRIVATE`) | `relay` → Variables                                      | `node dist/admin.js vapid-keys`, set both, redeploy                                                         | Every push subscription becomes invalid (push services reject the new key). Phones resubscribe the next time the PWA opens; until then pending requests are not pushed. Rotate only on suspected leak. |
 | APNs signing key (`.p8`)                               | Apple Developer and relay variables                      | Create a replacement, update the PEM and key ID together, and redeploy.                                     | Verify delivery on all apps sharing the key before revoking the old key.                                                                                                                               |
-| Agent bearer token                                     | Agent machine (`remotectl` config) and relay (hash only) | The agent calls `POST /api/agents/token` with its current token and stores the new one (client side: M0-16) | The old token stops working at once. A leaked token whose agent machine is gone cannot be revoked from the PWA yet (device revocation is a later work package); remove the agent's device row by hand. |
+| Agent bearer token                                     | Agent machine (`remotectl` config) and relay (hash only) | The agent calls `POST /api/agents/token` with its current token and stores the new one (client side: M0-16) | The old token stops working at once. If the machine is lost, revoke the agent device as described below.                                                                                               |
 | Sentry DSN (`RC_SENTRY_DSN`)                           | `relay` → Variables                                      | Sentry → Project → Client Keys → create a key, set it, redeploy, then disable the old key                   | A DSN only allows sending events; a leak means spam, not data loss.                                                                                                                                    |
 | Database password                                      | Postgres service                                         | Dashboard → Postgres → Variables → regenerate, then redeploy `relay` (it reads `DATABASE_URL` by reference) | Brief `/health` 503 while the relay restarts.                                                                                                                                                          |
+
+For a lost agent machine, use a signed-in phone session for the same account to send
+`DELETE /api/devices/:deviceId` with the **agent's** device UUID (M1-10, ADR 0009).
+The PWA's Revoke buttons and `remotectl devices revoke` target paired phones.
+A 204 confirms revocation. A 404 can also mean the ID is wrong, so check the ID and
+account. The relay revokes pairings, deletes the agent token, closes the live socket
+and keeps the revoked device row. Do not delete the row manually.
 
 Unset `RC_SENTRY_DSN` disables error reporting; unset VAPID keys disable Web Push. Both
 leave the relay running.
