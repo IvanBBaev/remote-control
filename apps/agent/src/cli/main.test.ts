@@ -67,6 +67,13 @@ interface Harness {
   run(argv: readonly string[], signal?: AbortSignal): Promise<number>;
 }
 
+const permissionHook = {
+  hook_event_name: 'PermissionRequest',
+  session_id: 's1',
+  tool_name: 'Bash',
+  tool_input: { command: 'npm test' },
+};
+
 describe('runCli', () => {
   let base: string;
   let hookSource: string;
@@ -696,7 +703,7 @@ describe('runCli', () => {
       const answer = fetch(`http://127.0.0.1:${endpoint.port}/hook`, {
         method: 'POST',
         headers: { authorization: `Bearer ${endpoint.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: 's1' }),
+        body: JSON.stringify(permissionHook),
       });
       await vi.waitFor(async () => {
         const log = await readFile(join(h.c.paths.log, 'agent.1.log'), 'utf8').catch(() => '');
@@ -734,7 +741,7 @@ describe('runCli', () => {
       const response = await fetch(`http://127.0.0.1:${endpoint.port}/hook`, {
         method: 'POST',
         headers: { authorization: `Bearer ${endpoint.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: 's1' }),
+        body: JSON.stringify(permissionHook),
       });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -771,7 +778,7 @@ describe('runCli', () => {
       const response = await fetch(`http://127.0.0.1:${endpoint.port}/hook`, {
         method: 'POST',
         headers: { authorization: `Bearer ${endpoint.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: 's1' }),
+        body: JSON.stringify(permissionHook),
       });
       expect(await response.text()).toBe('{}');
       expect(performance.now() - started).toBeLessThan(1_000);
@@ -821,7 +828,7 @@ describe('runCli', () => {
       return fetch(`http://127.0.0.1:${port}/hook`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: 's1' }),
+        body: JSON.stringify(permissionHook),
       });
     }
 

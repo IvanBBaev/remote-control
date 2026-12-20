@@ -137,6 +137,8 @@ export interface SessionHub {
   peerRevoked(phoneId: string): void;
   /** A data envelope from the relay. */
   envelope(envelope: Envelope): void;
+  /** Preflight the same card the phone would receive, before registration. */
+  isShowable(request: PendingRequest): boolean;
   /** Feed of the pending store (`onEvent`). */
   pendingEvent(event: PendingEvent): void;
   /**
@@ -476,7 +478,10 @@ export function createSessionHub(options: SessionHubOptions): SessionHub {
 
   /** The request message for a pending request, or `undefined` when the phone cannot show it. */
   async function requestMessage(request: PendingRequest): Promise<AgentMessage | undefined> {
-    const hash = await hashOf(request);
+    return renderRequest(request, await hashOf(request));
+  }
+
+  function renderRequest(request: PendingRequest, hash: string): AgentMessage | undefined {
     const ttlMs = Math.max(0, request.deadline - clock.now());
     if (request.kind === 'question') {
       const question = questionView(request, hash);
@@ -949,6 +954,16 @@ export function createSessionHub(options: SessionHubOptions): SessionHub {
         return;
       }
       serialize(envelope.from, () => command(session, envelope));
+    },
+    isShowable(request) {
+      // Only the hash shape matters for schema validation. Never cache or send this preview.
+      if (renderRequest(request, '0'.repeat(64)) !== undefined) return true;
+      const name = request.payload['tool_name'];
+      log('request_unshowable', {
+        tool: typeof name === 'string' && /^[a-zA-Z0-9_.-]{1,200}$/.test(name) ? name : 'unknown',
+        reason: request.kind === 'question' ? 'invalid_question' : 'invalid_approval',
+      });
+      return false;
     },
     pendingEvent(event) {
       if (event.type === 'added') added(event.request, event.duplicate);

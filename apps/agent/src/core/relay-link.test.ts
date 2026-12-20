@@ -29,6 +29,7 @@ import { createTestDeviceKey } from '../testing/test-device-key.js';
 import { createTestPasskey } from '../testing/test-passkey.js';
 import type { LaunchResult, SessionLauncher, SessionView } from './launcher.js';
 import { createDiffStore } from './diff-store.js';
+import { createHookDispatcher } from './hook-dispatcher.js';
 import { createPendingStore, type RegisterInput } from './pending-store.js';
 import { noticeSummaryText } from './push-summary.js';
 import { createRelayLink, type RelayLink, type RelayLinkOptions } from './relay-link.js';
@@ -118,6 +119,7 @@ async function setup(
     clock: time.clock,
     timer: time.timer,
     random,
+    isShowable: (request) => ref.link?.hub.isShowable(request) ?? false,
     onEvent: (event) => ref.link?.hub.pendingEvent(event),
   });
   const link = (ref.link = createRelayLink({
@@ -1162,6 +1164,48 @@ describe('relay link (fake relay, fake phones)', () => {
       expect(t.store.get(request.id)).toBe(registration.request);
     });
 
+    it('hands off duplicate question texts at once without ringing a doorbell', async () => {
+      const t = await setup(['Pixel', 'iPhone']);
+      const [phone] = t.phones as [FakePhone, FakePhone];
+      await phone.connect();
+      const dispatch = createHookDispatcher({ store: t.store });
+      const reply = dispatch(
+        {
+          hook_event_name: 'PreToolUse',
+          session_id: 's1',
+          tool_name: 'AskUserQuestion',
+          tool_input: { questions: [...QUESTION_INPUT.questions, ...QUESTION_INPUT.questions] },
+        },
+        { signal: new AbortController().signal, hookTimeoutMs: HOOK_TIMEOUT_MS },
+      );
+      expect(t.store.list()).toEqual([]);
+      expect(await reply).toEqual({ status: 200, body: {} });
+      await t.link.hub.idle();
+      expect(phone.doorbells).toEqual([]);
+      expect(t.relay.undelivered).toEqual([]);
+      expect(t.logs.filter(({ event }) => event === 'request_unshowable')).toEqual([
+        {
+          event: 'request_unshowable',
+          fields: { tool: 'AskUserQuestion', reason: 'invalid_question' },
+        },
+      ]);
+    });
+
+    it('leaves a valid pending approval intact when a new one cannot be displayed', async () => {
+      const t = await setup();
+      const first = t.store.register(permission());
+      const bad = t.store.register(
+        permission('other', { payload: { tool_input: { command: 'CANARY' } } }),
+      );
+      expect(await bad.settled).toEqual({ type: 'handoff', reason: 'unshowable' });
+      expect(t.store.list()).toEqual([first.request]);
+      expect(t.logs).toContainEqual({
+        event: 'request_unshowable',
+        fields: { tool: 'unknown', reason: 'invalid_approval' },
+      });
+      first.cancel('disconnected');
+    });
+
     it('keeps a question the phone cannot show with the terminal', async () => {
       const t = await setup();
       const [phone] = t.phones as [FakePhone];
@@ -1173,7 +1217,8 @@ describe('relay link (fake relay, fake phones)', () => {
       });
       await t.link.hub.idle();
       expect(phone.of('question')).toEqual([]);
-      expect(t.store.get(registration.request.id)).toBe(registration.request);
+      expect(t.store.get(registration.request.id)).toBeUndefined();
+      expect(await registration.settled).toEqual({ type: 'handoff', reason: 'unshowable' });
     });
   });
   describe('start and instruct (M1-04)', () => {

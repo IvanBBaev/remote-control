@@ -267,6 +267,7 @@ async function runCommand(
     clock: c.clock,
     timer: c.timer,
     random: c.random,
+    isShowable: (request) => link?.hub.isShowable(request) ?? false,
     onEvent: (event) => {
       link?.hub.pendingEvent(event);
       pending.changed?.();

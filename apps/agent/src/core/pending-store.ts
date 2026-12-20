@@ -18,6 +18,8 @@ export type PendingKind = 'permission' | 'question';
 export type HandoffReason =
   /** The deadline `T − 10 s` passed (D10). */
   | 'deadline'
+  /** The phone cannot render this request (RV-AGT-03). */
+  | 'unshowable'
   /** A newer request for the same session and kind took its place. */
   | 'replaced'
   /** Released early (the phone's "Reply in terminal", 01 W9). */
@@ -110,6 +112,8 @@ export interface PendingStoreOptions {
   readonly clock: Clock;
   readonly timer: Timer;
   readonly random: Random;
+  /** Checked before replacing a pending slot, starting its timer or notifying observers. */
+  readonly isShowable?: (request: PendingRequest) => boolean;
   readonly onEvent?: (event: PendingEvent) => void;
 }
 
@@ -183,6 +187,14 @@ export function createPendingStore(options: PendingStoreOptions): PendingStore {
         deadline: now + holdMs,
         ...(input.agent === undefined ? {} : { agent: input.agent }),
       };
+      if (options.isShowable?.(request) === false) {
+        return {
+          request,
+          duplicate: false,
+          settled: Promise.resolve({ type: 'handoff', reason: 'unshowable' }),
+          cancel() {},
+        };
+      }
       let settle!: (outcome: PendingOutcome) => void;
       let done = false;
       const settled = new Promise<PendingOutcome>((resolve) => {
