@@ -57,7 +57,7 @@ what a stranger or the first production deploy would hit.
 | RV-AGT-05 | Folder bound for follow-ups in plan-bound folders (+ ADR 0006 amendment) | 03 F5 | claude-surface | M | Q-AGT-3 | todo |
 | RV-AGT-06 | Service carries the config-dir env; SDK key warning | 03 | — | S | — | done db11341 |
 | RV-AGT-07 | Detect version-manager Node and a missing hook `execPath` | 03 | claude-surface | S | — | todo |
-| RV-AGT-08 | Agent-side relay heartbeat | 03 | — | S | — | todo |
+| RV-AGT-08 | Agent-side relay heartbeat | 03 | — | S | — | doing — review/rv-agt-08 |
 | RV-AGT-10 | Spawn timeout for `--bg` and resume | 03 | claude-surface | S | — | todo |
 | RV-AGT-12 | Prune settings backups to 3 | 03 | claude-surface | S | — | todo |
 | RV-WEB-02 | Tell lost user activation from cancel; delayed-relay case in M0-03b | 05 F2 | — | M | M0-03b | todo |
