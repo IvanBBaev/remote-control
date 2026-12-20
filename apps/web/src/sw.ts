@@ -12,7 +12,9 @@ import {
 import type { PrecacheEntry } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 
+import { createRelayApi } from './auth/relay-api.js';
 import { readPushKeys } from './pairing/key-db.js';
+import { registerPush } from './push/push-subscription.js';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: (string | PrecacheEntry)[];
@@ -199,6 +201,16 @@ export async function handleClick(
   await clients.openWindow(url);
 }
 
+// Use the current relay key even after a VAPID rotation. An open page gets only
+// the outcome. With no open page, the next signed-in launch retries registration.
+async function renewPush(scope: ServiceWorkerGlobalScope): Promise<void> {
+  const relay = createRelayApi((input, init) => scope.fetch(input, init));
+  const result = await registerPush(scope.registration.pushManager, relay);
+  for (const client of await scope.clients.matchAll({ type: 'window' })) {
+    client.postMessage({ t: 'push_registration', result });
+  }
+}
+
 /**
  * The service worker: precache the build (the list vite-plugin-pwa injects), answer
  * navigations with the app shell, take over open pages at once, and turn pushes into
@@ -216,6 +228,9 @@ export function installServiceWorker(
   );
   void scope.skipWaiting();
   clientsClaim();
+  scope.addEventListener('pushsubscriptionchange', (event) => {
+    event.waitUntil(renewPush(scope));
+  });
   scope.addEventListener('push', (event) => {
     event.waitUntil(
       handlePush(scope.registration, event.data?.text() ?? null, () =>

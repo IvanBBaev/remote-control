@@ -8,6 +8,7 @@ import type { RelayApi } from './auth/relay-api.js';
 import type { NotificationPermissionState, OnboardingState } from './onboarding.js';
 import type { MediaQuery } from './ports/media-query.js';
 import type { QrScanner } from './pairing/qr-scanner.js';
+import type { PushRegistration } from './push/push-subscription.js';
 import type { NavigationSource } from './push/navigation.js';
 import { bindLifecycle } from './realtime/realtime-client.js';
 import type { PhoneService } from './realtime/phone.js';
@@ -20,7 +21,7 @@ export interface PlatformActions {
   /** Must run inside the tap handler: iOS grants permission only to a user gesture. */
   readonly requestNotificationPermission: () => Promise<NotificationPermissionState>;
   /** Subscribes to Web Push and stores the subscription on the relay (M0-21). */
-  readonly registerPush?: () => Promise<unknown>;
+  readonly registerPush?: () => Promise<PushRegistration>;
   /** The home-screen badge: the number of pending requests (05 Rec-2). */
   readonly setBadge?: (count: number) => void;
   /** Where the service worker posts `navigate` after a notification tap. */
@@ -35,6 +36,7 @@ export interface PlatformActions {
 
 export interface AppStateValue {
   readonly state: OnboardingState;
+  readonly pushFailed: boolean;
   readonly auth: AuthStore;
   readonly relay: RelayApi;
   readonly phone: PhoneService;
@@ -78,6 +80,7 @@ export function AppStateProvider({
   const [notification, setNotification] = useState({
     notificationPermission: initialState.notificationPermission,
   });
+  const [pushFailed, setPushFailed] = useState(false);
   const signedIn = useStore(auth, isSignedIn);
   const userId = useStore(auth, signedInUser);
   const machines = useStore(phone.realtime, hasMachines);
@@ -105,7 +108,27 @@ export function AppStateProvider({
         .catch(() => undefined);
   }, [auth, revoked]);
   useEffect(() => {
+    const worker = platform.serviceWorker;
+    if (!worker || userId === null) return;
+    const onMessage = ({ data }: MessageEvent<unknown>) => {
+      if (
+        typeof data !== 'object' ||
+        data === null ||
+        !('t' in data) ||
+        data.t !== 'push_registration' ||
+        !('result' in data)
+      )
+        return;
+      if (data.result === 'registered' || data.result === 'failed') {
+        setPushFailed(data.result === 'failed');
+      }
+    };
+    worker.addEventListener('message', onMessage);
+    return () => worker.removeEventListener('message', onMessage);
+  }, [platform, userId]);
+  useEffect(() => {
     if (userId === null) {
+      setPushFailed(false);
       phone.disconnect();
       return;
     }
@@ -114,11 +137,12 @@ export function AppStateProvider({
     let active = true;
     phone
       .connect(userId)
-      .then(() =>
-        active && notification.notificationPermission === 'granted'
-          ? platform.registerPush?.()
-          : undefined,
-      )
+      .then(async () => {
+        if (!active || notification.notificationPermission !== 'granted' || !platform.registerPush)
+          return;
+        const result = await platform.registerPush().catch(() => 'failed');
+        if (active) setPushFailed(result === 'failed');
+      })
       .catch(() => undefined);
     return () => {
       active = false;
@@ -143,8 +167,8 @@ export function AppStateProvider({
     setNotification({ notificationPermission });
   }, [platform]);
   const value = useMemo(
-    () => ({ state, auth, relay, phone, platform, skipInstall, requestNotifications }),
-    [state, auth, relay, phone, platform, skipInstall, requestNotifications],
+    () => ({ state, pushFailed, auth, relay, phone, platform, skipInstall, requestNotifications }),
+    [state, pushFailed, auth, relay, phone, platform, skipInstall, requestNotifications],
   );
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

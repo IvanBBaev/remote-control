@@ -38,7 +38,9 @@ describe('push registration', () => {
     const test = createTestPhone();
     const connect = vi.spyOn(test.phone, 'connect').mockResolvedValue();
     const readNotificationPermission = vi.fn(() => permission);
-    const registerPush = vi.fn(() => Promise.resolve('registered'));
+    const registerPush = vi
+      .fn<() => Promise<'registered' | 'failed'>>()
+      .mockResolvedValue('registered');
     const platform = {
       requestNotificationPermission: () => Promise.resolve('granted' as const),
       readNotificationPermission,
@@ -108,6 +110,31 @@ describe('push registration', () => {
     finish();
     await settle();
     expect(registerPush).not.toHaveBeenCalled();
+  });
+
+  it('shows a non-blocking status after push registration fails and clears it on recovery', async () => {
+    const { test, platform, registerPush } = setup('granted');
+    registerPush.mockResolvedValueOnce('failed');
+    const worker = window;
+    mounted = await renderApp('/sessions', fixtures.onboarded, {
+      phone: test.phone,
+      platform: { ...platform, serviceWorker: worker },
+    });
+    await settle();
+    const warning = () => mounted?.container.querySelector('[role="status"].notice.error');
+    expect(warning()?.textContent).toContain('Notifications may not arrive');
+    expect(mounted.path()).toBe('/sessions');
+    act(() => {
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    await settle();
+    expect(warning()).toBeNull();
+    act(() => {
+      worker.dispatchEvent(
+        new MessageEvent('message', { data: { t: 'push_registration', result: 'failed' } }),
+      );
+    });
+    expect(warning()?.textContent).toContain('Notifications may not arrive');
   });
 
   it('does not register push without permission', async () => {

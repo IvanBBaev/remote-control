@@ -160,6 +160,59 @@ describe('push notifications', () => {
     expect(clients.openWindow).toHaveBeenCalledWith('/');
   });
 
+  it.each([204, 503])(
+    'renews a changed subscription and reports relay status %i',
+    async (status) => {
+      const { installServiceWorker } = await import('./sw.js');
+      const listeners = new Map<string, (event: unknown) => void>();
+      const json = { endpoint: 'https://push.example/renewed', keys: { p256dh: 'p', auth: 'a' } };
+      const subscribe = vi.fn(() => Promise.resolve({ toJSON: () => json }));
+      const postMessage = vi.fn();
+      const fetch = vi.fn((url: string, _init: RequestInit) =>
+        Promise.resolve(
+          url === '/api/push/key'
+            ? Response.json({ publicKey: 'BPk_-w' })
+            : new Response(null, { status }),
+        ),
+      );
+      installServiceWorker(
+        {
+          skipWaiting: () => Promise.resolve(),
+          registration: {
+            pushManager: { getSubscription: () => Promise.resolve(null), subscribe },
+          },
+          clients: { matchAll: () => Promise.resolve([{ postMessage }]) },
+          fetch,
+          addEventListener: (type: string, listener: (event: unknown) => void) =>
+            listeners.set(type, listener),
+        } as never,
+        [],
+      );
+      const waits: Promise<unknown>[] = [];
+      listeners.get('pushsubscriptionchange')?.({
+        waitUntil: (promise: Promise<unknown>) => waits.push(promise),
+      });
+      expect(waits).toHaveLength(1);
+      await Promise.all(waits);
+      expect(subscribe).toHaveBeenCalledWith({
+        userVisibleOnly: true,
+        applicationServerKey: 'BPk_-w',
+      });
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/push/subscription',
+        expect.objectContaining({
+          method: 'PUT',
+          credentials: 'same-origin',
+          body: JSON.stringify({ endpoint: json.endpoint, expirationTime: null, keys: json.keys }),
+        }),
+      );
+      expect(postMessage).toHaveBeenCalledWith({
+        t: 'push_registration',
+        result: status === 204 ? 'registered' : 'failed',
+      });
+    },
+  );
+
   it('wires push and notificationclick to the handlers', async () => {
     const { installServiceWorker } = await import('./sw.js');
     const listeners = new Map<string, (event: unknown) => void>();

@@ -7,5 +7,11 @@
     "lib": ["ES2023", "WebWorker"],
     "types": []
   },
-  "include": ["src/sw.ts", "src/sw.test.ts", "src/pairing/key-db.ts"]
+  "include": [
+    "src/sw.ts",
+    "src/sw.test.ts",
+    "src/pairing/key-db.ts",
+    "src/auth/relay-api.ts",
+    "src/push/push-subscription.ts"
+  ]
 }

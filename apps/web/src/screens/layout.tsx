@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 
+import { useAppState } from '../app-state.js';
+
 export interface ScreenProps {
   readonly title: string;
   /** Route of the "back" link in the header, when the screen has a parent. */
@@ -32,9 +34,15 @@ export function Notice({ children }: { readonly children: ReactNode }) {
 
 /** Layout of the signed-in, onboarded app: the screen plus the tab bar. */
 export function AppShell() {
+  const { pushFailed } = useAppState();
   return (
     <div className="app-shell">
       <main className="app-main">
+        {pushFailed && (
+          <p role="status" className="notice error">
+            Notifications may not arrive. We’ll retry when you return to the app.
+          </p>
+        )}
         <Outlet />
       </main>
       <nav className="tab-bar" aria-label="Main">
