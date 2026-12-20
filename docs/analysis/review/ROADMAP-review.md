@@ -66,7 +66,7 @@ what a stranger or the first production deploy would hit.
 | RV-WEB-05 | KK handshake deadline and retry | 05 F5 | — | S | — | done 4cb960e |
 | RV-WEB-06 | Dark-theme contrast tokens | 05 | sec-cards | S | — | todo |
 | RV-WEB-07 | Announce errors; focus heading on route change | 05 | sec-cards | M | — | todo |
-| RV-WEB-08 | Real `APP_VERSION` from package.json | 05 F8 | — | S | feeds V3-C12 | todo |
+| RV-WEB-08 | Real `APP_VERSION` from package.json | 05 F8 | — | S | feeds V3-C12 | doing — review/rv-web-08 |
 | RV-WEB-09 | Prompted service-worker update instead of unconditional `skipWaiting` | 05 F9 | — | M | RV-WEB-08 | todo |
 | RV-WEB-10 | Backoff jitter and relay-time outbox expiry | 05 F10 | — | S | — | todo |
 | RV-WEB-11 | State hygiene: `paired`, ack-after-decrypt, prune resolved views | 05 | — | S | — | todo |
