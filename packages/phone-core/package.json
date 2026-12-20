@@ -11,7 +11,7 @@
   "dependencies": {
     "@remote-control/crypto": "workspace:*",
     "@remote-control/protocol": "workspace:*",
-    "@simplewebauthn/browser": "14.0.0",
-    "zustand": "5.0.15"
+    "@simplewebauthn/browser": "14.2.0",
+    "zustand": "5.1.0"
   }
 }
