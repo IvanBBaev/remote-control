@@ -1,4 +1,5 @@
 # Keep the build context to what the image needs; dependencies and outputs are rebuilt.
+apps/mobile
 **/node_modules
 **/dist
 **/coverage
