@@ -1,5 +1,10 @@
 import { generateX25519KeyPair, webCryptoRandom } from '@remote-control/crypto';
-import { DECISION_TTL_SECONDS, REVOKED_CLOSE_CODE, VERSION_TABLE } from '@remote-control/protocol';
+import {
+  DECISION_TTL_SECONDS,
+  HANDSHAKE_TAG,
+  REVOKED_CLOSE_CODE,
+  VERSION_TABLE,
+} from '@remote-control/protocol';
 import type {
   AgentMessage,
   ApprovalRequest,
@@ -136,7 +141,21 @@ async function setup(options: { visible?: () => boolean; state?: () => Promise<R
     current.helloOk(PHONE, timer.now() + 500, [
       { deviceId: AGENT, kind: 'agent', name: 'Mac', online: true, lastSeen: timer.now() },
     ]);
-    await settle();
+    // Wait for the phone's asynchronous handshake before consuming it exactly once.
+    await vi.waitFor(
+      () => {
+        const sent = current
+          .of('data')
+          .some(
+            (frame) =>
+              frame.to === AGENT &&
+              frame.cls === 'control' &&
+              fromBase64(frame.payload)[0] === HANDSHAKE_TAG.kk,
+          );
+        expect(sent).toBe(true);
+      },
+      { interval: 5, timeout: 2000 },
+    );
     await agent.acceptKk(current);
     await settle();
     return current;
