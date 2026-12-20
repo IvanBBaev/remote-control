@@ -32,7 +32,7 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-02 | Ordered day-one checklist (Q15 npm track, Q2 domain + Railway track) | 06 F2 | — | M | RV-OPS-03 | todo |
 | RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | todo |
 | RV-OPS-05 | Document APNs and spike variables; config-coverage test | 06 | — | S | — | done fe55d4f |
-| RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | doing |
+| RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
 | RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | todo |
 | RV-OPS-08 | Runbook drift fixes | 06 | — | S | — | todo |
 | RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | todo |
