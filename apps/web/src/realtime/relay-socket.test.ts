@@ -6,6 +6,7 @@ import { createManualTimer } from '../test-timer.js';
 import { fakeSockets } from './fake-socket.js';
 import {
   BACKOFF_MAX_MS,
+  backoffDelay,
   CONNECT_TIMEOUT_MS,
   createRelaySocket,
   HEARTBEAT_MS,
@@ -27,6 +28,7 @@ function setup() {
     url: 'wss://rc.example.test/ws',
     createSocket: sockets.create,
     timer,
+    random: { bytes: (length) => new Uint8Array(length).fill(255) },
     version: '0.0.0-test',
     onOpen: (hello) => opened.push(hello.deviceId),
     onFrame: (frame) => frames.push(frame),
@@ -41,6 +43,22 @@ function setup() {
 }
 
 describe('relay socket', () => {
+  it('spreads retries within 20% without synchronizing at the ceiling', () => {
+    const draw = (attempt: number) =>
+      Array.from({ length: 100 }, (_, i) =>
+        backoffDelay(attempt, {
+          bytes: (length) => new Uint8Array(length).fill(Math.round((i * 255) / 99)),
+        }),
+      );
+    const delays = draw(3);
+    expect(new Set(delays).size).toBeGreaterThan(1);
+    expect(Math.min(...delays)).toBe(6_400);
+    expect(Math.max(...delays)).toBe(9_600);
+    const capped = draw(1_000);
+    expect(Math.min(...capped)).toBe(24_000);
+    expect(Math.max(...capped)).toBe(BACKOFF_MAX_MS);
+  });
+
   it('says hello, opens on hello_ok and passes frames on', () => {
     const t = setup();
     t.socket.start();
@@ -83,7 +101,7 @@ describe('relay socket', () => {
     expect(t.sockets.all[0]!.closed).toEqual({ code: 4000, reason: 'reconnect' });
     expect(t.socket.status).toBe('reconnecting');
     expect(t.statuses.at(-1)).toEqual(['reconnecting', 0]);
-    t.timer.advance(1_000);
+    t.timer.advance(1_200);
     expect(t.sockets.all).toHaveLength(2);
   });
 
@@ -96,12 +114,12 @@ describe('relay socket', () => {
       t.sockets.last.onclose?.({});
       let waited = 0;
       while (t.sockets.all.length === before) {
-        t.timer.advance(500);
-        waited += 500;
+        t.timer.advance(100);
+        waited += 100;
       }
       delays.push(waited);
     }
-    expect(delays).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, BACKOFF_MAX_MS, BACKOFF_MAX_MS]);
+    expect(delays).toEqual([1_200, 2_400, 4_800, 9_600, 19_200, BACKOFF_MAX_MS, BACKOFF_MAX_MS]);
     expect(t.statuses.at(-1)).toEqual(['reconnecting', 7]);
     t.connect();
     expect(t.statuses.at(-1)).toEqual(['open', 0]);
@@ -113,7 +131,7 @@ describe('relay socket', () => {
     t.sockets.last.open();
     t.timer.advance(CONNECT_TIMEOUT_MS);
     expect(t.statuses.at(-1)).toEqual(['reconnecting', 1]);
-    t.timer.advance(1_000);
+    t.timer.advance(1_200);
     t.sockets.last.onerror?.({});
     expect(t.statuses.at(-1)).toEqual(['reconnecting', 2]);
   });

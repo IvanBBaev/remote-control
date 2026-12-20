@@ -4,7 +4,7 @@ import {
   REVOKED_CLOSE_CODE,
   VERSION_TABLE,
 } from '@remote-control/protocol';
-import type { Frame, HelloOk } from '@remote-control/protocol';
+import type { Frame, HelloOk, Random } from '@remote-control/protocol';
 
 import type { Timer, TimerHandle } from '../ports/timer.js';
 
@@ -48,6 +48,7 @@ export interface RelaySocketOptions extends RelaySocketEvents {
   readonly url: string;
   readonly createSocket: SocketFactory;
   readonly timer: Timer;
+  readonly random: Random;
   /** The PWA build version, sent in `hello`. */
   readonly version: string;
 }
@@ -63,6 +64,14 @@ export interface RelaySocket {
   /** Sends on the open socket; `false` when there is none. */
   send(frame: Frame): boolean;
   readonly status: SocketStatus;
+}
+
+/** Spread retries by ±20%. Sample inside the cap so clients stay staggered at 30 s. */
+export function backoffDelay(attempt: number, random: Random): number {
+  const base = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** attempt);
+  const low = base * 0.8;
+  const high = Math.min(BACKOFF_MAX_MS, base * 1.2);
+  return Math.round(low + ((high - low) * random.bytes(1)[0]!) / 255);
 }
 
 function text(data: unknown): string {
@@ -121,7 +130,7 @@ export function createRelaySocket(options: RelaySocketOptions): RelaySocket {
     if (!open) failures += 1;
     open = false;
     if (status === 'stopped') return;
-    const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** attempt);
+    const delay = backoffDelay(attempt, options.random);
     attempt += 1;
     setStatus('reconnecting');
     retry = timer.after(delay, connect);

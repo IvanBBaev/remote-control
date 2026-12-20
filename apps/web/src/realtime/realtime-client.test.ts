@@ -32,6 +32,7 @@ import { BACKOFF_MIN_MS } from './relay-socket.js';
 import { createRealtimeStore, diffKey, pendingRequests } from './realtime-store.js';
 import { createTestAgent } from './test-agent.js';
 
+const FIRST_RETRY_MAX_MS = BACKOFF_MIN_MS * 1.2;
 const USER = '0d6f8a52-3c5e-4f0b-9a4e-000000000000';
 const PHONE = '0d6f8a52-3c5e-4f0b-9a4e-111111111111';
 const AGENT = '0d6f8a52-3c5e-4f0b-9a4e-222222222222';
@@ -435,6 +436,29 @@ describe('realtime client', () => {
       expect(t.errors).toEqual([]);
     });
 
+    it.each([-400_000, 400_000])(
+      'checks decision expiry with a relay offset of %i ms',
+      async (offset) => {
+        const t = await setup();
+        await t.client.start();
+        const socket = await t.connect();
+        const now = t.timer.now();
+        const relayTs = now + offset;
+        socket.receive({ v: 1, kind: 'pong', t: now, relayTs });
+        const fresh = decision(relayTs);
+        const expired = {
+          ...decision(relayTs - (DECISION_TTL_SECONDS + 1) * 1000),
+          request_id: RID2,
+        };
+        t.client.decide(AGENT, expired);
+        t.client.decide(AGENT, fresh);
+        await settle();
+        const commands = socket.of('data').filter((frame) => frame.cls === 'command');
+        expect(commands).toHaveLength(1);
+        await expect(t.agent.read(commands[0]!)).resolves.toMatchObject({ decision: fresh });
+      },
+    );
+
     it('queues until the session opens, then sends with the decision hash', async () => {
       const t = await setup();
       await t.client.start();
@@ -492,7 +516,7 @@ describe('realtime client', () => {
 
       first.onclose?.({});
       expect(t.store.getState().machines[AGENT]?.session).toBe('none');
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       const second = await t.connect(t.sockets.last);
       const resent = second.of('data').filter((frame) => frame.cls === 'command');
       expect(resent).toHaveLength(1);
@@ -503,7 +527,7 @@ describe('realtime client', () => {
       second.receive({ v: 1, kind: 'ack', ids: [resent[0]!.id] });
       await settle();
       second.onclose?.({});
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       const third = await t.connect(t.sockets.last);
       expect(third.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
     });
@@ -534,7 +558,7 @@ describe('realtime client', () => {
       });
       await settle();
       socket.onclose?.({});
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       let next = await t.connect(t.sockets.last);
       expect(next.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
 
@@ -542,7 +566,7 @@ describe('realtime client', () => {
       t.client.decide(AGENT, decision(t.timer.now() - (DECISION_TTL_SECONDS + 1) * 1000));
       await settle();
       next.onclose?.({});
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       next = await t.connect(t.sockets.last);
       expect(next.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
     });
@@ -620,7 +644,7 @@ describe('realtime client', () => {
       await settle();
       expect(socket.of('data').filter((frame) => frame.cls === 'command')).toHaveLength(2);
       socket.onclose?.({});
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       const next = await t.connect(t.sockets.last);
       expect(next.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
     });
@@ -902,7 +926,7 @@ describe('realtime client', () => {
       await t.client.start();
       t.sockets.last.onerror?.({});
       expect(t.store.getState()).toMatchObject({ failures: 1, polling: false });
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       t.sockets.last.onclose?.({});
       expect(t.store.getState()).toMatchObject({ failures: 2, polling: true });
       await settle();
@@ -963,7 +987,7 @@ describe('realtime client', () => {
         machines: { ...state.machines, [AGENT]: { ...state.machines[AGENT]!, lastSeen: 3 } },
       }));
       t.sockets.last.onclose?.({});
-      t.timer.advance(BACKOFF_MIN_MS);
+      t.timer.advance(FIRST_RETRY_MAX_MS);
       t.sockets.last.onclose?.({});
       await settle();
       expect(t.errors).toEqual([new Error('offline')]);

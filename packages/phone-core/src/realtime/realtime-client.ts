@@ -246,6 +246,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     url: options.url,
     createSocket: options.createSocket,
     timer,
+    random,
     version: options.version,
     onOpen: (hello) => {
       enqueue(() => onHello(hello));
@@ -465,7 +466,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     peer.kkTimer = undefined;
     peer.transport = TransportSession.fromHandshake(kk.result());
     updateMachine(from, { session: 'open' });
-    await flush(from);
+    await flush(from, true);
   }
 
   async function onPairing(from: string, message: Uint8Array): Promise<void> {
@@ -618,18 +619,19 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     updateDiff(key, message.requestId, { status: 'unavailable' });
   }
 
-  /** Sends every queued decision for the machine on its open session. */
-  async function flush(machineId: string): Promise<void> {
+  /** Send queued decisions once per session. A new session retries unacked envelopes (D4). */
+  async function flush(machineId: string, resendUnacked = false): Promise<void> {
     const peer = peers.get(machineId);
     if (peer?.transport === undefined) return;
-    const now = timer.now();
+    const relayNow = timer.now() + store.getState().relayOffset;
     for (const [requestId, outgoing] of outbox) {
       if (outgoing.machineId !== machineId) continue;
-      if (outgoing.message.decision.expires_at * 1000 <= now) {
+      if (outgoing.message.decision.expires_at * 1000 <= relayNow) {
         outbox.delete(requestId);
         updateCommand(requestId, { relayError: 'expired' });
         continue;
       }
+      if (!resendUnacked && outgoing.envelopeId !== undefined) continue;
       const head = {
         ...envelope(machineId, 'command', EMPTY),
         ...(outgoing.decisionHash === undefined ? {} : { decisionHash: outgoing.decisionHash }),
