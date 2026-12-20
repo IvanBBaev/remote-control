@@ -39,7 +39,7 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | todo |
 | RV-OPS-12 | Align `m0-exit.md` criterion 3 with ADR 0002 | 06 | — | S | — | done 9efec4e |
 | RV-RLY-01 | Production runs `RC_HUB=pg`; two-process overlap test | 02 F1 | — | M | ADR 0016; before M0-02b | done 23f5c6d |
-| RV-RLY-02 | Expand/contract migration rule + CI guard | 02 | — | S | — | doing — review/rv-rly-02 |
+| RV-RLY-02 | Expand/contract migration rule + CI guard | 02 | — | S | — | done dbd3e1f |
 | RV-RLY-04 | WebSocket-path and push failures to Sentry | 02 F3 | — | S | M0-26b (DSN) | todo |
 | RV-RLY-06 | Production push-config visibility (`/health` field) | 02 | — | S | — | todo |
 | RV-RLY-07 | Shutdown hygiene (no `off` while draining, close APNs sender, README 503) | 02 | — | S | — | todo |
