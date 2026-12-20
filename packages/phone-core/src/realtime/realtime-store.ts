@@ -45,6 +45,7 @@ export interface MachineView {
 export type RequestStatus = 'pending' | 'resolved' | 'expired';
 
 interface RequestViewBase {
+  readonly retainUntil?: number;
   readonly machineId: string;
   /** Local-clock deadline: arrival time plus the agent's `ttlMs` (D10). */
   readonly deadline: number;
@@ -91,6 +92,7 @@ export interface CommandView {
  * computer is not connected, or it did not answer in time.
  */
 export interface DiffView {
+  readonly retainUntil?: number;
   readonly requestId: string;
   readonly status: 'loading' | 'ready' | 'unavailable';
   readonly patch?: string;
@@ -113,6 +115,7 @@ export interface RealtimeState {
   readonly relayOffset: number;
   /** Relay time at which the presence below was last known to be current. */
   readonly confirmedAt: number | null;
+  readonly machinesLoaded: boolean;
   readonly machines: Readonly<Record<string, MachineView>>;
   readonly requests: Readonly<Record<string, RequestView>>;
   /** Starts and instructions by `request_id` (M1-04). */
@@ -135,6 +138,7 @@ export function createRealtimeStore(): RealtimeStore {
     polling: false,
     relayOffset: 0,
     confirmedAt: null,
+    machinesLoaded: false,
     machines: {},
     requests: {},
     commands: {},

@@ -343,11 +343,27 @@ describe('realtime client', () => {
     await t.client.start();
     const socket = await t.connect();
     const kkBefore = socket.of('data').length;
-    socket.receive(t.agent.envelope('event', new Uint8Array(64)));
+    const bad = t.agent.envelope('event', new Uint8Array(64));
+    socket.receive(bad);
     await settle();
     expect(t.errors).toHaveLength(1);
     expect(t.store.getState().machines[AGENT]?.session).toBe('handshaking');
     expect(socket.of('data').length).toBe(kkBefore + 1);
+    expect(socket.of('ack').flatMap((ack) => ack.ids)).not.toContain(bad.id);
+  });
+
+  it('prunes resolved requests after one hour but keeps pending requests', async () => {
+    const t = await setup();
+    await t.client.start();
+    const socket = await t.connect();
+    await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
+    await t.agent.send(socket, { t: 'request', request: approval(RID2), ttlMs: 60_000 });
+    await t.agent.send(socket, { t: 'resolved', requestId: RID, outcome: 'allow' });
+    await settle();
+    t.timer.advance(3_599_999);
+    expect(t.store.getState().requests[RID]?.status).toBe('resolved');
+    t.timer.advance(1);
+    expect(Object.keys(t.store.getState().requests)).toEqual([RID2]);
   });
 
   it('follows agent presence: offline drops the session, online runs KK again', async () => {
@@ -762,7 +778,7 @@ describe('realtime client', () => {
         result: 'rejected',
         reason: 'follow_up_unsupported',
       });
-      // Each flush re-sends the unacked outbox, so the last frame carries the second one.
+      // The last frame carries the second command.
       const second = socket
         .of('data')
         .filter((frame) => frame.cls === 'command')
@@ -883,12 +899,15 @@ describe('realtime client', () => {
       expect(t.store.getState().diffs[KEY]).toEqual({
         requestId,
         status: 'ready',
+        retainUntil: t.timer.now() + 3_600_000,
         patch: '@@ -1 +1 @@\n+b',
         truncated: true,
       });
       // The timeout no longer applies to an answered request.
       t.timer.advance(DIFF_TIMEOUT_MS);
       expect(t.store.getState().diffs[KEY]?.status).toBe('ready');
+      t.timer.advance(3_600_000);
+      expect(t.store.getState().diffs[KEY]).toBeUndefined();
       expect(t.errors).toEqual([]);
     });
 

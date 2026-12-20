@@ -112,6 +112,7 @@ describe('pair screen', () => {
     // Like the real confirm: the saved machine reaches the realtime store.
     const confirm = vi.fn(() => {
       test.realtime.setState({
+        machinesLoaded: true,
         machines: {
           'agent-1': {
             deviceId: 'agent-1',

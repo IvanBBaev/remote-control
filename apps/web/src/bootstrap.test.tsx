@@ -187,8 +187,10 @@ describe('bootstrap', () => {
     PublicKeyCredential: class {},
   };
 
-  it('starts paired when the key store already holds a computer', async () => {
-    const test = createTestPhone(fakeRelay());
+  it('starts paired and returns to pairing when the last computer is removed', async () => {
+    const test = createTestPhone(
+      fakeRelay({ bindPhone: () => Promise.resolve({ deviceId: 'phone-1' }) }),
+    );
     await test.keyStore.saveMachine({
       deviceId: 'agent-1',
       name: 'Studio Mac',
@@ -201,6 +203,12 @@ describe('bootstrap', () => {
       env: installed,
     });
     expect(window.location.pathname).toBe('/sessions');
+    await act(async () => {
+      await test.phone.connect('user-1');
+      await test.keyStore.removeMachine('agent-1');
+      await test.phone.client!.reloadMachines();
+    });
+    expect(window.location.pathname).toBe('/onboarding/pair');
     app.unmount();
   });
 
@@ -212,7 +220,12 @@ describe('bootstrap', () => {
     };
     const badge = { clearAppBadge: vi.fn(() => Promise.resolve()) };
     const test = createTestPhone(fakeRelay());
-    vi.spyOn(test.phone, 'pairedCount').mockResolvedValue(1);
+    await test.keyStore.saveMachine({
+      deviceId: 'agent-1',
+      name: 'Mac',
+      publicKey: new Uint8Array(32),
+      pairedAt: 0,
+    });
     const app = await boot('/sessions', {
       phone: test.phone,
       relay: fakeRelay({ session: () => Promise.resolve({ userId: 'user-1' }) }),

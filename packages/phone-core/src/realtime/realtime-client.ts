@@ -51,6 +51,7 @@ export const POLL_INTERVAL_MS = 15_000;
 /** How long the phone waits for the agent's half of the pairing handshake. */
 export const PAIRING_TIMEOUT_MS = 60_000;
 const KK_TIMEOUT_MS = 10_000;
+const VIEW_RETENTION_MS = 60 * 60 * 1000;
 /** How long the phone waits for a diff (M2-02); an older agent never answers one. */
 export const DIFF_TIMEOUT_MS = 15_000;
 
@@ -204,11 +205,41 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     });
   };
 
+  // One timer for the next expiry, including while the socket is idle.
+  let pruneTimer: TimerHandle | undefined;
+  function pruneViews(): void {
+    pruneTimer = undefined;
+    const now = timer.now();
+    let next = Infinity;
+    const keep = ([, view]: [string, { readonly retainUntil?: number }]) => {
+      if (view.retainUntil === undefined) return true;
+      if (view.retainUntil <= now) return false;
+      next = Math.min(next, view.retainUntil);
+      return true;
+    };
+    update((state) => ({
+      requests: Object.fromEntries(Object.entries(state.requests).filter(keep)),
+      diffs: Object.fromEntries(Object.entries(state.diffs).filter(keep)),
+    }));
+    if (running && Number.isFinite(next)) pruneTimer = timer.after(next - now, pruneViews);
+  }
+
+  function retention(): { retainUntil: number } {
+    if (running) pruneTimer ??= timer.after(VIEW_RETENTION_MS, pruneViews);
+    return { retainUntil: timer.now() + VIEW_RETENTION_MS };
+  }
+
   const updateRequest = (requestId: string, change: RequestUpdate): void => {
     update((state) => {
       const current = state.requests[requestId];
       if (current === undefined) return {};
-      return { requests: { ...state.requests, [requestId]: { ...current, ...change } } };
+      const end = change.status === 'resolved' || change.status === 'expired';
+      return {
+        requests: {
+          ...state.requests,
+          [requestId]: { ...current, ...change, ...(end && retention()) },
+        },
+      };
     });
   };
 
@@ -225,7 +256,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     update((state) => {
       const current = state.diffs[key];
       if (current?.requestId !== requestId) return {};
-      return { diffs: { ...state.diffs, [key]: { ...current, ...change } } };
+      return { diffs: { ...state.diffs, [key]: { ...current, ...change, ...retention() } } };
     });
   };
 
@@ -271,6 +302,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
    */
   async function onRevoked(reason: string): Promise<void> {
     running = false;
+    pruneTimer?.cancel();
+    pruneTimer = undefined;
     stopPolling();
     for (const machine of await options.keyStore.machines()) {
       await options.keyStore.removeMachine(machine.deviceId);
@@ -421,8 +454,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         }
         return;
       case 'data':
-        socket.send({ v: VERSION_TABLE.v, kind: 'ack', ids: [frame.id] });
-        await onEnvelope(frame);
+        if (await onEnvelope(frame)) {
+          socket.send({ v: VERSION_TABLE.v, kind: 'ack', ids: [frame.id] });
+        }
         return;
       case 'hello':
       case 'ping':
@@ -430,18 +464,17 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     }
   }
 
-  async function onEnvelope(received: Envelope): Promise<void> {
+  async function onEnvelope(received: Envelope): Promise<boolean> {
     const bytes = fromBase64(received.payload);
     if (received.cls === 'control') {
-      if (bytes[0] === HANDSHAKE_TAG.kk) await onKk(received.from, bytes.subarray(1));
-      else if (bytes[0] === HANDSHAKE_TAG.pairing)
-        await onPairing(received.from, bytes.subarray(1));
-      return;
+      if (bytes[0] === HANDSHAKE_TAG.kk) return onKk(received.from, bytes.subarray(1));
+      if (bytes[0] === HANDSHAKE_TAG.pairing) return onPairing(received.from, bytes.subarray(1));
+      return false;
     }
     // An empty `cls: request` envelope is a doorbell: the session brings the content.
-    if (bytes.length === 0) return;
+    if (bytes.length === 0) return received.cls === 'request' && peers.has(received.from);
     const peer = peers.get(received.from);
-    if (peer?.transport === undefined) return;
+    if (peer?.transport === undefined) return false;
     let message: AgentMessage;
     try {
       const plaintext = await peer.transport.decrypt(header(received), bytes);
@@ -452,26 +485,28 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       throw error;
     }
     apply(received.from, message);
+    return true;
   }
 
-  async function onKk(from: string, message: Uint8Array): Promise<void> {
+  async function onKk(from: string, message: Uint8Array): Promise<boolean> {
     const peer = peers.get(from);
-    if (peer?.kk === undefined) return;
+    if (peer?.kk === undefined) return false;
     const kk = peer.kk;
     const deadline = peer.kkTimer;
     peer.kk = undefined;
     await kk.readMessage(message);
-    if (peer.kkTimer !== deadline) return;
+    if (peer.kkTimer !== deadline) return false;
     deadline?.cancel();
     peer.kkTimer = undefined;
     peer.transport = TransportSession.fromHandshake(kk.result());
     updateMachine(from, { session: 'open' });
     await flush(from, true);
+    return true;
   }
 
-  async function onPairing(from: string, message: Uint8Array): Promise<void> {
+  async function onPairing(from: string, message: Uint8Array): Promise<boolean> {
     const current = pairing;
-    if (current?.agentDeviceId !== from) return;
+    if (current?.agentDeviceId !== from) return false;
     pairing = undefined;
     current.timeout.cancel();
     try {
@@ -486,8 +521,10 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         publicKey: current.state.remoteStaticPublicKey!,
         handshakeHash: result.handshakeHash,
       });
+      return true;
     } catch (error) {
       current.reject(error instanceof Error ? error : new Error(String(error)));
+      return false;
     }
   }
 
@@ -722,6 +759,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       }
     }
     update((state) => ({
+      machinesLoaded: true,
       machines: Object.fromEntries(
         paired.map((machine) => [
           machine.deviceId,
@@ -754,10 +792,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       running = true;
       update(() => ({ revoked: null }));
       await reloadMachines();
+      pruneViews();
       socket.start();
     },
     stop() {
       running = false;
+      pruneTimer?.cancel();
+      pruneTimer = undefined;
       socket.stop();
       stopPolling();
       resetSessions();

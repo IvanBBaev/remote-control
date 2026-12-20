@@ -60,7 +60,8 @@ export interface AppStateProviderProps {
 
 const signedInUser = (state: AuthState): string | null =>
   state.status === 'signed-in' ? state.userId : null;
-const hasMachines = (state: RealtimeState): boolean => Object.keys(state.machines).length > 0;
+const hasMachines = (state: RealtimeState): boolean | undefined =>
+  state.machinesLoaded ? Object.keys(state.machines).length > 0 : undefined;
 const isRevoked = (state: RealtimeState): boolean => state.revoked !== null;
 
 /**
@@ -155,7 +156,7 @@ export function AppStateProvider({
       ...notification,
       installSkipped,
       signedIn,
-      paired: initialState.paired || machines,
+      paired: machines ?? initialState.paired,
     }),
     [initialState, notification, installSkipped, signedIn, machines],
   );

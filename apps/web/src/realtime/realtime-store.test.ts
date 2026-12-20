@@ -20,6 +20,7 @@ describe('realtime store', () => {
       polling: false,
       relayOffset: 0,
       confirmedAt: null,
+      machinesLoaded: false,
       machines: {},
       requests: {},
       commands: {},
