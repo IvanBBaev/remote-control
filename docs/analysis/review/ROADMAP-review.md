@@ -62,7 +62,7 @@ what a stranger or the first production deploy would hit.
 | RV-AGT-12 | Prune settings backups to 3 | 03 | claude-surface | S | — | todo |
 | RV-WEB-02 | Tell lost user activation from cancel; delayed-relay case in M0-03b | 05 F2 | — | M | M0-03b | todo |
 | RV-WEB-03 | Live notification permission and per-wake `registerPush` | 05 | — | S | — | done aea97b3 |
-| RV-WEB-04 | `pushsubscriptionchange` handler + visible push-failed state | 05 F4 | — | M | RV-WEB-03 | doing — review/rv-web-04 |
+| RV-WEB-04 | `pushsubscriptionchange` handler + visible push-failed state | 05 F4 | — | M | RV-WEB-03 | done 2dcc48f |
 | RV-WEB-05 | KK handshake deadline and retry | 05 F5 | — | S | — | todo |
 | RV-WEB-06 | Dark-theme contrast tokens | 05 | sec-cards | S | — | todo |
 | RV-WEB-07 | Announce errors; focus heading on route change | 05 | sec-cards | M | — | todo |
