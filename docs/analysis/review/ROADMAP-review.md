@@ -35,7 +35,7 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
 | RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | done acfd902 |
 | RV-OPS-08 | Runbook drift fixes | 06 | — | S | — | todo |
-| RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | doing — review/rv-ops-09 |
+| RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | done 4215009 |
 | RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | todo |
 | RV-OPS-12 | Align `m0-exit.md` criterion 3 with ADR 0002 | 06 | — | S | — | todo |
 | RV-RLY-01 | Production runs `RC_HUB=pg`; two-process overlap test | 02 F1 | — | M | ADR 0016; before M0-02b | done 23f5c6d |
