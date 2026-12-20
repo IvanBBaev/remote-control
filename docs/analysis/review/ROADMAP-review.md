@@ -42,7 +42,7 @@ what a stranger or the first production deploy would hit.
 | RV-RLY-02 | Expand/contract migration rule + CI guard | 02 | — | S | — | done dbd3e1f |
 | RV-RLY-04 | WebSocket-path and push failures to Sentry | 02 F3 | — | S | M0-26b (DSN) | todo |
 | RV-RLY-06 | Production push-config visibility (`/health` field) | 02 | — | S | — | done a644b16 |
-| RV-RLY-07 | Shutdown hygiene (no `off` while draining, close APNs sender, README 503) | 02 | — | S | — | todo |
+| RV-RLY-07 | Shutdown hygiene (no `off` while draining, close APNs sender, README 503) | 02 | — | S | — | doing — review/rv-rly-07 |
 | RV-RLY-09 | Hygiene: generated request ids, `/api/state` limit, chunk bounds | 02 | — | S | — | todo |
 | RV-SEC-01 | SECURITY.md accuracy pass (PWA trust row, native/SE, APNs, legacy peers, noble) | 01 F1, F3 | sec-cards | S | coordinate V3-S13 | todo |
 | RV-SEC-02 | Security headers + CSP on every relay response incl. the PWA (absorbs RV-WEB-01) | 01 F2, 05 F1 | — | S | — | done 5617360 |
