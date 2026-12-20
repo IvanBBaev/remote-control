@@ -17,6 +17,7 @@ import { createPhoneService, phoneNameFrom, relaySocketUrl } from './realtime/ph
 import { bindLifecycle } from './realtime/realtime-client.js';
 import { browserUsageStorage } from './realtime/usage-stats.js';
 import { WIDE_LAYOUT_QUERY } from './screens/split.js';
+import { watchUpdates } from './updates.js';
 
 const container = document.getElementById('root');
 if (container === null) throw new Error('#root is missing from index.html');
@@ -43,7 +44,11 @@ void bootstrap({
   container,
   env: readBrowserEnvironment(window),
   notifications: 'Notification' in window ? Notification : undefined,
-  ...('serviceWorker' in navigator && { serviceWorker: navigator.serviceWorker }),
+  ...('serviceWorker' in navigator && {
+    serviceWorker: navigator.serviceWorker,
+    watchUpdates: (offer) =>
+      watchUpdates(navigator.serviceWorker, offer, () => window.location.reload()),
+  }),
   badge: navigator,
   ...(qrScanner && { qrScanner }),
   relay,

@@ -213,7 +213,7 @@ async function renewPush(scope: ServiceWorkerGlobalScope): Promise<void> {
 
 /**
  * The service worker: precache the build (the list vite-plugin-pwa injects), answer
- * navigations with the app shell, take over open pages at once, and turn pushes into
+ * navigations with the app shell, claim pages on activation, and turn pushes into
  * notifications that open the approval card — titled from the sealed summary when one
  * of the pairings' keys opens it, generic otherwise.
  */
@@ -226,7 +226,17 @@ export function installServiceWorker(
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: NAVIGATION_DENYLIST }),
   );
-  void scope.skipWaiting();
+  scope.addEventListener('message', (event) => {
+    const data: unknown = event.data;
+    if (
+      typeof data === 'object' &&
+      data !== null &&
+      'type' in data &&
+      data.type === 'SKIP_WAITING'
+    ) {
+      event.waitUntil(scope.skipWaiting());
+    }
+  });
   clientsClaim();
   scope.addEventListener('pushsubscriptionchange', (event) => {
     event.waitUntil(renewPush(scope));

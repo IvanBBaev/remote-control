@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 
@@ -32,12 +33,25 @@ export function Notice({ children }: { readonly children: ReactNode }) {
   return <p className="notice">{children}</p>;
 }
 
+function UpdatePrompt() {
+  const { platform } = useAppState();
+  const [reload, setReload] = useState<() => void>();
+  useEffect(() => platform.watchUpdates?.((apply) => setReload(() => apply)), [platform]);
+  if (!reload) return null;
+  return (
+    <p className="notice" role="status">
+      A new version is available. <button onClick={reload}>Reload</button>
+    </p>
+  );
+}
+
 /** Layout of the signed-in, onboarded app: the screen plus the tab bar. */
 export function AppShell() {
   const { pushFailed } = useAppState();
   return (
     <div className="app-shell">
       <main className="app-main">
+        <UpdatePrompt />
         {pushFailed && (
           <p role="status" className="notice error">
             Notifications may not arrive. We’ll retry when you return to the app.
@@ -57,6 +71,7 @@ export function AppShell() {
 export function BareShell() {
   return (
     <main className="app-main bare">
+      <UpdatePrompt />
       <Outlet />
     </main>
   );

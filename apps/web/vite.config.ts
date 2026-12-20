@@ -15,7 +15,7 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      // The SW calls skipWaiting/clientsClaim itself; registration is a deferred script.
+      // Registration is deferred. The app prompts before activating a waiting update.
       injectRegister: 'script-defer',
       injectManifest: {
         // The plugin adds `manifest.webmanifest` to the precache list itself.

@@ -46,6 +46,7 @@ export interface BadgeApi {
 export interface PlatformApis {
   readonly relay: Pick<RelayApi, 'pushKey' | 'savePushSubscription'>;
   readonly serviceWorker?: ServiceWorkerApi;
+  readonly watchUpdates?: PlatformActions['watchUpdates'];
   readonly badge?: BadgeApi;
   readonly qrScanner?: QrScanner;
   readonly installChoice?: InstallChoice;
@@ -54,9 +55,10 @@ export interface PlatformApis {
 
 export function createPlatformActions(
   api: NotificationApi | undefined,
-  { relay, serviceWorker, badge, qrScanner, installChoice, wideLayout }: PlatformApis,
+  { relay, serviceWorker, watchUpdates, badge, qrScanner, installChoice, wideLayout }: PlatformApis,
 ): PlatformActions {
   return {
+    ...(watchUpdates && { watchUpdates }),
     ...(qrScanner && { qrScanner }),
     ...(wideLayout && { wideLayout }),
     ...(installChoice && { rememberInstallSkip: () => installChoice.skip() }),
@@ -82,6 +84,7 @@ export interface BootstrapOptions {
   readonly env: BrowserEnvironment;
   readonly notifications: NotificationApi | undefined;
   readonly serviceWorker?: ServiceWorkerApi;
+  readonly watchUpdates?: PlatformActions['watchUpdates'];
   readonly badge?: BadgeApi;
   readonly qrScanner?: QrScanner;
   readonly relay: RelayApi;
@@ -124,6 +127,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<Root> {
           platform={createPlatformActions(options.notifications, {
             relay,
             ...(options.serviceWorker && { serviceWorker: options.serviceWorker }),
+            watchUpdates: options.watchUpdates,
             ...(options.badge && { badge: options.badge }),
             ...(options.qrScanner && { qrScanner: options.qrScanner }),
             ...(options.installChoice && { installChoice: options.installChoice }),

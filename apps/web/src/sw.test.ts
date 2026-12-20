@@ -42,7 +42,7 @@ describe('service worker', () => {
     vi.stubGlobal('skipWaiting', skipWaiting);
   });
 
-  it('precaches the build, serves the shell for navigations and activates at once', async () => {
+  it('precaches the build, serves the shell for navigations and waits for consent', async () => {
     const { NAVIGATION_DENYLIST } = await import('./sw.js');
     expect(calls.cleanupOutdatedCaches).toHaveBeenCalledOnce();
     expect(calls.precacheAndRoute).toHaveBeenCalledWith(manifest);
@@ -51,8 +51,30 @@ describe('service worker', () => {
       denylist: NAVIGATION_DENYLIST,
     });
     expect(calls.registerRoute).toHaveBeenCalledOnce();
-    expect(skipWaiting).toHaveBeenCalledOnce();
+    expect(skipWaiting).not.toHaveBeenCalled();
     expect(calls.clientsClaim).toHaveBeenCalledOnce();
+  });
+
+  it('only activates a waiting update on SKIP_WAITING', async () => {
+    const { installServiceWorker } = await import('./sw.js');
+    const listeners = new Map<string, (event: unknown) => void>();
+    const activate = vi.fn(() => Promise.resolve());
+    installServiceWorker(
+      {
+        skipWaiting: activate,
+        addEventListener: (type: string, listener: (event: unknown) => void) =>
+          listeners.set(type, listener),
+      } as never,
+      [],
+    );
+    const waitUntil = vi.fn();
+    const message = listeners.get('message')!;
+    message({ data: null, waitUntil });
+    message({ data: { type: 'OTHER' }, waitUntil });
+    expect(activate).not.toHaveBeenCalled();
+    message({ data: { type: 'SKIP_WAITING' }, waitUntil });
+    expect(activate).toHaveBeenCalledOnce();
+    expect(waitUntil).toHaveBeenCalledWith(activate.mock.results[0]!.value);
   });
 
   it.each<[string, boolean]>([
