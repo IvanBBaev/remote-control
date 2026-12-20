@@ -1,36 +1,98 @@
 # Release checklist — `remotectl`
 
-How a version of the home agent is cut and published (M1-09, ADR 0003). Copy the
-checklist below into the release PR description and tick every item before merging.
-Manual test plan from `docs/analysis/reports/07-qa.md` §5.14.
+The owner publishes the reservation once (M0-27b). The Release workflow publishes
+the agent from a version tag on a verified commit of `main` (M1-09, ADR 0003).
+Keep a dated copy of the manual checks with the release evidence.
+
+## Reserve the name once (owner, Q15)
+
+1. From a clean checkout of `main`, confirm the intended npm account and registry.
+   Use an interactive login with two-factor authentication. Stop if the name is
+   already taken. If this account already owns the reservation, skip to setup.
+
+   ```sh
+   npm config get registry
+   npm whoami
+   npm view remotectl name version maintainers
+   ```
+
+   Expect `https://registry.npmjs.org/`. Only a verified missing package is a
+   candidate for reservation. Authentication or network errors need investigation.
+
+2. Inspect the reservation from the repository root.
+
+   ```sh
+   npm pack --dry-run ./tools/placeholder
+   ```
+
+   Expect exactly `package.json` and `README.md`. Check the name `remotectl`,
+   version `0.0.1` and absence of executables, scripts and dependencies.
+   Stop on any difference.
+
+3. Only for the approved one-time reservation, run the following in a subshell
+   and complete npm's two-factor challenge interactively.
+
+   ```sh
+   (
+     cd tools/placeholder || exit 1
+     npm publish --access public
+   )
+   npm view remotectl@0.0.1 name version maintainers
+   ```
 
 ## One-time setup (owner)
 
-- [ ] `remotectl` on npmjs.com is owned by the owner's account (placeholder `0.0.1`, M0-27).
-- [ ] Package settings → **Trusted publisher**: GitHub Actions, repository
+- [ ] Verify ownership of `remotectl@0.0.1` on npmjs.com.
+- [ ] Configure the trusted publisher for GitHub Actions, repository
       `IvanBBaev/remote-control`, workflow `release.yml`, no environment.
-- [ ] Package settings → Publishing access: **Require two-factor authentication and
-      disallow tokens**. No npm token exists in GitHub secrets.
-- [ ] Tag protection: only the owner can push `remotectl-v*` tags.
+- [ ] Set publishing access to require two-factor authentication and disallow
+      tokens. Keep npm tokens out of GitHub secrets.
+- [ ] Restrict `remotectl-v*` tag creation to the owner.
 
-## Cut a release
+## Cut an agent release
 
-1. On a branch from `main`: `pnpm release:version <x.y.z>` (refuses anything not
-   strictly higher than the current version), then `pnpm check`.
-2. Commit `release: remotectl <x.y.z>` and open the PR with the checklist below.
-3. Run the manual checks, tick them in the PR, merge when `ci` is green.
-4. On the merged commit of `main`:
-   `git tag remotectl-v<x.y.z> && git push origin remotectl-v<x.y.z>`.
-5. Watch the **Release** workflow: checks, pack, verify, publish, `npm audit signatures`,
-   GitHub release. A failure before "Publish to npm" leaves nothing published; delete the
-   tag, fix, and tag again.
-6. `npm view remotectl@<x.y.z>` shows the version; the npm page shows the provenance
-   badge linking to the workflow run.
+1. Start on clean, up-to-date `main`. Choose an unused version higher than both
+   the local agent version and the published version. Reserve `0.0.1` permanently
+   for the placeholder. Set `VERSION` to the chosen `x.y.z` in your shell.
+2. Run `pnpm release:version "$VERSION"`, then `pnpm check`. Inspect the changes
+   to `apps/agent/package.json` and `apps/agent/src/version.ts`. Review the manual
+   checks below using the candidate build before tagging.
+3. Commit only those two version files as `release: remotectl <x.y.z>`. Push
+   `main` directly with `git push origin main`. Record the candidate with
+   `CANDIDATE=$(git rev-parse HEAD)`.
+4. Wait for the required checks on that exact commit to pass. Run
+   `git fetch origin main` and confirm `git rev-parse origin/main` still equals
+   the recorded commit. If the branch moved, review and check the new tip first.
+5. The owner creates and pushes the approved tag on the checked commit.
 
-A published version cannot be republished. To withdraw one: `npm deprecate
-remotectl@<x.y.z> "<reason>"` and release a fixed patch version.
+   ```sh
+   test -n "$VERSION" && test -n "$CANDIDATE" &&
+     test "$(git rev-parse origin/main)" = "$CANDIDATE" &&
+     git tag "remotectl-v$VERSION" "$CANDIDATE" &&
+     git push origin "remotectl-v$VERSION"
+   ```
 
-## Release PR checklist
+6. Watch the Release workflow through checks, pack, verification, trusted
+   publishing with provenance, signature verification and the GitHub release.
+   On failure, check `npm view "remotectl@$VERSION"` before recovery. Never
+   move the tag or retry publication of an existing version.
+7. Verify the npm version, the provenance link to that run and the installation
+   checks below. After the first working agent becomes `latest`, retire only
+   the placeholder.
+
+   ```sh
+   npm view remotectl dist-tags
+   npm deprecate remotectl@0.0.1 "Reservation only. Install the latest remotectl release."
+   npm view remotectl@0.0.1 deprecated
+   ```
+
+To withdraw a faulty agent release, deprecate its exact version with a reason
+and ship a new patch version.
+
+## Manual checks
+
+Use the candidate tarball for pre-release installation checks, then repeat
+with the published version. The test plan is in `docs/analysis/reports/07-qa.md` §5.14.
 
 ```markdown
 - [ ] Fixtures: `claude --version` recorded; recorder session run, anonymised

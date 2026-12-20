@@ -1,0 +1,7 @@
+{
+  "name": "remotectl",
+  "version": "0.0.1",
+  "description": "Reserved package name for the remotectl home agent.",
+  "license": "MIT",
+  "files": []
+}
