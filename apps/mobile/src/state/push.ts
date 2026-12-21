@@ -1,5 +1,6 @@
 import { toBase64 } from '@remote-control/phone-core/realtime/envelope';
 import type { RelayApi } from '@remote-control/phone-core/auth/relay-api';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 import { create } from 'zustand';
@@ -39,7 +40,12 @@ async function registerToken(relay: RelayApi): Promise<void> {
     usePush.setState({ status: 'denied' });
     return;
   }
-  await registrations.track(relay.saveApnsToken({ token, environment: apnsEnvironment(__DEV__) }));
+  await registrations.track(
+    relay.saveApnsToken({
+      token,
+      environment: apnsEnvironment(Constants.expoConfig?.extra?.['apsEnvironment']),
+    }),
+  );
   if (useInbox.getState().relay !== relay) return;
   usePush.setState({ status: 'on' });
 }

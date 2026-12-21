@@ -6,6 +6,7 @@ import { keyWrites, registrations } from './pending-writes';
 import { startPushSync, usePush } from './push';
 
 const mocks = vi.hoisted(() => ({
+  extra: { apsEnvironment: 'development' },
   alert: vi.fn(),
   token: vi.fn(),
   share: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   subscribe: vi.fn((_sync: () => void) => vi.fn()),
   listen: vi.fn((_listener: (intent: NotificationIntent) => void) => vi.fn()),
 }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: { extra: mocks.extra } } }));
 vi.mock('expo-router', () => ({ router: { push: mocks.push } }));
 vi.mock('react-native', () => ({ Alert: { alert: mocks.alert } }));
 vi.mock('./store', () => ({ useInbox: { getState: mocks.getState, subscribe: mocks.subscribe } }));
@@ -115,7 +117,7 @@ it('discards queued actions and deadlines on sign-out', () => {
 });
 
 it('registers, shares a pairing once and opens a review without deciding', async () => {
-  vi.stubGlobal('__DEV__', true);
+  mocks.extra.apsEnvironment = 'development';
   const { stop, state, sync, tap } = setup();
   const saveApnsToken = vi.fn().mockResolvedValue(undefined);
   mocks.token.mockResolvedValue('abc');
@@ -140,7 +142,7 @@ it('registers, shares a pairing once and opens a review without deciding', async
   stop();
 });
 it('reports denial and failure but ignores stale permission and registration results', async () => {
-  vi.stubGlobal('__DEV__', false);
+  mocks.extra.apsEnvironment = 'production';
   const { stop, state, sync } = setup();
   const saveApnsToken = vi.fn();
   const update = (relay: typeof state.relay) => {
@@ -172,11 +174,12 @@ it('reports denial and failure but ignores stale permission and registration res
     expect(usePush.getState().status).toBe('off');
   }
   expect(saveApnsToken).toHaveBeenCalledTimes(2);
+  expect(saveApnsToken).toHaveBeenCalledWith({ token: 'abc', environment: 'production' });
   stop();
 });
 
 it('keeps push registration usable after the extension refuses a key write', async () => {
-  vi.stubGlobal('__DEV__', true);
+  mocks.extra.apsEnvironment = 'development';
   const { stop, state, sync } = setup();
   mocks.token.mockResolvedValue('abc');
   mocks.share.mockRejectedValueOnce(new Error('locked'));

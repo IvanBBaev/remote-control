@@ -223,6 +223,8 @@ export async function rawNotificationKey(
 }
 
 /** The APNs environment a build talks to: development builds use the sandbox. */
-export function apnsEnvironment(development: boolean): 'sandbox' | 'production' {
-  return development ? 'sandbox' : 'production';
+export function apnsEnvironment(mode: unknown): 'sandbox' | 'production' {
+  if (mode === 'development') return 'sandbox';
+  if (mode === 'production') return 'production';
+  throw new Error('Missing or invalid APNs build environment');
 }

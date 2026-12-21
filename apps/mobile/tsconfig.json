@@ -16,12 +16,12 @@
     "composite": true,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "node_modules/.cache/tsc",
     "tsBuildInfoFile": "node_modules/.cache/tsc/tsconfig.tsbuildinfo",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src"],
+  "include": ["src", "app.config.ts", "eas.json"],
   "references": [
     { "path": "../../packages/crypto" },
     { "path": "../../packages/phone-core" },

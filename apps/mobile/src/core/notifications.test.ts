@@ -192,7 +192,8 @@ describe('rawNotificationKey (D5)', () => {
 
 describe('apnsEnvironment', () => {
   it('uses the sandbox for development builds', () => {
-    expect(apnsEnvironment(true)).toBe('sandbox');
-    expect(apnsEnvironment(false)).toBe('production');
+    expect(apnsEnvironment('development')).toBe('sandbox');
+    expect(apnsEnvironment('production')).toBe('production');
+    expect(() => apnsEnvironment(undefined)).toThrow('APNs build environment');
   });
 });
