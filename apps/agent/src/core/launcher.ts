@@ -7,7 +7,7 @@ import {
 } from '@remote-control/protocol';
 
 import type { AgentAdapterId } from '../ports/agent-adapter.js';
-import type { ClaudeCli } from '../ports/claude-cli.js';
+import { LaunchTimeoutError, type ClaudeCli } from '../ports/claude-cli.js';
 import type { PathPort } from '../ports/path-port.js';
 import type { Random } from '../ports/random.js';
 import type { RepositoryEntry } from './agent-config.js';
@@ -204,10 +204,14 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
       try {
         code = await cli.start(resolved, name, prompt, permissionMode);
       } catch (error) {
-        log('launch_failed', {
-          repository_id: id,
-          error: error instanceof Error ? error.name : 'unknown',
-        });
+        if (error instanceof LaunchTimeoutError) {
+          log('launch_timeout', { repository_id: id, operation: 'start' });
+        } else {
+          log('launch_failed', {
+            repository_id: id,
+            error: error instanceof Error ? error.name : 'unknown',
+          });
+        }
         return { ok: false, reason: 'start_failed' };
       }
       if (code !== 0) {
@@ -229,10 +233,14 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
       try {
         code = await cli.resume(target, sessionId, text);
       } catch (error) {
-        log('instruct_failed', {
-          session_id: sessionId,
-          error: error instanceof Error ? error.name : 'unknown',
-        });
+        if (error instanceof LaunchTimeoutError) {
+          log('launch_timeout', { session_id: sessionId, operation: 'resume' });
+        } else {
+          log('instruct_failed', {
+            session_id: sessionId,
+            error: error instanceof Error ? error.name : 'unknown',
+          });
+        }
         return { ok: false, reason: 'start_failed' };
       }
       if (code !== 0) {

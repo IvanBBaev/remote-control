@@ -1,7 +1,7 @@
 import { seededRandom } from '@remote-control/fake-claude-code';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ClaudeCli, RosterEntry } from '../ports/claude-cli.js';
+import { LaunchTimeoutError, type ClaudeCli, type RosterEntry } from '../ports/claude-cli.js';
 import type { PathPort } from '../ports/path-port.js';
 import { manualTime } from '../testing/manual-time.js';
 import {
@@ -218,6 +218,31 @@ describe('createLauncher', () => {
       ok: true,
     });
     expect(cli.start.mock.calls[0]![0].realPath).toBe('/elsewhere');
+  });
+
+  it('reports a timed out start or resume without logging the prompt', async () => {
+    const { launcher, cli, log } = harness();
+    const id = await repositoryId('/work/app');
+    cli.start.mockRejectedValueOnce(new LaunchTimeoutError());
+    expect(await launcher.start(id, 'private prompt')).toEqual({
+      ok: false,
+      reason: 'start_failed',
+    });
+    expect(log).toHaveBeenLastCalledWith('launch_timeout', {
+      repository_id: id,
+      operation: 'start',
+    });
+    await launcher.start(id, 'go');
+    cli.resume.mockRejectedValueOnce(new LaunchTimeoutError());
+    expect(await launcher.instruct(SESSION, 'private prompt')).toEqual({
+      ok: false,
+      reason: 'start_failed',
+    });
+    expect(log).toHaveBeenLastCalledWith('launch_timeout', {
+      session_id: SESSION,
+      operation: 'resume',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private prompt');
   });
 
   it('reports a launch that throws or exits non-zero', async () => {

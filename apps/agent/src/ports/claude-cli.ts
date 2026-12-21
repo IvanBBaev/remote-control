@@ -2,6 +2,10 @@ import type { PermissionMode } from '@remote-control/protocol';
 
 import type { ResolveRepositoryResult } from '../core/resolve-repository.js';
 
+export class LaunchTimeoutError extends Error {
+  override readonly name = 'LaunchTimeoutError';
+}
+
 /** An allow-listed folder, already resolved (02 §4.1); the only possible working directory. */
 export type AllowedRepository = Extract<ResolveRepositoryResult, { allowed: true }>;
 

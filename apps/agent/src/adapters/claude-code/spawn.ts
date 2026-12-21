@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import type { PermissionMode } from '@remote-control/protocol';
 
 import type { ResolveRepositoryResult } from '../../core/resolve-repository.js';
+import { LaunchTimeoutError } from '../../ports/claude-cli.js';
 import type { ProcessResult } from '../../ports/process-result.js';
 import { collect } from '../process-collect.js';
 
@@ -19,6 +20,28 @@ const MAX_PROMPT_LENGTH = 32_768;
 const FLAGGED_PERMISSION_MODES: ReadonlySet<string> = new Set(['plan', 'acceptEdits']);
 /** `agents --json` and `--version` answer at once; a hung CLI is killed after this. */
 const QUERY_TIMEOUT_MS = 15_000;
+const LAUNCH_TIMEOUT_MS = 60_000;
+
+/** Bound the CLI handoff, not the lifetime of the detached session. */
+function observeLaunch(
+  child: ReturnType<typeof spawn>,
+  resolve: (code: number) => void,
+  reject: (error: Error) => void,
+): void {
+  const timer = setTimeout(() => {
+    // Even if termination fails, the phone and shutdown drain must get a result.
+    reject(new LaunchTimeoutError());
+    child.kill('SIGKILL');
+  }, LAUNCH_TIMEOUT_MS);
+  child.once('error', (error) => {
+    clearTimeout(timer);
+    reject(error);
+  });
+  child.once('exit', (code, signal) => {
+    clearTimeout(timer);
+    resolve(code ?? (signal === null ? 1 : 128));
+  });
+}
 
 /** The environment every `claude` child gets; `undefined` entries are left out. */
 export type ClaudeEnv = Readonly<Record<string, string | undefined>>;
@@ -124,8 +147,7 @@ export function spawnBackgroundSession(options: SpawnBackgroundSessionOptions): 
       stdio: 'ignore',
       windowsHide: true,
     });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => resolve(code ?? (signal === null ? 1 : 128)));
+    observeLaunch(child, resolve, reject);
   });
 }
 
@@ -153,8 +175,7 @@ export function resumeBackgroundSession(options: ResumeBackgroundSessionOptions)
       stdio: 'ignore',
       windowsHide: true,
     });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => resolve(code ?? (signal === null ? 1 : 128)));
+    observeLaunch(child, resolve, reject);
   });
 }
 

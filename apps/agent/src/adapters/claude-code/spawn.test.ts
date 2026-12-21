@@ -1,11 +1,13 @@
+import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { trustWorkspace, writeClaudeShim } from '@remote-control/fake-claude-code';
 
+import { LaunchTimeoutError } from '../../ports/claude-cli.js';
 import {
   SpawnArgumentError,
   agentsArgv,
@@ -18,6 +20,12 @@ import {
   startSessionInModeArgv,
   versionArgv,
 } from './spawn.js';
+
+const { mockSpawn } = vi.hoisted(() => ({ mockSpawn: vi.fn() }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:child_process')>();
+  return { ...original, spawn: mockSpawn.mockImplementation(original.spawn) };
+});
 
 const SESSION = '5b7c1e2a-9d3f-4e8a-b6c4-2f1d0e9a8b7c';
 
@@ -80,6 +88,55 @@ describe('spawnBackgroundSession', () => {
   });
 
   const repository = () => ({ allowed: true as const, root: dir, realPath: dir });
+
+  it.each(['start', 'resume'])('kills a %s that has not exited after 60 s', async (operation) => {
+    vi.useFakeTimers();
+    try {
+      const child = Object.assign(new EventEmitter(), { kill: vi.fn(() => true) });
+      mockSpawn.mockReturnValueOnce(child);
+      const options = { command: 'claude', repository: repository(), env: {}, prompt: 'hello' };
+      const pending =
+        operation === 'start'
+          ? spawnBackgroundSession({ ...options, name: 'session' })
+          : resumeBackgroundSession({ ...options, sessionId: SESSION });
+      vi.advanceTimersByTime(59_999);
+      expect(child.kill).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+      await expect(pending).rejects.toBeInstanceOf(LaunchTimeoutError);
+      child.emit('exit', null, 'SIGKILL');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['exit', 'error'])('clears the deadline on early %s', async (event) => {
+    vi.useFakeTimers();
+    try {
+      const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+      mockSpawn.mockReturnValueOnce(child);
+      const pending = spawnBackgroundSession({
+        command: 'claude',
+        repository: repository(),
+        env: {},
+        prompt: 'hello',
+        name: 'session',
+      });
+      if (event === 'exit') {
+        child.emit('exit', 0, null);
+        await expect(pending).resolves.toBe(0);
+      } else {
+        child.emit('error', new Error('spawn failed'));
+        await expect(pending).rejects.toThrow('spawn failed');
+      }
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60_000);
+      expect(child.kill).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('runs the command without a shell and resolves with its exit code', async () => {
     // `node --bg` is not a valid Node option, so Node exits with a non-zero code.
