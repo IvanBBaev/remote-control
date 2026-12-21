@@ -368,12 +368,13 @@ importers:
       '@remote-control/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@simplewebauthn/browser':
-        specifier: 14.0.0
-        version: 14.0.0
       zustand:
         specifier: 5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)
+    devDependencies:
+      '@simplewebauthn/browser':
+        specifier: 14.0.0
+        version: 14.0.0
 
   packages/protocol:
     dependencies:
