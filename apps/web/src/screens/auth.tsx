@@ -7,7 +7,7 @@ import { useAppState, useAuth } from '../app-state.js';
 import type { AuthResult } from '../auth/auth-store.js';
 import type { CeremonyFailure } from '../auth/ceremony.js';
 import { useOnline } from '../online.js';
-import { Notice, Screen } from './layout.js';
+import { ErrorNotice, Notice, Screen } from './layout.js';
 
 /** Where a fresh sign-in continues: the gate picks the first unmet step, or home. */
 const AFTER_SIGN_IN = '/onboarding';
@@ -75,11 +75,7 @@ function CreatePasskey() {
         password manager.
       </p>
       {!online && <Notice>You are offline — connect to create your passkey.</Notice>}
-      {error !== null && online && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
+      {error !== null && online && <ErrorNotice>{error}</ErrorNotice>}
       <form className="passkey-form" onSubmit={onSubmit}>
         <label htmlFor={`${ids}-invite`}>Invite code</label>
         <input
@@ -208,11 +204,7 @@ export function LoginScreen() {
     <Screen title="Sign in">
       <p>Use the passkey you created for remote-control.</p>
       {!online && <Notice>You are offline — connect to sign in.</Notice>}
-      {error !== null && online && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
+      {error !== null && online && <ErrorNotice>{error}</ErrorNotice>}
       <form
         className="login-form"
         onSubmit={(event) => {

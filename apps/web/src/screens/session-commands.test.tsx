@@ -252,7 +252,7 @@ describe('new session screen (M1-04)', () => {
     await write('#new-prompt', 'Go');
     await click(button('Start'));
     answer(test, { result: { t: 'decision_result', requestId: RID, result: 'rejected', reason } });
-    expect(query('p.notice.error')?.textContent).toContain(shown);
+    expect(query('p.notice.error[role="alert"]')?.textContent).toContain(shown);
     // Answered: Start works again.
     expect(button('Start').disabled).toBe(false);
   });
@@ -264,7 +264,7 @@ describe('new session screen (M1-04)', () => {
     start.mockResolvedValue({ ok: false, failure: 'cancelled', requestId: RID });
     await write('#new-prompt', 'Go');
     await click(button('Start'));
-    expect(query('p.notice.error')).not.toBeNull();
+    expect(query('p.notice.error[role="alert"]')).not.toBeNull();
     expect(text()).not.toContain('Waiting for your computer');
     expect(start).toHaveBeenCalledOnce();
   });

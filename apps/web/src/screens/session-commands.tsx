@@ -8,7 +8,7 @@ import { useStore } from 'zustand';
 import { useAppState } from '../app-state.js';
 import type { CommandResult } from '../realtime/phone.js';
 import type { CommandView, MachineView } from '../realtime/realtime-store.js';
-import { Notice, Screen } from './layout.js';
+import { ErrorNotice, Notice, Screen } from './layout.js';
 import { commandText, failureText } from './request-status.js';
 import type { Failure } from './request-status.js';
 
@@ -72,11 +72,14 @@ function CommandStatus({
   const sessionId = view?.result?.result === 'accepted' ? view.result.sessionId : undefined;
   return (
     <>
-      {failure !== undefined && <p className="notice error">{failureText(failure)}</p>}
+      {failure !== undefined && <ErrorNotice>{failureText(failure)}</ErrorNotice>}
       {waiting && <Notice>Sent. Waiting for your computer…</Notice>}
-      {status !== undefined && (
-        <p className={`notice${view?.result?.result === 'accepted' ? '' : ' error'}`}>{status}</p>
-      )}
+      {status !== undefined &&
+        (view?.result?.result === 'accepted' ? (
+          <Notice>{status}</Notice>
+        ) : (
+          <ErrorNotice>{status}</ErrorNotice>
+        ))}
       {sessionId !== undefined && (
         <div className="actions">
           <Link className="button primary" to={`/sessions/${encodeURIComponent(sessionId)}`}>

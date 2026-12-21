@@ -9,16 +9,7 @@ import { QrScanError } from '../pairing/qr-scanner.js';
 import type { QrScanner } from '../pairing/qr-scanner.js';
 import { PairingError } from '../realtime/phone.js';
 import type { PendingPairing } from '../realtime/phone.js';
-import { Notice, Screen } from './layout.js';
-
-function ErrorNotice({ message }: { readonly message: string | undefined }) {
-  if (message === undefined) return null;
-  return (
-    <p className="notice error" role="alert">
-      {message}
-    </p>
-  );
-}
+import { ErrorNotice, Notice, Screen } from './layout.js';
 
 /** Step 1: the one-time `remotectl login` command for a computer not signed in yet. */
 function EnrolComputer({ online }: { readonly online: boolean }) {
@@ -61,7 +52,7 @@ function EnrolComputer({ online }: { readonly online: boolean }) {
               setName(event.target.value);
             }}
           />
-          <ErrorNotice message={error} />
+          {error !== undefined && <ErrorNotice>{error}</ErrorNotice>}
           <button type="submit" disabled={!online || busy || name.trim() === ''}>
             Get the login command
           </button>
@@ -111,7 +102,7 @@ function ScanQr({
     <div className="qr-scan">
       <video ref={video} className="qr-video" aria-label="Camera" muted playsInline />
       <p className="qr-hint">Point the camera at the QR code in the terminal.</p>
-      <ErrorNotice message={error} />
+      {error !== undefined && <ErrorNotice>{error}</ErrorNotice>}
       <button type="button" onClick={onClose}>
         Enter the code instead
       </button>
@@ -196,7 +187,7 @@ function EnterCode({
           }}
         />
         {busy && <Notice>Waiting for your computer…</Notice>}
-        <ErrorNotice message={error} />
+        {error !== undefined && <ErrorNotice>{error}</ErrorNotice>}
         <button
           type="submit"
           className="primary"
@@ -237,7 +228,7 @@ function ConfirmPairing({
       <p className="fingerprint" aria-label="Pairing fingerprint">
         {pending.fingerprint}
       </p>
-      <ErrorNotice message={error} />
+      {error !== undefined && <ErrorNotice>{error}</ErrorNotice>}
       <div className="actions split">
         <button type="button" onClick={onCancel} disabled={busy}>
           Cancel

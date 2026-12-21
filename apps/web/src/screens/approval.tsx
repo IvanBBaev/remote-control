@@ -8,7 +8,7 @@ import { useStore } from 'zustand';
 import { useAppState } from '../app-state.js';
 import { pendingRequests } from '../realtime/realtime-store.js';
 import type { ApprovalView, RealtimeState } from '../realtime/realtime-store.js';
-import { Notice, Screen } from './layout.js';
+import { ErrorNotice, Notice, Screen } from './layout.js';
 import { QuestionCard } from './question.js';
 import { CardWarnings, Revealed } from './revealed.js';
 import {
@@ -205,7 +205,7 @@ export function ApprovalCard({ view }: { readonly view: ApprovalView }) {
       {closed !== undefined && <Notice>{closed}</Notice>}
       {released && <Notice>{RELEASED_TEXT}</Notice>}
       {open && sent !== undefined && <Notice>{sentText} sent. Waiting for your computer…</Notice>}
-      {failure !== undefined && <p className="notice error">{failureText(failure)}</p>}
+      {failure !== undefined && <ErrorNotice>{failureText(failure)}</ErrorNotice>}
       {open && sent === undefined && (
         <div className="actions split">
           <button

@@ -386,7 +386,9 @@ describe('approval card', () => {
     tick(test, TAP_GUARD_MS);
     decide.mockResolvedValue({ ok: false, failure });
     await click(mounted!.button('Allow'));
-    expect(mounted?.container.querySelector('.notice.error')?.textContent).toContain(message);
+    expect(mounted?.container.querySelector('.notice.error[role="alert"]')?.textContent).toContain(
+      message,
+    );
     expect(mounted!.button('Allow').disabled).toBe(false);
   });
 

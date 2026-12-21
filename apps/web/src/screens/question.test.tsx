@@ -336,7 +336,9 @@ describe('question card', () => {
     answer.mockResolvedValue({ ok: false, failure });
     await click(choice('React'));
     await click(mounted!.button('Send answer'));
-    expect(mounted?.container.querySelector('.notice.error')?.textContent).toContain(message);
+    expect(mounted?.container.querySelector('.notice.error[role="alert"]')?.textContent).toContain(
+      message,
+    );
     expect(mounted!.button('Send answer').disabled).toBe(false);
   });
 

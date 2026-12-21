@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
 import { useAppState } from '../app-state.js';
 
@@ -13,6 +13,12 @@ export interface ScreenProps {
 
 /** One screen: a header with the title (the `<h1>`) and the content below it. */
 export function Screen({ title, back, children }: ScreenProps) {
+  const { pathname } = useLocation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // A live update to a session or request must not steal focus from its controls.
+  useEffect(() => {
+    heading.current?.focus();
+  }, [pathname]);
   return (
     <section className="screen" aria-labelledby="screen-title">
       <header className="screen-header">
@@ -21,7 +27,9 @@ export function Screen({ title, back, children }: ScreenProps) {
             ‹
           </Link>
         )}
-        <h1 id="screen-title">{title}</h1>
+        <h1 id="screen-title" ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
       </header>
       <div className="screen-body">{children}</div>
     </section>
@@ -31,6 +39,20 @@ export function Screen({ title, back, children }: ScreenProps) {
 /** Empty, offline and error states share one look (01 §5.6). */
 export function Notice({ children }: { readonly children: ReactNode }) {
   return <p className="notice">{children}</p>;
+}
+
+export function ErrorNotice({
+  children,
+  role = 'alert',
+}: {
+  readonly children: ReactNode;
+  readonly role?: 'alert' | 'status';
+}) {
+  return (
+    <p className="notice error" role={role}>
+      {children}
+    </p>
+  );
 }
 
 function UpdatePrompt() {
@@ -53,9 +75,9 @@ export function AppShell() {
       <main className="app-main">
         <UpdatePrompt />
         {pushFailed && (
-          <p role="status" className="notice error">
+          <ErrorNotice role="status">
             Notifications may not arrive. We’ll retry when you return to the app.
-          </p>
+          </ErrorNotice>
         )}
         <Outlet />
       </main>

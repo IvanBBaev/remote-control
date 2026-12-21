@@ -11,7 +11,7 @@ import { presenceLabel } from '../realtime/realtime-store.js';
 import type { MachineView, RealtimeState } from '../realtime/realtime-store.js';
 import { historySummary, machineUsage, usageSummary } from '../realtime/usage-stats.js';
 import { DiffView } from './diff-view.js';
-import { Notice, Screen } from './layout.js';
+import { ErrorNotice, Notice, Screen } from './layout.js';
 import { ComposeBox } from './session-commands.js';
 import { SessionList, sessionName } from './session-list.js';
 import { useWideLayout } from './use-wide-layout.js';
@@ -179,7 +179,7 @@ function RevokeDevice({ device }: { device: PairedDevice }) {
       <button type="button" className="button" onClick={() => setStep('confirm')}>
         Revoke
       </button>
-      {step === 'failed' && <span className="notice error">Could not revoke. Try again.</span>}
+      {step === 'failed' && <ErrorNotice>Could not revoke. Try again.</ErrorNotice>}
     </>
   );
 }
@@ -250,7 +250,7 @@ function DeleteAccount() {
               Cancel
             </button>
           </div>
-          {failure !== undefined && <p className="notice error">{deleteFailureText(failure)}</p>}
+          {failure !== undefined && <ErrorNotice>{deleteFailureText(failure)}</ErrorNotice>}
         </>
       )}
     </section>

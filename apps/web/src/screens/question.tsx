@@ -6,7 +6,7 @@ import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
 import type { QuestionView } from '../realtime/realtime-store.js';
-import { Notice } from './layout.js';
+import { ErrorNotice, Notice } from './layout.js';
 import {
   closedText,
   countdown,
@@ -231,7 +231,7 @@ export function QuestionCard({ view }: { readonly view: QuestionView }) {
       {open && sent !== undefined && (
         <Notice>{SENT_TEXT[sent]} sent. Waiting for your computer…</Notice>
       )}
-      {failure !== undefined && <p className="notice error">{failureText(failure)}</p>}
+      {failure !== undefined && <ErrorNotice>{failureText(failure)}</ErrorNotice>}
       {open && sent === undefined && (
         <>
           <div className="actions split">

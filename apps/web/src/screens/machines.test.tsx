@@ -230,7 +230,9 @@ describe('machines screen', () => {
       await click(button(row(), 'Revoke'));
       await click(button(row(), 'Revoke Pixel'));
       await settle();
-      expect(row().textContent).toContain('Could not revoke. Try again.');
+      expect(row().querySelector('[role="alert"]')?.textContent).toContain(
+        'Could not revoke. Try again.',
+      );
       expect(button(row(), 'Revoke')).toBeDefined();
     });
   });

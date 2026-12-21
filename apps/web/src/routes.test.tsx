@@ -47,6 +47,18 @@ describe('route table (onboarded user)', () => {
     expect(app.heading()).toBe(heading);
   });
 
+  it('moves focus from the previous navigation link to the new heading', async () => {
+    const app = await mount('/sessions', onboarded);
+    const link = app.container.querySelector<HTMLAnchorElement>('nav a[href="/machines"]')!;
+    link.focus();
+    await click(link);
+    expect(app.path()).toBe('/machines');
+    const heading = app.container.querySelector('#screen-title');
+    expect(document.activeElement).toBe(heading);
+    expect(heading?.textContent).toBe('Computers');
+    expect(heading?.getAttribute('tabindex')).toBe('-1');
+  });
+
   it('redirects / to /sessions', async () => {
     const app = await mount('/', onboarded);
     expect(app.path()).toBe('/sessions');
