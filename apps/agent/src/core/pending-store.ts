@@ -1,8 +1,10 @@
-import type { AgentAdapterId } from '../ports/agent-adapter.js';
 import type { Clock } from '../ports/clock.js';
 import type { Random } from '../ports/random.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
+import type { AgentAdapterId, PendingKind, PendingRequest } from './pending-request.js';
 import { uuidV4 } from './uuid.js';
+
+export type { PendingKind, PendingRequest } from './pending-request.js';
 
 /** The pending store answers `DEADLINE_MARGIN_MS` before the hook's own timeout (D10). */
 export const DEADLINE_MARGIN_MS = 10_000;
@@ -10,9 +12,6 @@ export const DEADLINE_MARGIN_MS = 10_000;
 export const DUPLICATE_WINDOW_MS = 2_000;
 /** How many ended ids are remembered to reject late and second decisions. */
 export const RELEASED_MEMORY = 1_000;
-
-/** `permission` = `PermissionRequest`; `question` = `PreToolUse` for `AskUserQuestion`. */
-export type PendingKind = 'permission' | 'question';
 
 /** Why a request ended without a decision; every one of them means "terminal decides". */
 export type HandoffReason =
@@ -39,22 +38,6 @@ export type HandoffReason =
 export type PendingOutcome =
   | { readonly type: 'decided'; readonly response: Readonly<Record<string, unknown>> }
   | { readonly type: 'handoff'; readonly reason: HandoffReason };
-
-export interface PendingRequest {
-  readonly id: string;
-  readonly sessionId: string;
-  readonly kind: PendingKind;
-  /** Identity of the request content (tool name + input); equal fingerprints are duplicates. */
-  readonly fingerprint: string;
-  /** The hook input as received. */
-  readonly payload: Readonly<Record<string, unknown>>;
-  /** Unix epoch milliseconds. */
-  readonly createdAt: number;
-  /** Unix epoch milliseconds: `createdAt + T − 10 s`. */
-  readonly deadline: number;
-  /** The agent whose hook is held; absent means `claude-code` (M2-01). */
-  readonly agent?: AgentAdapterId;
-}
 
 export interface RegisterInput {
   readonly sessionId: string;

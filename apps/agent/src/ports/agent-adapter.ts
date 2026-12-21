@@ -1,9 +1,8 @@
 import type { AlwaysDestination, Capabilities } from '@remote-control/protocol';
 
-import type { PendingRequest } from '../core/pending-store.js';
+import type { AgentAdapterId, PendingRequest } from '../core/pending-request.js';
 
-/** The coding agents an adapter can stand for (D12); Claude Code is the only one until M2. */
-export type AgentAdapterId = 'claude-code' | 'codex' | 'gemini';
+export type { AgentAdapterId } from '../core/pending-request.js';
 
 /** A permission prompt the agent is about to show, in vendor-neutral form. */
 export interface PermissionEvent {
