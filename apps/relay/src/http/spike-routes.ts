@@ -51,7 +51,7 @@ const pushBody = z.object({
       auth: z.string().regex(/^[A-Za-z0-9_-]{21}[AQgw]$/),
     }),
   }),
-  /** Opaque to the relay: the page encrypts it with a key only the phone holds (I1). */
+  /** Opaque to the relay: the page encrypts it with a key only the phone holds (I3). */
   payload: z.string().min(1).max(2048),
   delaySeconds: z.number().int().min(0).max(MAX_SPIKE_DELAY_SECONDS),
 });

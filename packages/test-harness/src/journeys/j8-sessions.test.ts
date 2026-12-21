@@ -155,7 +155,7 @@ describe.skipIf(process.platform === 'win32')(
         expect(resynced).toMatchObject({ ...expected, feedSeq: 4 });
 
         // Prompts, outputs and answers reached the phone sealed: not in the relay's logs,
-        // database or pushes, nor in the agent's own log (I1, I3).
+        // database or pushes, nor in the agent's own log (I3).
         await running.assertNoLeaks();
       },
     );

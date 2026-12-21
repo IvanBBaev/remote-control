@@ -30,7 +30,7 @@ export type DeleteAccountResult =
 /**
  * Device revocation and account deletion (M1-10, 02 §5.9). The relay drops the rows and
  * closes the sockets; it holds no key, so it can only tell the agents to forget a peer
- * (`peer_revoked`), which they do on their own (I1, I4).
+ * (`peer_revoked`), which they do on their own (I1).
  */
 export class RevocationService {
   constructor(private readonly deps: RevocationServiceDeps) {}

@@ -8,7 +8,7 @@ export const APNS_PENDING_CATEGORY = 'rc.pending';
 
 /**
  * The APNs body of a pending request (M4-05, D5). The visible alert is generic — the
- * relay never sees plaintext (I1) — and `mutable-content` lets the app's Notification
+ * relay never sees plaintext (I3) — and `mutable-content` lets the app's Notification
  * Service Extension open `rc.sum` with the notification key (ADR 0001), then replace the
  * title, body and category before the alert shows. `rc` is the same metadata-only object
  * a Web Push carries (`encodePendingPayload`).

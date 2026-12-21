@@ -33,7 +33,7 @@ export type HandoffReason =
 /**
  * How a pending request ended. `decided` carries the hook output built elsewhere (the
  * adapter's `decide`, from a phone decision); the store itself never produces one, so the
- * agent can never grant on its own (§1, D10).
+ * agent can never grant on its own (I1, D10).
  */
 export type PendingOutcome =
   | { readonly type: 'decided'; readonly response: Readonly<Record<string, unknown>> }

@@ -215,7 +215,7 @@ function header(envelope: Envelope): EnvelopeHeader {
  *   store refuses a second decision, and the other phones learn the outcome (`resolved`).
  *
  * Every payload is Noise ciphertext; the relay sees routing metadata only (I1–I3). The
- * hub never decides by itself (I4): a request ends with a phone decision, the store's
+ * hub never decides by itself (I1, D10): a request ends with a phone decision, the store's
  * deadline (whose `onExpire` behaviour belongs to the hook dispatcher) or a handoff.
  */
 export function createSessionHub(options: SessionHubOptions): SessionHub {

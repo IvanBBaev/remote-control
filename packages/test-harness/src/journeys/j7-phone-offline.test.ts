@@ -85,7 +85,7 @@ describe('J7 — the phone is offline: push, reconnect, decide (M0-22)', () => {
       expect(summary).toMatchObject({ v: 1, p: cwd, l: 'Run a command', s: `echo ${command!}` });
 
       // …so the privacy gate, which scans the push wire body and its plaintext, proves the
-      // relay only ever handled ciphertext (I1).
+      // relay only ever handled ciphertext (I3).
       await running.assertNoLeaks();
     },
   );

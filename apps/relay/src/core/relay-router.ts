@@ -42,7 +42,7 @@ export interface RelayStats {
 /**
  * The relay's message core (D14, D15, 03 §5): authenticated sockets go through
  * `hello` → `hello_ok`, then their envelopes are routed by header to devices of the same
- * user only. Payloads are opaque and never logged or stored (I1, I2, D4, D19).
+ * user only. Payloads are opaque and never logged or stored (I3, D4, D19).
  */
 export class RelayRouter {
   readonly stats: RelayStats = { crossTenantDrops: 0, backpressureDrops: 0 };

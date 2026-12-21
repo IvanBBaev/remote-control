@@ -146,7 +146,7 @@ describe.skipIf(process.platform === 'win32')(
         ).toMatchObject({ lastPrompt: prompt, lastAnswer: answer, steps, feedSeq: 3 });
 
         // The transcript stayed on the computer: sealed to the phone, and the agent logs
-        // only counts (I1, I3).
+        // only counts (I3).
         await running.assertNoLeaks();
       },
     );

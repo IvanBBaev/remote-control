@@ -77,7 +77,7 @@ describe.skipIf(process.platform === 'win32')(
         expect(logEvents(agent.logs(), 'launch_started')).toHaveLength(1);
 
         // The prompt reached the agent sealed: not in the relay's logs, database or pushes,
-        // nor in the agent's own log (I1, I3).
+        // nor in the agent's own log (I3).
         await running.assertNoLeaks();
       },
     );

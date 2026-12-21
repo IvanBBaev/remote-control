@@ -131,7 +131,7 @@ describe('J2 — Claude Code sessions through the Agent SDK for API-key users (0
       clock.advance((DEFAULT_HOLD_SECONDS - 10) * 1000);
       expect(await unanswered).toEqual({ behavior: 'deny', message: 'No decision from phone' });
 
-      // The SDK path keeps I1/I3: prompts, commands and answers stay sealed.
+      // The SDK path keeps I3: prompts, commands and answers stay sealed.
       await running.assertNoLeaks();
     },
   );

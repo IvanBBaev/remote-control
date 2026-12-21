@@ -1,7 +1,7 @@
 /**
  * Canary strings (07 §5.12): every fixture payload a scenario puts on the wire carries
  * one, so a post-run scan of the relay logs and push bodies proves the relay never saw
- * plaintext (I1) and never logged a payload (I2).
+ * plaintext and never logged a payload (I3).
  */
 export interface Canaries {
   /** A fresh canary tagged with `label`, recorded for the scan. */

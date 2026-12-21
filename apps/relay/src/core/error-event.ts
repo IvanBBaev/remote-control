@@ -31,7 +31,7 @@ export interface ExceptionValue {
  * The Sentry event the relay sends. It is built from an allow-list: exception types,
  * scrubbed messages, stack frames and the metadata tags of {@link ErrorContext}. There
  * is deliberately no `request`, `user`, `extra`, `contexts`, `breadcrumbs` or
- * `server_name` — the relay's metadata promise (D19, I1) covers its error reports too.
+ * `server_name` — the relay's metadata promise (D19, I3) covers its error reports too.
  */
 export interface ErrorEvent {
   readonly event_id: string;

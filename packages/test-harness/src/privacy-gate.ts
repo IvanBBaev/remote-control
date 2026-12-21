@@ -1,5 +1,5 @@
 /**
- * The dynamic privacy gate (07 §5.12, I1/I2): after a journey, every text the relay kept
+ * The dynamic privacy gate (07 §5.12, I3): after a journey, every text the relay kept
  * or emitted — HTTP responses, outbound WS frames, logs, database rows and pushes — and the agent's
  * log lines must contain none of the run's canaries.
  */

@@ -41,7 +41,7 @@ export interface DecisionVerifierDeps {
  * the assertion and remembers `verified(user, phone, hash)`. As the relay's
  * {@link CommandGate} it then forwards a `cls: command` envelope that names a
  * `decisionHash` only when that phone verified that hash. The relay checks; it never
- * decides (I4): the agent still runs every D7 check and decide-once.
+ * decides (I1): the agent still runs every D7 check and decide-once.
  *
  * Commands without a `decisionHash` (deny, stop) pass: they need no assertion (02 §5.4)
  * and the agent refuses an assertion-requiring kind without one.

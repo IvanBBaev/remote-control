@@ -57,7 +57,7 @@ export interface Scenario {
   /** Drain captured responses and frames between soak rounds. */
   takeEgress(): LeakSource[];
   /**
-   * The I1/I2 gate (07 §5.12): no canary in any of {@link leakSources}. Run it after the
+   * The I3 gate (07 §5.12): no canary in any of {@link leakSources}. Run it after the
    * scenario's traffic, before `close`.
    */
   assertNoLeaks(): Promise<void>;
