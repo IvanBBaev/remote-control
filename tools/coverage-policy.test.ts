@@ -58,7 +58,33 @@ function thresholds(): Record<string, Floor> {
   return (configured.thresholds ?? {}) as unknown as Record<string, Floor>;
 }
 
+const EXCLUSIONS = new Map([
+  ['**/*.test.{ts,tsx}', 'Tests are the measurement harness.'],
+  ['**/*.d.ts', 'Type declarations have no executable code.'],
+  ['apps/mobile/src/{app,ui}/**', 'Native views are verified in docs/verification/native-app.md.'],
+]);
+
+function checkExclusions(globs: readonly string[]) {
+  for (const glob of globs) {
+    if (!EXCLUSIONS.get(glob)?.trim()) throw new Error('Unjustified coverage exclusion: ' + glob);
+  }
+}
+
 describe('coverage policy (D18)', () => {
+  it('allows only documented coverage exclusions', () => {
+    checkExclusions(config.test?.coverage?.exclude ?? []);
+  });
+  it.each([
+    'packages/protocol/src/**',
+    'apps/mobile/src/adapters/**',
+    'apps/mobile/src/state/**',
+    'apps/mobile/src/{app,ui,state,adapters}/**',
+  ])('rejects adding %s to the configured exclusions', (extra) => {
+    expect(() => checkExclusions([...(config.test?.coverage?.exclude ?? []), extra])).toThrow(
+      'Unjustified coverage exclusion: ' + extra,
+    );
+  });
+
   it('keeps coverage on in every run', () => {
     expect(config.test?.coverage?.enabled).toBe(true);
   });
