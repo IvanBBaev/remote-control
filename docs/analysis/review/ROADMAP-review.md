@@ -125,7 +125,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-06 | eslint layering and cross-app blocks with fixture tests | 08 F3 | rules | M | Q-ARC-4 | todo |
 | RV-ARC-12 | Break the `main.tsx` ↔ `split.tsx` cycle | 08 | — | S | — | done 9f5d9b2 |
 | RV-ARC-07 | `tools/check-cycles.mjs` wired into lint | 08 | — | S | RV-ARC-12 | done ffa90c1 |
-| RV-ARC-14 | Break the type-only cycle `pending-store` ↔ `ports/agent-adapter` | 08 | — | S | — | doing — review/rv-arc-14 |
+| RV-ARC-14 | Break the type-only cycle `pending-store` ↔ `ports/agent-adapter` | 08 | — | S | — | done c108fb2 |
 | RV-ARC-11 | `@simplewebauthn/browser` to devDependencies in phone-core | 08 | hotspot | S | — | todo |
 | RV-ARC-04 | Exhaustive handler table instead of the `apply()` switch | 08 | arch | M | RV-ARC-01 | todo |
 | RV-ARC-02 | Extract the daemon graph from `runCommand` (`core/agent-runtime.ts`, `cli/run.ts`) | 08 | arch | L | RV-ARC-01; no evidence/requester/rules item `doing` | todo |
