@@ -2,7 +2,7 @@
 
 Verification log for the Expo app in `apps/mobile` (ADR 0017). Each M4 work package adds
 its evidence here; the M4 exit (a real iPhone allowing a real Claude Code request from
-the Lock Screen Live Activity) is recorded in the last section.
+the Lock Screen Live Activity) is pending. See the M4-08 checklist below.
 
 ## M4-01 — scaffold and screens (2026-10-18)
 
@@ -167,8 +167,19 @@ invalidates the key. Both need a device.
 
 ## M4-05 — APNs and actionable notifications (2026-10-28)
 
-**Result: partial.** The relay half is verified by unit tests; the simulator run is
-blocked by the same CoreSimulator issue as M4-04.
+**Result: partial.** Relay unit tests passed. The simulator push check remains open.
+
+### Simulator history (2026-10-27 to 2026-10-28)
+
+- On October 27, the M4-04 build succeeded but Xcode 27.1 required a newer
+  CoreSimulator before the app could run (`ed45074`).
+- At 00:42 on October 28 (UTC+02:00), M4-05 still listed that blocker. The push
+  fixture was committed without a simulator result (`377702d`).
+- At 01:41, M4-04 recorded a successful in-app Allow on the iPhone 18 Pro
+  simulator running iOS 27 (`00fb377`). That test exercised Face ID in the app.
+  It did not exercise notification delivery or the extension.
+
+### Notification behavior
 
 Relay (`apps/relay`): the APNs sender signs an ES256 provider token from the `.p8` in the
 environment and posts to the sandbox or production host the token was registered for
@@ -197,7 +208,32 @@ from a paired agent, because the summary is sealed with that pairing's key.
 
 **Not verified:**
 
-- The simulator run. CoreSimulator needs `sudo xcodebuild -runFirstLaunch`, and the
-  iOS SDK is not installed (see M4-04).
+- The simulator push fixture above. Record the runtime, Xcode version and visible
+  actions when running it. A simulated push cannot establish APNs delivery.
 - Per-option answer buttons. The summary carries no options, so a question is answered
   by a Reply whose text matches an option label.
+
+## M4-08 — TestFlight and physical iPhone
+
+**Result: pending.** Record the date, build number, commit, Xcode version, iPhone
+model and iOS version for each run. Keep each box open until the observed result
+and supporting evidence are recorded. Use a disposable test pairing.
+
+- [ ] **Release build APNs.** Install the TestFlight build and allow notifications.
+      Pair a computer, background the app and trigger a request. Confirm production
+      APNs delivery, the decrypted summary and the actions on the phone. Check that
+      Review opens the matching request without deciding it.
+- [ ] **Secure Enclave.** Verify that the native device key reports
+      `secureEnclave: true`. Cancel Face ID on an Allow and confirm the request
+      stays pending. Authenticate and confirm the agent applies the decision once.
+- [ ] **Lock Screen accessory.** Place the circular, rectangular and inline widgets
+      on the Lock Screen in turn. Check the waiting state, tap through to the
+      expected destination and confirm that opening the app sends no decision.
+- [ ] **Lock Screen Live Activity (M4 exit).** With M4-06 installed, trigger a real
+      Claude Code permission request and choose Allow from the Live Activity.
+      Record the authentication outcome and confirm the waiting terminal resumes
+      exactly once. Check that the activity ends and its remote update payload
+      contains no command, path or summary.
+- [ ] **Face ID enrolment change.** On a test phone, change the enrolled face
+      after pairing. Check that the old key cannot approve a new request. Follow
+      the recovery prompt, pair again and confirm that a fresh request succeeds.
