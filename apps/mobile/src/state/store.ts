@@ -1,5 +1,6 @@
 import type { RelayApi } from '@remote-control/phone-core/auth/relay-api';
 import type { PhoneService } from '@remote-control/phone-core/realtime/phone';
+import { router } from 'expo-router';
 import { Alert } from 'react-native';
 import { create } from 'zustand';
 
@@ -66,7 +67,16 @@ export const useInbox = create<InboxStore>()((set, get) => ({
             .history,
         });
       } else {
-        Alert.alert('Not sent', failureText(result));
+        Alert.alert(
+          'Not sent',
+          failureText(result),
+          result.failure === 're_pair_required'
+            ? [
+                { text: 'Later', style: 'cancel' },
+                { text: 'Open Settings', onPress: () => router.push('/settings') },
+              ]
+            : undefined,
+        );
       }
     });
   },

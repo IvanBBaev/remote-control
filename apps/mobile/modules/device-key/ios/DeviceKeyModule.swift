@@ -21,15 +21,21 @@ public class DeviceKeyModule: Module {
     }
 
     /// ECDSA P-256 over SHA-256(message) in DER, after Face ID / Touch ID; `null` when the
-    /// user cancels.
+    /// user cancels. Recovery markers start with "!" and cannot be base64 signatures.
     AsyncFunction("sign") { (message: String, reason: String) throws -> String? in
       guard let data = Data(base64Encoded: message) else {
         throw DeviceKeyException("the message is not base64")
       }
       let context = LAContext()
       context.localizedReason = reason
-      guard let key = try Self.existingKey(context: context) else {
-        throw DeviceKeyException("there is no device key")
+      let key: SecKey
+      do {
+        guard let existing = try Self.existingKey(context: context) else { return "!missing" }
+        key = existing
+      } catch LookupError.authenticationFailed {
+        return "!auth-failed"
+      } catch LookupError.cancelled {
+        return nil
       }
       var error: Unmanaged<CFError>?
       guard
@@ -42,14 +48,20 @@ public class DeviceKeyModule: Module {
         {
           return nil
         }
+        if code == Int(errSecItemNotFound) { return "!missing" }
+        // Authentication failure alone does not establish a biometric enrollment change.
+        if code == Int(errSecAuthFailed) { return "!auth-failed" }
         throw DeviceKeyException("signing failed (\(code.map(String.init) ?? "unknown"))")
       }
       return signature.base64EncodedString()
     }
 
     /// Deletes the key (account deletion, re-pairing after a biometry change).
-    AsyncFunction("remove") { () in
-      SecItemDelete(Self.query() as CFDictionary)
+    AsyncFunction("remove") { () throws -> Void in
+      let status = SecItemDelete(Self.query() as CFDictionary)
+      guard status == errSecSuccess || status == errSecItemNotFound else {
+        throw DeviceKeyException("key removal failed (\(status))")
+      }
     }
   }
 
@@ -61,6 +73,10 @@ public class DeviceKeyModule: Module {
     ]
   }
 
+  private enum LookupError: Error {
+    case authenticationFailed, cancelled
+  }
+
   private static func existingKey(context: LAContext? = nil) throws -> SecKey? {
     var query = query()
     query[kSecReturnRef as String] = true
@@ -68,6 +84,10 @@ public class DeviceKeyModule: Module {
     var item: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &item)
     if status == errSecItemNotFound { return nil }
+    if context != nil {
+      if status == errSecAuthFailed { throw LookupError.authenticationFailed }
+      if status == errSecUserCanceled { throw LookupError.cancelled }
+    }
     guard status == errSecSuccess, let item else {
       throw DeviceKeyException("the keychain refused (\(status))")
     }

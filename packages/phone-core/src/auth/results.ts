@@ -33,6 +33,8 @@ export type AssertDecisionResult =
       readonly ok: false;
       readonly failure:
         | CeremonyFailure
+        /** The native signing key is gone. Pair again before signing another decision. */
+        | 're_pair_required'
         /** The relay's challenge is not this decision's hash: never sign it. */
         | 'challenge_mismatch';
     };

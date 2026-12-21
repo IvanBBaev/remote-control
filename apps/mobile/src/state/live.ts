@@ -97,9 +97,11 @@ export function sendDecision(
 /** What the user reads when a decision did not go out. */
 export function failureText(result: Exclude<AssertDecisionResult, { ok: true }>): string {
   const { failure } = result;
+  if (failure === 're_pair_required')
+    return 'The signing key is no longer available. Pair this phone again with each computer in Settings.';
   if (failure === 'cancelled') return 'Face ID was cancelled; nothing was sent.';
   if (failure === 'offline') return 'Not connected to the relay, or the request is gone.';
   if (failure === 'rate_limited') return 'Too many attempts; try again in a moment.';
   if (typeof failure === 'object') return `The relay refused: ${failure.relay}.`;
-  return 'The decision did not go out. If Face ID changed, pair this phone again.';
+  return 'The decision did not go out. Check Face ID or Touch ID and try again.';
 }

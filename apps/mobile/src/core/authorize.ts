@@ -14,7 +14,8 @@ export interface DeviceSigner {
   /** The public key as an uncompressed X9.63 point (65 bytes), created on first use. */
   publicKey(): Promise<Uint8Array>;
   /** DER ECDSA P-256 over SHA-256(`message`) after biometry; `null` when the user cancels. */
-  sign(message: Uint8Array, reason: string): Promise<Uint8Array | null>;
+  sign(message: Uint8Array, reason: string): Promise<Uint8Array | null | 'invalidated' | 'missing'>;
+  remove(): Promise<void>;
 }
 
 /** The DER prefix of a P-256 `SubjectPublicKeyInfo` in front of the raw point (RFC 5480). */
@@ -56,7 +57,7 @@ const REASONS: Readonly<Record<DecisionKind, string>> = {
 /**
  * The app's decision binding: Deny and "Reply in terminal" go out with their hash
  * alone (D7); every other kind carries the device key's signature over the decision
- * hash, which only the agent checks (I4).
+ * hash, which only the agent checks (I1).
  */
 export function authorizeWithDeviceKey(
   signer: DeviceSigner,
@@ -64,9 +65,13 @@ export function authorizeWithDeviceKey(
   return async (decision) => {
     const hash = await decisionHash(decision);
     if (!requiresAssertion(decision.kind)) return { ok: true, decisionHash: hash, asserted: false };
-    let signature: Uint8Array | null;
+    let signature: Awaited<ReturnType<DeviceSigner['sign']>>;
     try {
       signature = await signer.sign(fromHex(hash), REASONS[decision.kind]);
+      if (signature === 'invalidated' || signature === 'missing') {
+        if (signature === 'invalidated') await signer.remove();
+        return { ok: false, failure: 're_pair_required' };
+      }
     } catch {
       return { ok: false, failure: 'failed' };
     }
