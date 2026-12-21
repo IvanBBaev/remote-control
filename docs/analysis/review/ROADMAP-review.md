@@ -52,7 +52,7 @@ what a stranger or the first production deploy would hit.
 | RV-SEC-06 | Refuse decisions with `issued_at` > now + 60 s | 01 | requester | S | V3-A03 if started | done 030ccf4 |
 | RV-SEC-09 | Extend redaction keys and test them | 01 | — | S | — | done eda2dd2 |
 | RV-AGT-01 | Hand off at once when no phone can answer (no 30-min silent hold) | 03 F1 | — | M | — | done dc1e4fa |
-| RV-AGT-02 | Several pending requests per session | 03 F2 | — | M | Q-AGT-5 | doing — review/rv-agt-02 |
+| RV-AGT-02 | Several pending requests per session | 03 F2 | — | M | Q-AGT-5 | done 194ef2e |
 | RV-AGT-03 | Unshowable request: immediate handoff, no doorbell | 03 | — | S | — | done dadbe4e |
 | RV-AGT-05 | Folder bound for follow-ups in plan-bound folders (+ ADR 0006 amendment) | 03 F5 | claude-surface | M | Q-AGT-3 | todo |
 | RV-AGT-06 | Service carries the config-dir env; SDK key warning | 03 | — | S | — | done db11341 |
