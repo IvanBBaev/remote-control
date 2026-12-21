@@ -123,7 +123,7 @@ every parallel session reads. The rest follows the collision-free order in
 |---|---|---|---|---|---|---|
 | RV-ARC-01 | Missing hotspots in PARALLEL §3; re-scope version-gate to the real handshake sites | 08 F1, F2 | version-gate | S | Q-ARC-2 | todo |
 | RV-ARC-06 | eslint layering and cross-app blocks with fixture tests | 08 F3 | rules | M | Q-ARC-4 | todo |
-| RV-ARC-12 | Break the `main.tsx` ↔ `split.tsx` cycle | 08 | — | S | — | todo |
+| RV-ARC-12 | Break the `main.tsx` ↔ `split.tsx` cycle | 08 | — | S | — | doing — review/rv-arc-12 |
 | RV-ARC-07 | `tools/check-cycles.mjs` wired into lint | 08 | — | S | RV-ARC-12 | todo |
 | RV-ARC-14 | Break the type-only cycle `pending-store` ↔ `ports/agent-adapter` | 08 | — | S | — | todo |
 | RV-ARC-11 | `@simplewebauthn/browser` to devDependencies in phone-core | 08 | hotspot | S | — | todo |
