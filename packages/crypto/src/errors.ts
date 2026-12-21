@@ -4,6 +4,8 @@ export type CryptoErrorCode =
   | 'unsupported'
   /** A caller passed a malformed key, length or option; a programming error. */
   | 'invalid_argument'
+  /** The platform has already locked its crypto backend. */
+  | 'invalid_state'
   /** A handshake message failed to parse or authenticate; the handshake is dead. */
   | 'handshake_failed'
   /** A transport frame failed to authenticate, was out of order, or was malformed. */

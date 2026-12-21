@@ -1,4 +1,8 @@
+import { lockCryptoBackend } from '@remote-control/crypto';
+
 import { startServer } from './main.js';
+
+lockCryptoBackend();
 
 // Process entry point (`node dist/server.js`). Everything testable lives in main.ts.
 try {

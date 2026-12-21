@@ -1,12 +1,13 @@
 // Imported first by the root layout: fills in the web platform APIs the shared packages
 // expect and Hermes lacks, and switches the crypto package to its pure-JS backend
 // (ADR 0017). Nothing here may run after a key is created.
-import { setCryptoBackend } from '@remote-control/crypto';
+import { lockCryptoBackend, setCryptoBackend } from '@remote-control/crypto';
 import { nobleBackend } from '@remote-control/crypto/noble';
 
 import { installRandomValues } from './system-random';
 
 setCryptoBackend(nobleBackend);
+lockCryptoBackend();
 
 const scope = globalThis as unknown as {
   crypto?: { getRandomValues?: Crypto['getRandomValues']; subtle?: SubtleCrypto };

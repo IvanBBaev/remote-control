@@ -1,6 +1,6 @@
 import './styles.css';
 
-import { webCryptoRandom } from '@remote-control/crypto';
+import { lockCryptoBackend, webCryptoRandom } from '@remote-control/crypto';
 
 import { browserMediaQuery } from './adapters/browser-media-query.js';
 import { browserSocketFactory } from './adapters/browser-socket.js';
@@ -18,6 +18,8 @@ import { bindLifecycle } from './realtime/realtime-client.js';
 import { browserUsageStorage } from './realtime/usage-stats.js';
 import { WIDE_LAYOUT_QUERY } from './screens/use-wide-layout.js';
 import { watchUpdates } from './updates.js';
+
+lockCryptoBackend();
 
 const container = document.getElementById('root');
 if (container === null) throw new Error('#root is missing from index.html');

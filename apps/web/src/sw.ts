@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { openPushSummary } from '@remote-control/crypto';
+import { lockCryptoBackend, openPushSummary } from '@remote-control/crypto';
 import { lockScreenLine, lockScreenTitle } from '@remote-control/phone-core/card-safety/card-text';
 import { decodePushSummary } from '@remote-control/protocol';
 import type { PushSummary } from '@remote-control/protocol';
@@ -221,6 +221,8 @@ export function installServiceWorker(
   scope: ServiceWorkerGlobalScope,
   manifest: (string | PrecacheEntry)[],
 ): void {
+  lockCryptoBackend();
+
   cleanupOutdatedCaches();
   precacheAndRoute(manifest);
   registerRoute(

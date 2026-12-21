@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import { homedir, tmpdir } from 'node:os';
 
+import { lockCryptoBackend } from '@remote-control/crypto';
+
 import { runCli } from './cli/main.js';
 import { createContainer } from './container.js';
+
+lockCryptoBackend();
 
 const controller = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

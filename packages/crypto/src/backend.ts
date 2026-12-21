@@ -1,4 +1,5 @@
 import { webCryptoBackend } from './backends/web-crypto.js';
+import { CryptoError } from './errors.js';
 
 /** What an AES-GCM key may be used for. */
 export type AesGcmUsage = 'encrypt' | 'decrypt';
@@ -54,6 +55,7 @@ export interface CryptoBackend {
 }
 
 let active: CryptoBackend = webCryptoBackend;
+let locked = false;
 
 /**
  * Selects the primitives backend for the whole process. WebCrypto is the default (D3);
@@ -62,7 +64,17 @@ let active: CryptoBackend = webCryptoBackend;
  * with the other, so select before creating any.
  */
 export function setCryptoBackend(backend: CryptoBackend): void {
+  if (locked) throw new CryptoError('invalid_state', 'Crypto backend is locked');
   active = backend;
+}
+
+/**
+ * Finish platform setup before creating keys. Freeze the selected object as well
+ * so a retained reference cannot replace its methods after selection.
+ */
+export function lockCryptoBackend(): void {
+  Object.freeze(active);
+  locked = true;
 }
 
 /** The backend the primitives use. */
