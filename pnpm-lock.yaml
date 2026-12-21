@@ -8,6 +8,7 @@ overrides:
   remotectl>@anthropic-ai/claude-agent-sdk: '-'
   '@xmldom/xmldom@<0.8.15': 0.8.15
   node-forge@<1.4.2: 1.4.2
+  simple-plist>plist: 5.2.1
 
 importers:
 
@@ -5115,9 +5116,9 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  plist@3.1.1:
-    resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
-    engines: {node: '>=10.4.0'}
+  plist@5.2.1:
+    resolution: {integrity: sha512-16UDfJ4jONJdA8I7uRp4V4xiMerSL2phRgTS333BrabbWCxdvkYftvwNRV5oZjBeg+eg+yW+4izLHj1xILOXew==}
+    engines: {node: '>=18'}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -11377,10 +11378,9 @@ snapshots:
     dependencies:
       playwright-core: 1.63.0
 
-  plist@3.1.1:
+  plist@5.2.1:
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
   pngjs@3.4.0: {}
@@ -11904,7 +11904,7 @@ snapshots:
     dependencies:
       bplist-creator: 0.1.0
       bplist-parser: 0.3.1
-      plist: 3.1.1
+      plist: 5.2.1
 
   simple-swizzle@0.2.4:
     dependencies:

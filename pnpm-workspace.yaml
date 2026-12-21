@@ -23,6 +23,9 @@ overrides:
   # node-forge 1.4.0 (expo -> @expo/cli) carries high advisories fixed in 1.4.1.
   'node-forge@<1.4.2': 1.4.2
 
+  # Expo's xcode dependency still selects plist 3 via simple-plist.
+  'simple-plist>plist': 5.2.1
+
 # `pnpm audit --prod` walks apps/mobile's build tooling (expo -> @expo/cli). One
 # advisory there has no installable fix yet; it is build-time only (the Expo CLI is not
 # bundled into the app and never runs in the relay or the agent):
