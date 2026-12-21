@@ -16,7 +16,7 @@ import { cameraQrScanner } from './pairing/qr-scanner.js';
 import { createPhoneService, phoneNameFrom, relaySocketUrl } from './realtime/phone.js';
 import { bindLifecycle } from './realtime/realtime-client.js';
 import { browserUsageStorage } from './realtime/usage-stats.js';
-import { WIDE_LAYOUT_QUERY } from './screens/split.js';
+import { WIDE_LAYOUT_QUERY } from './screens/use-wide-layout.js';
 import { watchUpdates } from './updates.js';
 
 const container = document.getElementById('root');

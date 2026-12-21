@@ -19,7 +19,7 @@ import {
   TAP_GUARD_MS,
 } from './request-status.js';
 import type { Failure } from './request-status.js';
-import { useWideLayout } from './split.js';
+import { useWideLayout } from './use-wide-layout.js';
 
 export { countdown, TAP_GUARD_MS } from './request-status.js';
 
