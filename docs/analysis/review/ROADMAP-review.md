@@ -44,7 +44,7 @@ what a stranger or the first production deploy would hit.
 | RV-RLY-06 | Production push-config visibility (`/health` field) | 02 | — | S | — | done a644b16 |
 | RV-RLY-07 | Shutdown hygiene (no `off` while draining, close APNs sender, README 503) | 02 | — | S | — | done 09c363a |
 | RV-RLY-09 | Hygiene: generated request ids, `/api/state` limit, chunk bounds | 02 | — | S | — | done 10c2338 |
-| RV-SEC-01 | SECURITY.md accuracy pass (PWA trust row, native/SE, APNs, legacy peers, noble) | 01 F1, F3 | sec-cards | S | coordinate V3-S13 | doing — review/rv-sec-01 |
+| RV-SEC-01 | SECURITY.md accuracy pass (PWA trust row, native/SE, APNs, legacy peers, noble) | 01 F1, F3 | sec-cards | S | coordinate V3-S13 | done a2de24f |
 | RV-SEC-02 | Security headers + CSP on every relay response incl. the PWA (absorbs RV-WEB-01) | 01 F2, 05 F1 | — | S | — | done 5617360 |
 | RV-SEC-03 | Refuse keyless pairing unless `--allow-relay-trust`; warn on legacy peers | 01 F4 | — | S | — | done 2b1204d |
 | RV-SEC-04 | Remove the readable-seed fallback in the PWA key store | 01 | — | S | — | done 4fdc777 |
