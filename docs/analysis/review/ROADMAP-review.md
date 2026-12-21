@@ -96,7 +96,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-UX-08 | Native release hygiene: no sample data, no WP ids, real Face ID state, mapped errors | 09 | — | S | RV-UX-06 | todo |
 | RV-UX-10 | Privacy policy page on the production domain | 09 | — | S | Q2, Q-UX-5 | todo |
 | RV-MOB-01 | Wake realtime on foreground; retry a failed connect | 04 | — | S | — | done 506239e |
-| RV-MOB-02 | Intent TTL follows request expiry; tell the user when Allow/Deny was not sent | 04 | — | S | RV-MOB-01 | todo |
+| RV-MOB-02 | Intent TTL follows request expiry; tell the user when Allow/Deny was not sent | 04 | — | S | RV-MOB-01 | doing — review/rv-mob-02 |
 | RV-MOB-03 | Detect an invalidated device key (Face ID change), delete, re-key on re-pair | 04 | — | M | — | todo |
 | RV-MOB-04 | "Disconnect" becomes "Sign out": wipe identity, pairings, NSE keys, device key, APNs token | 04 | — | M | RV-MOB-03 | todo |
 | RV-MOB-06 | Generic push uses a review-only category; NSE upgrades to `rc.pending` after decryption | 04 | sec-cards | S | Q-MOB-2 | todo |
