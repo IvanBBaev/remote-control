@@ -1129,13 +1129,15 @@ AC: relay unit tests for the APNs adapter (payload shape, no plaintext beyond D5
 `simctl push` fixture shows the decrypted summary and the action buttons.
 
 #### M4-06 — Live Activity and Dynamic Island
-Size L · Deps M4-04, M4-05 · Status todo · Sources ADR 0017
+Size L · Deps M4-04, M4-05, RV-MOB-08 · Status todo · Sources ADR 0017 (D23, Q-RV-18)
 Scope: WidgetKit extension (SwiftUI) with compact / minimal / expanded / Lock Screen
-layouts; push-to-start and update tokens registered with the relay; the relay starts,
-updates and ends the activity from metadata only; Allow/Deny as `LiveActivityIntent`s
-signing with the device key.
-AC: in the simulator a pushed activity shows state and count and its Deny reaches the
-agent; privacy gate asserts metadata-only activity payloads.
+layouts. Complete the ActivityKit prerequisites in ADR 0017. Register push-to-start
+and update tokens with the relay. The relay starts, updates and ends the activity
+using metadata only. Both Live Activity buttons open the app to handle the decision.
+AC: in the simulator a pushed activity shows state and count. Deny reaches the agent
+after the app opens. Allow requires foreground review and fresh biometry. Neither
+action sends a decision for an expired request. The privacy gate checks metadata-only
+payloads for start, update and end.
 
 #### M4-07 — Widgets and Control Center
 Size M · Deps M4-03 · Status done 953d63e · Sources ADR 0017

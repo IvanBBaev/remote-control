@@ -68,9 +68,19 @@ set", so every signature needs a fresh Face ID.
 - The user still signs in to the relay account with a passkey: the native passkey API
   needs associated domains on the production domain (Q2).
 
-The device key is what lets an Allow run from a notification button or from the Live
-Activity without opening the app. The App Intent asks for Face ID, signs, and sends the
-decision. A WebAuthn ceremony cannot run inside an extension.
+### Live Activity actions (RV-MOB-08, Q-RV-18)
+
+Both Allow and Deny open the app from the Dynamic Island or Lock Screen
+(`openAppWhenRun`). D23 keeps the socket closed in the background. The intent
+passes the selected action and request ID to the app. It has no authority to
+sign or send a decision.
+
+The foreground app reconnects to the paired agent and checks that the request
+is still pending. If it has expired or another phone has answered, the app
+shows that outcome and sends nothing. Allow requires the user to review the
+request and verify with fresh biometry before the app signs. Deny follows the
+usual D7 path without a signature. The app sends either decision over the
+authenticated session and waits for the agent's result before reporting success.
 
 **Push.** The relay gets a push port with two adapters, Web Push and APNs. APNs uses
 token auth; the `.p8` key lives in Railway secrets.
@@ -86,6 +96,17 @@ token auth; the `.p8` key lives in Railway secrets.
 - Every push the relay sends is authenticated end to end. A token only reaches the
   relay over the user's authenticated session, and nothing pushes on request from
   outside. Coucou's relay accepts unauthenticated POSTs; ours does not.
+
+## Prerequisites for M4-06
+
+- Enable `NSSupportsLiveActivities` in the app's Info.plist and link ActivityKit
+  in the WidgetKit target.
+- Bridge the push-to-start token and each activity's update token to the app.
+  Track rotations separately and retire the update token when its activity ends.
+- Provide an authenticated relay route to register, replace and remove those
+  tokens for the signed-in device. Keep them separate from the alert token.
+- Test both foreground actions and the metadata-only payloads for start, update
+  and end. Include a request that expires while the app reconnects.
 
 ## Consequences
 
