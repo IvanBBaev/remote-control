@@ -21,6 +21,7 @@ import {
   rawNotificationKey,
   resolveIntent,
 } from '../core/notifications';
+import { keyWrites, registrations } from './pending-writes';
 import { useInbox } from './store';
 
 /** What the settings screen shows for push notifications. */
@@ -33,11 +34,13 @@ const MISSING_EXPIRY_MS = 120_000;
 
 async function registerToken(relay: RelayApi): Promise<void> {
   const token = await apnsDeviceToken();
+  if (useInbox.getState().relay !== relay) return;
   if (token === undefined) {
     usePush.setState({ status: 'denied' });
     return;
   }
-  await relay.saveApnsToken({ token, environment: apnsEnvironment(__DEV__) });
+  await registrations.track(relay.saveApnsToken({ token, environment: apnsEnvironment(__DEV__) }));
+  if (useInbox.getState().relay !== relay) return;
   usePush.setState({ status: 'on' });
 }
 
@@ -65,6 +68,7 @@ export function startPushSync(): () => void {
   void registerNotificationCategories();
 
   let relay: RelayApi | undefined;
+  let signedOut = false;
   let paired = '';
   let queued: QueuedIntent[] = [];
   let expiry: ReturnType<typeof systemTimer.after> | undefined;
@@ -96,10 +100,19 @@ export function startPushSync(): () => void {
 
   const sync = () => {
     const state = useInbox.getState();
+    if (state.live.state === 'signing_out') {
+      signedOut = true;
+      queued = [];
+      expiry?.cancel();
+    }
     if (state.relay !== relay) {
+      paired = '';
       relay = state.relay;
       if (relay !== undefined) {
-        registerToken(relay).catch(() => usePush.setState({ status: 'failed' }));
+        signedOut = false;
+        registerToken(relay).catch(() => {
+          if (useInbox.getState().relay === state.relay) usePush.setState({ status: 'failed' });
+        });
       } else {
         usePush.setState({ status: 'off' });
       }
@@ -107,12 +120,13 @@ export function startPushSync(): () => void {
     const machines = state.machines.map((machine) => machine.deviceId).join(',');
     if (relay !== undefined && machines !== paired) {
       paired = machines;
-      void shareKeys().catch(() => undefined);
+      void keyWrites.track(shareKeys()).catch(() => undefined);
     }
     drain();
   };
 
   const stopIntents = onNotificationIntent((intent) => {
+    if (signedOut) return;
     queued.push({ intent, until: intent.expiresAt ?? systemNow() + MISSING_EXPIRY_MS });
     drain();
   });

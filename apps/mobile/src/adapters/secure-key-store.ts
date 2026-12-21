@@ -27,12 +27,18 @@ interface StoredMachine {
   readonly pairedAt: number;
 }
 
+// A pairing can finish after the user signs out. Reject stale stores and
+// let writes already submitted to the Keychain finish before deleting their items.
+let generation = 0;
+const pending = new Set<Promise<void>>();
+
 /**
  * The key store on the iOS Keychain (expo-secure-store). The noble backend keeps the X25519
  * private key as raw bytes, so the 32-byte seed is stored and re-imported on load; it never
  * leaves this device (`THIS_DEVICE_ONLY`: no iCloud Keychain sync).
  */
 export function createSecureKeyStore(random: Random): KeyStore {
+  const opened = generation;
   let identity: Promise<PhoneIdentity> | undefined;
 
   async function readJson<T>(key: string): Promise<T | undefined> {
@@ -41,7 +47,14 @@ export function createSecureKeyStore(random: Random): KeyStore {
   }
 
   async function writeJson(key: string, value: unknown): Promise<void> {
-    await SecureStore.setItemAsync(key, JSON.stringify(value), OPTIONS);
+    if (opened !== generation) throw new Error('Signed out.');
+    const write = SecureStore.setItemAsync(key, JSON.stringify(value), OPTIONS);
+    pending.add(write);
+    try {
+      await write;
+    } finally {
+      pending.delete(write);
+    }
   }
 
   async function load(): Promise<PhoneIdentity> {
@@ -88,6 +101,11 @@ export function createSecureKeyStore(random: Random): KeyStore {
 
 /** Forgets the identity and every pairing (developer reset). */
 export async function clearSecureKeyStore(): Promise<void> {
-  await SecureStore.deleteItemAsync(IDENTITY, OPTIONS);
-  await SecureStore.deleteItemAsync(MACHINES, OPTIONS);
+  generation++;
+  await Promise.allSettled([...pending]);
+  const outcomes = await Promise.allSettled(
+    [IDENTITY, MACHINES].map(async (key) => SecureStore.deleteItemAsync(key, OPTIONS)),
+  );
+  if (outcomes.some((result) => result.status === 'rejected'))
+    throw new Error('Could not clear the key store.');
 }

@@ -801,6 +801,46 @@ describe('APNs token store and routes (M4-05, D19)', () => {
     ).rejects.toThrow();
   });
 
+  it('DELETE /api/push/apns removes the device token', async () => {
+    const relay = await startRelay();
+    const now = relay.time.clock.now();
+    const userId = await addUser();
+    const phone = await addPhone(userId, now);
+    const other = await addPhone(userId, now);
+    for (const deviceId of [phone.deviceId, phone.deviceId, other.deviceId]) {
+      await store.save(
+        { kind: 'apns', userId, deviceId, endpoint: APNS_TOKEN(), environment: 'sandbox' },
+        5,
+        now,
+      );
+    }
+    await store.save(
+      {
+        kind: 'webpush',
+        userId,
+        deviceId: phone.deviceId,
+        endpoint: `https://x.test/${unique()}`,
+        p256dh: 'P',
+        auth: 'A',
+      },
+      5,
+      now,
+    );
+    const remove = (payload: object) =>
+      relay.app.inject({
+        method: 'DELETE',
+        url: '/api/push/apns',
+        headers: phone.headers,
+        payload,
+      });
+    expect((await remove({ all: true, deviceId: other.deviceId })).statusCode).toBe(400);
+    expect(await store.listForDevice(phone.deviceId)).toHaveLength(3);
+    expect((await remove({ all: true })).statusCode).toBe(204);
+    expect((await remove({ all: true })).statusCode).toBe(204);
+    expect((await store.listForDevice(phone.deviceId)).map((row) => row.kind)).toEqual(['webpush']);
+    expect(await store.listForDevice(other.deviceId)).toHaveLength(1);
+  });
+
   it('registers, lists and deletes an APNs token without echoing it', async () => {
     const relay = await startRelay();
     const now = relay.time.clock.now();

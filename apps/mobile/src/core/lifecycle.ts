@@ -1,5 +1,7 @@
 interface ConnectionState {
-  readonly live: { readonly state: 'off' | 'connecting' | 'live' | 'error' };
+  readonly live: {
+    readonly state: 'off' | 'signing_out' | 'cleanup_failed' | 'connecting' | 'live' | 'error';
+  };
   readonly phone: { wake(): void } | undefined;
 }
 
@@ -24,7 +26,12 @@ export function createLifecycle<T>({ current, load, connect }: LifecycleOptions<
     if (active) return;
     active = true;
     const { live, phone } = current();
-    if (live.state === 'connecting') return;
+    if (
+      live.state === 'connecting' ||
+      live.state === 'signing_out' ||
+      live.state === 'cleanup_failed'
+    )
+      return;
     if (live.state === 'live' && phone !== undefined) {
       phone.wake();
       return;

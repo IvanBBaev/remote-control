@@ -95,9 +95,11 @@ describe('createRelayApi', () => {
     const token = 'ab'.repeat(32);
     await expect(api.saveApnsToken({ token, environment: 'sandbox' })).resolves.toBeUndefined();
     await expect(api.deleteApnsToken(token)).resolves.toBeUndefined();
+    await api.clearApnsTokens();
     expect(fetchImpl.mock.calls.map(([url, init]) => [init.method, url, init.body])).toEqual([
       ['PUT', '/api/push/apns', JSON.stringify({ token, environment: 'sandbox' })],
       ['DELETE', '/api/push/apns', JSON.stringify({ token })],
+      ['DELETE', '/api/push/apns', JSON.stringify({ all: true })],
     ]);
   });
 

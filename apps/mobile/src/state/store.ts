@@ -1,16 +1,20 @@
 import type { RelayApi } from '@remote-control/phone-core/auth/relay-api';
 import type { PhoneService } from '@remote-control/phone-core/realtime/phone';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { clearDevConnection, saveDevConnection } from '../adapters/dev-connection';
+import { nativeDeviceSigner } from '../adapters/device-signer';
+import { clearSharedNotificationKeys } from '../adapters/notifications';
 import type { RelayConnection } from '../adapters/relay-transport';
+import { clearSecureKeyStore } from '../adapters/secure-key-store';
 import { systemNow } from '../adapters/system-clock';
 import { fixtureInbox } from '../core/fixtures';
 import { decide, type DecisionInput, expire, type Inbox } from '../core/inbox';
 import { sessionsFromRealtime } from '../core/realtime-inbox';
 import { failureText, sendDecision, startLivePhone } from './live';
+import { keyWrites, registrations } from './pending-writes';
 
 /** A paired computer as the settings list it. */
 export interface MachineRow {
@@ -21,7 +25,7 @@ export interface MachineRow {
 
 export type LiveStatus =
   | { readonly state: 'off' }
-  | { readonly state: 'connecting' }
+  | { readonly state: 'connecting' | 'signing_out' | 'cleanup_failed' }
   | { readonly state: 'live'; readonly userId: string; readonly origin: string }
   | { readonly state: 'error'; readonly message: string };
 
@@ -38,8 +42,8 @@ interface InboxStore extends Inbox {
   reset: () => void;
   /** Signs in on a relay and swaps the sample agents for the live ones. */
   connect: (connection: RelayConnection, remember?: boolean) => Promise<void>;
-  /** Back to the sample agents; forgets the saved connection. */
-  disconnect: () => Promise<void>;
+  /** Forget this phone and revoke its session. */
+  signOut: () => Promise<void>;
 }
 
 let unsubscribe: (() => void) | undefined;
@@ -60,6 +64,7 @@ export const useInbox = create<InboxStore>()((set, get) => ({
     const session = sessions.find((candidate) => candidate.id === input.sessionId);
     if (!session) return;
     void sendDecision(phone, session, input).then((result) => {
+      if (get().phone !== phone) return;
       if (result.ok) {
         // Sessions follow the relay; only the local history records the decision.
         set({
@@ -91,11 +96,35 @@ export const useInbox = create<InboxStore>()((set, get) => ({
     if (get().phone === undefined) set(fixtureInbox(systemNow()));
   },
   async connect(connection, remember = true) {
-    await get().disconnect();
-    set({ live: { state: 'connecting' } });
+    const { live, phone: previous } = get();
+    if (
+      live.state === 'connecting' ||
+      live.state === 'signing_out' ||
+      live.state === 'cleanup_failed'
+    )
+      return;
+    unsubscribe?.();
+    unsubscribe = undefined;
+    previous?.disconnect();
+    set({
+      ...fixtureInbox(systemNow()),
+      sample: true,
+      phone: undefined,
+      relay: undefined,
+      machines: [],
+      live: { state: 'connecting' },
+    });
     try {
+      if (previous !== undefined) await clearDevConnection();
       const { phone, relay, userId } = await startLivePhone(connection);
-      if (remember) await saveDevConnection(connection);
+      if (remember) {
+        try {
+          await saveDevConnection(connection);
+        } catch (error) {
+          phone.disconnect();
+          throw error;
+        }
+      }
       const show = (state = phone.realtime.getState()) => {
         set({
           sessions: sessionsFromRealtime(state, systemNow()),
@@ -123,20 +152,58 @@ export const useInbox = create<InboxStore>()((set, get) => ({
       });
     }
   },
-  async disconnect() {
-    const { phone } = get();
+  async signOut() {
+    const { phone, relay, live } = get();
+    if (live.state === 'connecting' || live.state === 'signing_out') return;
     unsubscribe?.();
     unsubscribe = undefined;
-    if (phone === undefined) return;
-    phone.disconnect();
-    await clearDevConnection();
+    phone?.disconnect();
     set({
       ...fixtureInbox(systemNow()),
       sample: true,
       phone: undefined,
       relay: undefined,
       machines: [],
-      live: { state: 'off' },
+      live: { state: 'signing_out' },
     });
+
+    const writes = keyWrites.drain();
+    const local = Promise.allSettled([
+      (async () => clearDevConnection())(),
+      (async () => {
+        await writes;
+        await clearSecureKeyStore();
+      })(),
+      (async () => {
+        await writes;
+        await clearSharedNotificationKeys();
+      })(),
+      (async () => {
+        if (Platform.OS === 'ios') await nativeDeviceSigner.remove();
+      })(),
+    ]);
+    let remoteFailed = live.state === 'error';
+    if (relay !== undefined) {
+      await registrations.drain();
+      if (Platform.OS === 'ios') {
+        try {
+          await relay.clearApnsTokens();
+        } catch {
+          remoteFailed = true;
+        }
+      }
+      try {
+        await relay.logout();
+      } catch {
+        remoteFailed = true;
+      }
+    }
+    const failed = (await local).some((result) => result.status === 'rejected');
+    set({ live: { state: failed ? 'cleanup_failed' : 'off' } });
+    if (remoteFailed)
+      Alert.alert(
+        'Relay sign-out incomplete',
+        'The relay session or push registration may still be active. Revoke this phone from another signed-in device.',
+      );
   },
 }));

@@ -107,6 +107,8 @@ export interface RelayApi {
   saveApnsToken(input: ApnsTokenInput): Promise<void>;
   /** Forgets an APNs token of this phone, e.g. after the user turned notifications off. */
   deleteApnsToken(token: string): Promise<void>;
+  /** Remove even rotated tokens for this phone at sign-out. */
+  clearApnsTokens(): Promise<void>;
   /** Revokes a device of this account (M1-10); 404 `unknown_device` if it is gone. */
   revokeDevice(deviceId: string): Promise<void>;
   /**
@@ -200,6 +202,9 @@ export function createRelayApi(
     },
     async saveApnsToken(input) {
       await call('PUT', '/api/push/apns', input);
+    },
+    async clearApnsTokens() {
+      await call('DELETE', '/api/push/apns', { all: true });
     },
     async deleteApnsToken(token) {
       await call('DELETE', '/api/push/apns', { token });

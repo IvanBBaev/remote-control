@@ -26,6 +26,7 @@ function setup() {
   vi.useFakeTimers();
   vi.setSystemTime(0);
   const state = {
+    live: { state: 'off' },
     sample: true,
     machines: [],
     sessions: fixtureInbox(0).sessions,
@@ -80,4 +81,18 @@ it('ignores expired review taps and cancels outstanding timers on cleanup', () =
   stop();
   expect(vi.getTimerCount()).toBe(0);
   expect(mocks.alert).not.toHaveBeenCalled();
+});
+
+it('discards queued actions and deadlines on sign-out', () => {
+  const { stop, state, sync, tap } = setup();
+  tap({ action: 'deny', requestId: 'r-api-1', expiresAt: 60000 });
+  state.live.state = 'signing_out';
+  sync();
+  state.live.state = 'live';
+  state.sample = false;
+  sync();
+  vi.advanceTimersByTime(60000);
+  expect(mocks.decide).not.toHaveBeenCalled();
+  expect(mocks.alert).not.toHaveBeenCalled();
+  stop();
 });

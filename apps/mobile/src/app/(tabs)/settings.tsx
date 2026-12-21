@@ -1,6 +1,6 @@
 import type { PendingPairing } from '@remote-control/phone-core/realtime/phone';
 import Constants from 'expo-constants';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -167,27 +167,65 @@ function PairMachine() {
 function DeveloperRelay() {
   const live = useInbox((state) => state.live);
   const connect = useInbox((state) => state.connect);
-  const disconnect = useInbox((state) => state.disconnect);
+  const signOut = useInbox((state) => state.signOut);
   const [origin, setOrigin] = useState('http://localhost:3200');
   const [token, setToken] = useState('');
   const link = useLocalSearchParams<SettingsLink>();
   const linked = useRef(false);
 
   useEffect(() => {
-    if (linked.current || link.relay === undefined || link.token === undefined) return;
+    if (!__DEV__ || linked.current || link.relay === undefined || link.token === undefined) return;
     linked.current = true;
     void connect({ origin: link.relay, token: link.token });
   });
 
+  const confirmSignOut = () =>
+    Alert.alert(
+      'Sign out?',
+      'This removes your keys and pairings from this phone. You will need to pair again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign out',
+          style: 'destructive',
+          onPress: () => {
+            setToken('');
+            void signOut();
+            if (link.token !== undefined) router.replace('/settings');
+          },
+        },
+      ],
+    );
+  if (live.state === 'signing_out' || live.state === 'cleanup_failed')
+    return (
+      <Section title={__DEV__ ? 'Developer relay' : 'Account'}>
+        {live.state === 'signing_out' ? (
+          <Row first label="Signing out…" />
+        ) : (
+          <>
+            <Text style={styles.error}>
+              Some local data could not be removed. Unlock this phone and try again.
+            </Text>
+            <Row label="Retry sign out" tone={colors.red} onPress={() => void signOut()} />
+          </>
+        )}
+      </Section>
+    );
   if (live.state === 'live')
     return (
-      <Section title="Developer relay">
+      <Section title={__DEV__ ? 'Developer relay' : 'Account'}>
         <Row first label="Relay" value={live.origin} />
         <Row label="Account" value={live.userId.slice(0, 8)} />
-        <Row label="Disconnect" tone={colors.red} onPress={() => void disconnect()} />
+        <Row label="Sign out" tone={colors.red} onPress={confirmSignOut} />
       </Section>
     );
 
+  if (!__DEV__)
+    return live.state === 'error' ? (
+      <Section title="Account">
+        <Row first label="Sign out" tone={colors.red} onPress={confirmSignOut} />
+      </Section>
+    ) : null;
   return (
     <Section title="Developer relay">
       <Field
@@ -205,6 +243,9 @@ function DeveloperRelay() {
         secure
       />
       {live.state === 'error' && <Text style={styles.error}>{live.message}</Text>}
+      {live.state === 'error' && (
+        <Row label="Sign out" tone={colors.red} onPress={confirmSignOut} />
+      )}
       <Row
         label={live.state === 'connecting' ? 'Connecting…' : 'Connect'}
         tone={colors.brand}
@@ -250,7 +291,7 @@ export default function SettingsScreen() {
         ))}
         <PairMachine />
       </Section>
-      {__DEV__ && <DeveloperRelay />}
+      <DeveloperRelay />
       <Section title="Notifications">
         <Row first label="Push notifications" value={PUSH_LABELS[push]} />
         <Row label="Live Activity & Dynamic Island" value="M4-06" />

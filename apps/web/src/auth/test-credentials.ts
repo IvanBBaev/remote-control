@@ -19,6 +19,7 @@ const RELAY_METHODS = [
   'savePushSubscription',
   'saveApnsToken',
   'deleteApnsToken',
+  'clearApnsTokens',
   'revokeDevice',
   'deleteAccount',
 ] as const satisfies readonly (keyof RelayApi)[];

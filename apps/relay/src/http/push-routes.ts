@@ -47,7 +47,10 @@ const apnsBody = z.object({
   token: apnsToken,
   environment: z.enum(['sandbox', 'production']),
 });
-const apnsDeleteBody = z.object({ token: apnsToken });
+const apnsDeleteBody = z.union([
+  z.object({ token: apnsToken }),
+  z.object({ all: z.literal(true) }).strict(),
+]);
 
 const BODY_LIMIT = 4096;
 
@@ -62,7 +65,7 @@ const BODY_LIMIT = 4096;
  * - `GET /api/push/subscription` → `{ subscriptions: [{ id, kind, createdAt, lastFailureAt }] }`
  * - `DELETE /api/push/subscription` with `{ endpoint }` → 204
  * - `PUT /api/push/apns` with `{ token, environment }` → 204 (APNs configured)
- * - `DELETE /api/push/apns` with `{ token }` → 204 (APNs configured)
+ * - `DELETE /api/push/apns` with `{ token }` or `{ all: true }` for this phone → 204 (APNs configured)
  */
 export function registerPushRoutes(app: FastifyInstance, deps: PushRouteDeps): void {
   const limit = deps.limit ?? DEFAULT_LIMIT;
@@ -136,7 +139,14 @@ export function registerPushRoutes(app: FastifyInstance, deps: PushRouteDeps): v
       if (device === undefined) return reply;
       const parsed = apnsDeleteBody.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'bad_token' });
-      if (await deps.store.removeEndpoint(device.deviceId, parsed.data.token)) {
+      const tokens =
+        'token' in parsed.data
+          ? [parsed.data.token]
+          : (await deps.store.listForDevice(device.deviceId))
+              .filter((row) => row.kind === 'apns')
+              .map((row) => row.endpoint);
+      for (const token of tokens) {
+        if (!(await deps.store.removeEndpoint(device.deviceId, token))) continue;
         request.log.info(
           { event: 'push_unsubscribed', device: device.deviceId, kind: 'apns' },
           'apns token deleted',
