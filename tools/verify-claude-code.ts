@@ -130,9 +130,12 @@ export function holdSettings(command: string): Record<string, unknown> {
  * The command the owner runs in the temp repo. `--setting-sources project,local` leaves
  * out `~/.claude/settings.json`, so an installed remotectl's hooks do not answer first.
  */
-export function claudeCommand(repo: string, background = false): string {
+export function claudeCommand(repo: string, background = false, parallel = false): string {
+  const prompt = parallel
+    ? 'Start two subagents in parallel. Have one run only touch rc-first.txt and the other run only touch rc-second.txt. Wait for both.'
+    : HOLD_PROMPT;
   const bg = background ? ' --bg' : '';
-  return `cd '${repo}' && claude${bg} --setting-sources project,local ${JSON.stringify(HOLD_PROMPT)}`;
+  return `cd '${repo}' && claude${bg} --setting-sources project,local ${JSON.stringify(prompt)}`;
 }
 
 /** The hook answer for the decision (same shape as the adapter's, 04 §2.2). */
@@ -250,34 +253,60 @@ async function overhead(runs: number): Promise<number> {
 const stamp = (started: number): string =>
   `[+${((performance.now() - started) / 1000).toFixed(1)} s]`;
 
+/** Give overlapping hooks comparable labels without logging session IDs or command text. */
+export function hookLabels() {
+  const sessions = new Map<string, number>();
+  return (input: Record<string, unknown>) => {
+    const id = input['session_id'];
+    let session = 'unknown';
+    if (typeof id === 'string' && id.length > 0) {
+      if (!sessions.has(id)) sessions.set(id, sessions.size + 1);
+      session = String(sessions.get(id));
+    }
+    const args = input['tool_input'];
+    const command =
+      args && typeof args === 'object' && 'command' in args ? args.command : undefined;
+    const marker = [MARKER_FILE, 'rc-first.txt', 'rc-second.txt'].find(
+      (file) => command === `touch ${file}`,
+    );
+    return { session, marker };
+  };
+}
+
 async function hold(holdSeconds: number, decision: Decision): Promise<number> {
   const started = performance.now();
   const token = newToken();
   const repo = await mkdtemp(join(tmpdir(), 'rc-m0-23-repo-'));
+  const label = hookLabels();
   const receiver = await startReceiver(token, async (input, req) => {
+    const { session, marker } = label(input);
+    const tag = `session=${session} marker=${marker ?? 'other'}`;
     const event = String(input['hook_event_name']);
     const tool = typeof input['tool_name'] === 'string' ? input['tool_name'] : '';
-    console.log(`${stamp(started)} ${event} ${tool} arrived; holding ${holdSeconds} s`);
+    console.log(`${stamp(started)} ${event} ${tool} ${tag} arrived; holding ${holdSeconds} s`);
     const arrived = performance.now();
     let gone = false;
     req.socket.on('close', () => {
       if (gone) return;
       gone = true;
       const held = ((performance.now() - arrived) / 1000).toFixed(1);
-      console.log(`${stamp(started)} hook disconnected after ${held} s (Ctrl+C, Esc or a timeout)`);
+      console.log(
+        `${stamp(started)} ${tag} hook disconnected after ${held} s (Ctrl+C, Esc or a timeout)`,
+      );
     });
     await new Promise((resolve) => setTimeout(resolve, holdSeconds * 1000));
     if (gone) return undefined;
     console.log(
-      `${stamp(started)} answered ${decision} after ${((performance.now() - arrived) / 1000).toFixed(1)} s`,
+      `${stamp(started)} ${tag} answered ${decision} after ${((performance.now() - arrived) / 1000).toFixed(1)} s`,
     );
     gone = true;
-    setTimeout(() => {
-      const created = existsSync(join(repo, MARKER_FILE));
-      console.log(
-        `${stamp(started)} ${MARKER_FILE} ${created ? 'exists' : 'does not exist'} 30 s later`,
-      );
-    }, 30_000);
+    if (marker !== undefined)
+      setTimeout(() => {
+        const created = existsSync(join(repo, marker));
+        console.log(
+          `${stamp(started)} ${marker} ${created ? 'exists' : 'does not exist'} 30 s later`,
+        );
+      }, 30_000);
     return permissionAnswer(decision);
   });
   const script = await dataDir(receiver.port, token);
@@ -302,6 +331,9 @@ async function hold(holdSeconds: number, decision: Decision): Promise<number> {
       'Background variant (04 W5), polled with `claude agents --json --all`:',
       '',
       `  ${claudeCommand(repo, true)}`,
+      '',
+      'Parallel variant (A-1): record whether both hooks overlap and share a session id.',
+      `  ${claudeCommand(repo, false, true)}`,
       '',
       'Watch the terminal while the hook is held (A3). Repeat with Ctrl+C during the hold to',
       'record what Ctrl+C does. Stop this process with Ctrl+C when done.',

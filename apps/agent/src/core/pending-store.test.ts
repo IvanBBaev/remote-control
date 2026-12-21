@@ -129,20 +129,37 @@ describe('PendingStore', () => {
     expect(events.at(-2)).toMatchObject({ type: 'added', duplicate: true });
   });
 
-  it('gives a repeat after 2 s or with other content a new id; one in flight per slot', async () => {
+  it('two different requests in one session both stay pending', async () => {
+    const { store, time } = setup();
+    const first = store.register(input());
+    const other = store.register(input({ fingerprint: 'pwd' }));
+    expect(store.list()).toEqual([first.request, other.request]);
+    expect(time.active()).toBe(2);
+    expect(store.resolve(other.request.id, { ok: 2 })).toBe('resolved');
+    expect(store.list()).toEqual([first.request]);
+    expect(store.resolve(first.request.id, { ok: 1 })).toBe('resolved');
+    await expect(first.settled).resolves.toEqual({ type: 'decided', response: { ok: 1 } });
+    await expect(other.settled).resolves.toEqual({ type: 'decided', response: { ok: 2 } });
+    expect(time.active()).toBe(0);
+  });
+
+  it('only replaces the latest identical wait inside the two-second window', async () => {
     const { time, store } = setup();
     const first = store.register(input());
     time.advance(DUPLICATE_WINDOW_MS + 1);
     const late = store.register(input());
     expect(late.duplicate).toBe(false);
     expect(late.request.id).not.toBe(first.request.id);
-    await expect(first.settled).resolves.toEqual({ type: 'handoff', reason: 'replaced' });
-    expect(store.resolve(first.request.id, {})).toBe('released');
-
-    const other = store.register(input({ fingerprint: 'Bash\0{"command":"pwd"}' }));
-    expect(other.duplicate).toBe(false);
+    const other = store.register(input({ fingerprint: 'pwd' }));
+    expect(store.resolve(first.request.id, {})).toBe('resolved');
+    const retry = store.register(input());
+    expect(retry.request.id).toBe(late.request.id);
     await expect(late.settled).resolves.toEqual({ type: 'handoff', reason: 'replaced' });
-    expect(store.list()).toEqual([other.request]);
+    expect(store.list()).toEqual([other.request, retry.request]);
+    time.advance(T);
+    expect(store.list()).toEqual([]);
+    await expect(other.settled).resolves.toEqual({ type: 'handoff', reason: 'deadline' });
+    await expect(retry.settled).resolves.toEqual({ type: 'handoff', reason: 'deadline' });
   });
 
   it('keeps separate slots per session and per kind', () => {
@@ -150,7 +167,8 @@ describe('PendingStore', () => {
     store.register(input());
     store.register(input({ sessionId: 's2' }));
     store.register(input({ kind: 'question' }));
-    expect(store.list()).toHaveLength(3);
+    store.register(input({ agent: 'codex' }));
+    expect(store.list()).toHaveLength(4);
   });
 
   it('cancel hands off once and never touches a request that replaced it', async () => {

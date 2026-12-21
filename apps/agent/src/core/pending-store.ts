@@ -95,7 +95,7 @@ export interface PendingStoreOptions {
   readonly clock: Clock;
   readonly timer: Timer;
   readonly random: Random;
-  /** Checked before replacing a pending slot, starting its timer or notifying observers. */
+  /** Checked before replacing a duplicate, starting its timer or notifying observers. */
   readonly isShowable?: (request: PendingRequest) => boolean;
   readonly onEvent?: (event: PendingEvent) => void;
 }
@@ -107,19 +107,24 @@ interface Entry {
   readonly settle: (outcome: PendingOutcome) => void;
 }
 
-function slotKey(sessionId: string, kind: PendingKind): string {
-  return `${kind}\0${sessionId}`;
+/** Distinct prompts can be pending at once, even in one agent session. */
+function duplicateKey(input: RegisterInput): string {
+  return JSON.stringify([
+    input.agent ?? 'claude-code',
+    input.sessionId,
+    input.kind,
+    input.fingerprint,
+  ]);
 }
 
 /**
- * In-flight hook requests (D10, 04 §5.2). At most one per `session_id + kind`: a new
- * request for the same slot replaces the old one (which hands off); a repeat with the
- * same fingerprint within 2 s keeps the old id. At `T − 10 s` a request hands off and its
- * id is remembered as `released`, so a decision that arrives later is rejected.
+ * In-flight hook requests (D10, D11). Only an identical retry within 2 s takes over
+ * an existing id. Every other request keeps its own deadline and decision (D25).
  */
 export function createPendingStore(options: PendingStoreOptions): PendingStore {
   const { clock, timer, random } = options;
-  const bySlot = new Map<string, Entry>();
+  // Only the newest match can be retried. Older prompts stay addressable by id.
+  const latest = new Map<string, Entry>();
   const byId = new Map<string, Entry>();
   const released = new Set<string>();
 
@@ -133,7 +138,7 @@ export function createPendingStore(options: PendingStoreOptions): PendingStore {
 
   function finish(entry: Entry, outcome: PendingOutcome): void {
     entry.timer.cancel();
-    if (bySlot.get(entry.key) === entry) bySlot.delete(entry.key);
+    if (latest.get(entry.key) === entry) latest.delete(entry.key);
     if (byId.get(entry.request.id) === entry) {
       byId.delete(entry.request.id);
       // A replaced duplicate keeps its id alive in the new entry; only a real end counts,
@@ -152,12 +157,10 @@ export function createPendingStore(options: PendingStoreOptions): PendingStore {
   return {
     register(input) {
       const now = clock.now();
-      const key = slotKey(input.sessionId, input.kind);
-      const previous = bySlot.get(key);
+      const key = duplicateKey(input);
+      const previous = latest.get(key);
       const duplicate =
-        previous !== undefined &&
-        previous.request.fingerprint === input.fingerprint &&
-        now - previous.request.createdAt <= DUPLICATE_WINDOW_MS;
+        previous !== undefined && now - previous.request.createdAt <= DUPLICATE_WINDOW_MS;
       const id = duplicate ? previous.request.id : newId();
       const holdMs = Math.max(0, input.hookTimeoutMs - DEADLINE_MARGIN_MS);
       const request: PendingRequest = {
@@ -194,12 +197,12 @@ export function createPendingStore(options: PendingStoreOptions): PendingStore {
           if (!done) finish(entry, { type: 'handoff', reason: 'deadline' });
         }),
       };
-      if (previous !== undefined) {
-        // The old entry hands off; with a duplicate the id lives on in the new entry.
-        if (duplicate) byId.delete(id);
+      if (duplicate) {
+        // The old wait hands off, but the id lives on in the new entry.
+        byId.delete(id);
         finish(previous, { type: 'handoff', reason: 'replaced' });
       }
-      bySlot.set(key, entry);
+      latest.set(key, entry);
       byId.set(id, entry);
       released.delete(id);
       options.onEvent?.({ type: 'added', request, duplicate });

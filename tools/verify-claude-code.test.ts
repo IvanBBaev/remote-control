@@ -7,6 +7,7 @@ import {
   HOLD_HOOK_TIMEOUT_SECONDS,
   holdSettings,
   hookCommand,
+  hookLabels,
   main,
   overheadReport,
   parseOptions,
@@ -85,9 +86,27 @@ describe('hook wiring', () => {
     expect(claudeCommand('/tmp/r')).toBe(
       `cd '/tmp/r' && claude --setting-sources project,local "Run exactly this shell command and nothing else: touch rc-verified.txt"`,
     );
+    expect(claudeCommand('/tmp/r', false, true)).toMatch(
+      /two subagents in parallel.*touch rc-first.txt.*touch rc-second.txt/,
+    );
     expect(claudeCommand('/tmp/r', true)).toMatch(
       /&& claude --bg --setting-sources project,local /,
     );
+  });
+
+  it('correlates parallel prompts using local labels and only the known markers', () => {
+    const label = hookLabels();
+    const first = { session_id: 'a', tool_input: { command: 'touch rc-first.txt' } };
+    expect(label(first)).toEqual({ session: '1', marker: 'rc-first.txt' });
+    expect(label({ ...first, tool_input: { command: 'touch rc-second.txt' } })).toEqual({
+      session: '1',
+      marker: 'rc-second.txt',
+    });
+    expect(label({ session_id: 'b', tool_input: { command: 'touch unexpected' } })).toEqual({
+      session: '2',
+      marker: undefined,
+    });
+    expect(label({})).toEqual({ session: 'unknown', marker: undefined });
   });
 
   it('answers in the PermissionRequest shape of 04 §2.2', () => {

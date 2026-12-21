@@ -759,6 +759,25 @@ describe('relay link (fake relay, fake phones)', () => {
     expect(phone.of('resolved')[0]).toMatchObject({ outcome: 'withdrawn' });
   });
 
+  it('delivers both requests for one session and withdraws only the cancelled one', async () => {
+    const t = await setup();
+    const [phone] = t.phones as [FakePhone];
+    const a = t.store.register(permission());
+    const b = t.store.register(permission('pwd'));
+    await t.open(phone);
+    await t.requestOn(phone, a.request.id);
+    await t.requestOn(phone, b.request.id);
+    expect(phone.of('snapshot')[0]!.pending).toEqual([a.request.id, b.request.id]);
+    expect(phone.of('snapshot')[0]!.sessions).toHaveLength(1);
+    b.cancel('disconnected');
+    await waitFor(() => phone.of('resolved').length === 1);
+    expect(phone.of('resolved')[0]).toMatchObject({
+      requestId: b.request.id,
+      outcome: 'withdrawn',
+    });
+    expect(t.store.list()).toEqual([a.request]);
+  });
+
   it('keeps a duplicate re-registration pending on the phone', async () => {
     const t = await setup();
     const [phone] = t.phones as [FakePhone];
