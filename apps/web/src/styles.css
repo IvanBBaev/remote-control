@@ -5,11 +5,12 @@
   --color-bg: #ffffff;
   --color-surface: #f3f4f6;
   --color-text: #111827;
-  --color-muted: #6b7280;
+  --color-muted: #626b78;
   --color-border: #d1d5db;
   --color-accent: #2563eb;
   --color-accent-text: #ffffff;
-  --color-danger: #dc2626;
+  --color-danger: #c82020;
+  --color-success: #157234;
   --space: 16px;
   --radius: 12px;
   --touch: 44px;
@@ -29,9 +30,10 @@
     --color-text: #e5e7eb;
     --color-muted: #9ca3af;
     --color-border: #334155;
-    --color-accent: #3b82f6;
-    --color-accent-text: #ffffff;
+    --color-accent: #60a5fa;
+    --color-accent-text: #0b1220;
     --color-danger: #f87171;
+    --color-success: #4ade80;
   }
 }
 
@@ -641,11 +643,11 @@ pre.diff span {
 }
 
 pre.diff .add {
-  color: var(--color-success, #1a7f37);
+  color: var(--color-success);
 }
 
 pre.diff .del {
-  color: var(--color-danger, #cf222e);
+  color: var(--color-danger);
 }
 
 /* Two panes from 900 px (M2-05, 05 Rec-10): sessions list | detail. */
