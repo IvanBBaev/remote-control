@@ -76,6 +76,19 @@ export interface SoakReport {
   readonly gcExposed: boolean;
 }
 
+/**
+ * The short smoke checks decision uniqueness and canary privacy. A long run
+ * also checks delivery, reconnects, elapsed time and memory use.
+ */
+export function smokeFailures(report: SoakReport): string[] {
+  const reasons: string[] = [];
+  if (report.duplicateDecisions > 0) {
+    reasons.push(`${String(report.duplicateDecisions)} duplicate decision(s)`);
+  }
+  if (report.leaks.length > 0) reasons.push(`${String(report.leaks.length)} canary leak(s)`);
+  return reasons;
+}
+
 const DEFAULTS = {
   intervalMs: 60_000,
   tickMs: 1_000,

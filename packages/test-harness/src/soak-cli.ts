@@ -1,16 +1,18 @@
 // The soak runner (M1-15):
 //
-//   pnpm soak [--hours 24] [--rounds N] [--interval-s 60] [--rss-limit-mb 20] [--out FILE]
+//   pnpm soak [--hours 24] [--rounds N [--strict]] [--interval-s 60] [--rss-limit-mb 20] [--out FILE]
 //
 // Runs `runSoak` in real time (one request a minute by default), prints progress to
 // stderr, and appends a Markdown log entry to FILE (or prints it). Exit 0 when the
-// verdict passes, 1 when it does not, 2 on bad arguments.
+// verdict passes, 1 when it does not, 2 on bad arguments. With --rounds and
+// --strict, gate only on a complete smoke without duplicates or canary leaks.
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { runSoak, type SoakOptions, type SoakReport } from './soak.js';
+import { runSoak, smokeFailures, type SoakOptions, type SoakReport } from './soak.js';
 
 export interface SoakArgs {
+  readonly strict: boolean;
   readonly hours: number | undefined;
   readonly rounds: number | undefined;
   readonly intervalS: number;
@@ -28,13 +30,18 @@ const MB = 1024 * 1024;
 /** Parses the flags; throws a `TypeError` naming the bad one. */
 export function parseSoakArgs(argv: readonly string[]): SoakArgs {
   const values = new Map<string, string>();
-  for (let i = 0; i < argv.length; i += 2) {
+  let strict = false;
+  for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!;
-    const value = argv[i + 1];
+    if (flag === '--strict') {
+      strict = true;
+      continue;
+    }
+    const value = argv[++i];
     if (!['--hours', '--rounds', '--interval-s', '--rss-limit-mb', '--out'].includes(flag)) {
       throw new TypeError(`unknown flag ${flag}`);
     }
-    if (value === undefined) throw new TypeError(`${flag} needs a value`);
+    if (value === undefined || value.startsWith('--')) throw new TypeError(`${flag} needs a value`);
     values.set(flag, value);
   }
   const number = (flag: string): number | undefined => {
@@ -46,7 +53,10 @@ export function parseSoakArgs(argv: readonly string[]): SoakArgs {
   };
   const hours = number('--hours');
   const rounds = number('--rounds');
+  if (strict && (hours !== undefined || rounds === undefined || !Number.isInteger(rounds)))
+    throw new TypeError('--strict requires an integer --rounds and no --hours');
   return {
+    strict,
     hours: hours === undefined && rounds === undefined ? 24 : hours,
     rounds,
     intervalS: number('--interval-s') ?? 60,
@@ -79,10 +89,7 @@ export function verdict(report: SoakReport, rssLimitMb: number, intervalS = 60):
     );
   }
   if (report.failures.length > 0) reasons.push(`${String(report.failures.length)} failed round(s)`);
-  if (report.duplicateDecisions > 0) {
-    reasons.push(`${String(report.duplicateDecisions)} duplicate decision(s)`);
-  }
-  if (report.leaks.length > 0) reasons.push(`${String(report.leaks.length)} canary leak(s)`);
+  reasons.push(...smokeFailures(report));
   if (report.agentReconnects !== report.agentDrops) {
     reasons.push(
       `agent reconnected ${String(report.agentReconnects)} times for ${String(report.agentDrops)} drops`,
@@ -95,10 +102,17 @@ export function verdict(report: SoakReport, rssLimitMb: number, intervalS = 60):
   return { pass: reasons.length === 0, reasons };
 }
 
+function smokeVerdict(report: SoakReport, rounds: number | undefined): Verdict {
+  const reasons = smokeFailures(report);
+  if (report.rounds !== rounds) reasons.push('incomplete smoke run');
+  return { pass: reasons.length === 0, reasons };
+}
+
 /** One log entry for `docs/verification/soak.md`. */
 export function formatSoakLog(report: SoakReport, args: SoakArgs, result: Verdict): string {
+  const label = args.strict ? 'Smoke gate (duplicates and leaks): ' : '';
   const lines = [
-    `## ${report.startedAt} — ${result.pass ? 'PASS' : 'FAIL'}`,
+    `## ${report.startedAt} — ${label}${result.pass ? 'PASS' : 'FAIL'}`,
     '',
     `- Node ${process.version}, ${process.platform}/${process.arch}; GC exposed: ${report.gcExposed ? 'yes' : 'no'}`,
     `- Wall time ${hours(report.wallMs)} h, ${String(report.rounds)} rounds, one request every ${String(args.intervalS)} s`,
@@ -108,6 +122,12 @@ export function formatSoakLog(report: SoakReport, args: SoakArgs, result: Verdic
     `- RSS baseline ${report.baselineRssBytes === null ? 'n/a' : `${mb(report.baselineRssBytes)} MB`}, growth ${report.rssGrowthBytes === null ? 'n/a' : `${mb(report.rssGrowthBytes)} MB`} (limit ${String(args.rssLimitMb)} MB)`,
   ];
   if (!result.pass) lines.push(`- Verdict: ${result.reasons.join('; ')}`);
+  if (args.strict) {
+    const diagnostics = verdict(report, args.rssLimitMb, args.intervalS).reasons.filter(
+      (reason) => !result.reasons.includes(reason),
+    );
+    if (diagnostics.length > 0) lines.push('- Report only: ' + diagnostics.join('; '));
+  }
   for (const failure of report.failures.slice(0, 10)) lines.push(`  - ${failure}`);
   if (report.samples.length > 0) {
     lines.push('', '| Round | Wall h | RSS MB | Heap MB |', '| ---: | ---: | ---: | ---: |');
@@ -148,11 +168,14 @@ export async function main(argv: readonly string[], io: SoakIo): Promise<number>
       );
     },
   });
-  const result = verdict(report, args.rssLimitMb, args.intervalS);
+  const result = args.strict
+    ? smokeVerdict(report, args.rounds)
+    : verdict(report, args.rssLimitMb, args.intervalS);
   const log = formatSoakLog(report, args, result);
   if (args.out === undefined) io.stdout(log);
   else await io.append(args.out, `\n${log}`);
-  io.stderr(`soak: ${result.pass ? 'PASS' : `FAIL — ${result.reasons.join('; ')}`}\n`);
+  const status = result.pass ? 'PASS' : 'FAIL — ' + result.reasons.join('; ');
+  io.stderr(`soak: ${args.strict ? 'smoke gate ' : ''}${status}\n`);
   return result.pass ? 0 : 1;
 }
 

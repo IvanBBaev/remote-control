@@ -65,6 +65,7 @@ function io(result: SoakReport = report()) {
 describe('parseSoakArgs', () => {
   it('defaults to a 24 h run, one request a minute and a 20 MB limit', () => {
     expect(parseSoakArgs([])).toEqual({
+      strict: false,
       hours: 24,
       rounds: undefined,
       intervalS: 60,
@@ -85,7 +86,14 @@ describe('parseSoakArgs', () => {
         '--out',
         'x.md',
       ]),
-    ).toEqual({ hours: undefined, rounds: 30, intervalS: 1, rssLimitMb: 5, out: 'x.md' });
+    ).toEqual({
+      strict: false,
+      hours: undefined,
+      rounds: 30,
+      intervalS: 1,
+      rssLimitMb: 5,
+      out: 'x.md',
+    });
   });
 
   it('rejects an unknown flag, a missing value and a non-positive number', () => {
@@ -219,5 +227,43 @@ describe('main', () => {
 
     expect(out.options).toEqual([]);
     expect(out.stderr).toBe('soak: unknown flag --bogus\n');
+  });
+});
+
+describe('strict smoke gate', () => {
+  const smoke = { rounds: 3, allowed: 3, wallMs: 180000, rssGrowthBytes: 50 * MB };
+  it('exits 1 for an injected duplicate with --rounds 3 --strict', async () => {
+    const { deps, out } = io(report({ ...smoke, duplicateDecisions: 1 }));
+    expect(await main(['--rounds', '3', '--strict'], deps)).toBe(1);
+    expect(out.stderr).toContain('smoke gate FAIL — 1 duplicate decision');
+  });
+  it('fails on a leak and reports counts without the canary value', async () => {
+    const { deps, out } = io(
+      report({ ...smoke, leaks: [{ source: 'relay-log', canary: 'SENTINEL', line: 1 }] }),
+    );
+    expect(await main(['--strict', '--rounds', '3', '--out', 'smoke.md'], deps)).toBe(1);
+    expect(out.appended[0]![1]).toContain('Verdict: 1 canary leak');
+    expect(out.appended[0]![1]).not.toContain('SENTINEL');
+  });
+  it('retains the long-run verdict but only reports RSS growth in smoke mode', async () => {
+    const { deps, out } = io(report(smoke));
+    expect(await main(['--rounds', '3', '--strict'], deps)).toBe(0);
+    expect(out.stdout).toContain('Report only: RSS grew 50.0 MB');
+    expect(out.stdout).not.toContain('FAIL');
+    expect(out.stderr).toContain('smoke gate PASS');
+    expect(await main(['--rounds', '3'], deps)).toBe(1);
+  });
+  it('refuses incomplete runs and never weakens the hours-based verdict', async () => {
+    const { deps } = io(report(smoke));
+    expect(await main(['--rounds', '4', '--strict'], deps)).toBe(1);
+    for (const args of [
+      [],
+      ['--hours', '24'],
+      ['--rounds', '0.5'],
+      ['--rounds', '3', '--hours', '1'],
+      ['--out'],
+    ]) {
+      expect(await main([...args, '--strict'], deps)).toBe(2);
+    }
   });
 });
