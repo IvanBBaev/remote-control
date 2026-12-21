@@ -1,37 +1,17 @@
 import { PGlite } from '@electric-sql/pglite';
-import { webCryptoRandom } from '@remote-control/crypto';
-import { createLogger, createMemoryDestination } from '@remote-control/log';
-import { buildApp, DrainState } from '@remote-control/relay';
+import { createMemoryDestination } from '@remote-control/log';
+import { buildApp, createContainer, loadConfig } from '@remote-control/relay';
 import {
-  AccountService,
-  AuditRecorder,
   DEFAULT_AUTH_RATE_LIMITS,
   createDrizzleAccountStore,
-  createDrizzleAuditLog,
-  createDrizzleChallengeLedger,
-  createDrizzleDeviceDirectory,
-  createDrizzleDeviceRegistry,
-  createDrizzleDeviceRevocations,
-  createDrizzlePushSubscriptionStore,
   createPgliteDb,
   createPgliteNotifyBus,
-  createScryptSecretHasher,
-  createSimpleWebAuthn,
-  createWebPushSender,
-  DecisionVerifier,
-  DEVICE_CAP,
+  type createWebPushSender,
   FakePushService,
   generateVapidKeys,
-  LocalHub,
   mintInvites,
   MIGRATIONS_DIR,
-  PairingService,
-  NotifyHub,
-  PushNotifier,
-  RelayRouter,
-  RevocationService,
   type AuthRateLimits,
-  type HubPort,
 } from '@remote-control/relay/testing';
 
 import type { WebSocketServer } from 'ws';
@@ -127,99 +107,55 @@ async function dumpTables(client: PGlite): Promise<string[]> {
 }
 
 /**
- * The relay in process (07 §5.6), wired like `container.ts` but on PGlite and the shared
+ * The relay in process (07 §5.6), using the production container on PGlite and the shared
  * fake clock, listening on 127.0.0.1 port 0 (`inject` cannot carry WebSockets).
  */
 export async function startRelay(options: StartRelayOptions): Promise<HarnessRelay> {
   const { clock } = options;
   const rpId = options.rpId ?? RELAY_RP_ID;
-  const origin = options.origin ?? RELAY_ORIGIN;
   const shared = options.replicaOf?.database;
-  const client = shared ?? new PGlite();
-  const db = createPgliteDb(client, { migrationsFolder: MIGRATIONS_DIR });
-  if (shared === undefined) await db.migrate();
   // Replicas share the VAPID keys (one `RC_VAPID_*` in production) and so the push service.
   const vapid = options.replicaOf?.vapid ?? {
     ...generateVapidKeys(),
     subject: 'mailto:harness@example.test',
   };
+  const clustered = options.hub === 'pg' || shared !== undefined;
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    RC_LOG_LEVEL: 'debug',
+    RC_RP_ID: rpId,
+    RC_ORIGIN: options.origin ?? RELAY_ORIGIN,
+    RC_VAPID_PUBLIC: vapid.publicKey,
+    RC_VAPID_PRIVATE: vapid.privateKey,
+    RC_VAPID_SUBJECT: vapid.subject,
+  });
+  const { origin } = config;
+  const client = shared ?? new PGlite();
+  const db = createPgliteDb(client, { migrationsFolder: MIGRATIONS_DIR });
+  if (shared === undefined) await db.migrate();
   const push = options.replicaOf?.push ?? (await FakePushService.start(vapid.publicKey));
   const destination = createMemoryDestination();
-  const logger = createLogger({ level: 'debug', destination });
-  const random = webCryptoRandom;
-
-  const accountStore = createDrizzleAccountStore(db.orm);
-  const directory = createDrizzleDeviceDirectory(db.orm);
-  const subscriptions = createDrizzlePushSubscriptionStore(db.orm);
-  const pgHub =
-    options.hub === 'pg' || shared !== undefined
-      ? new NotifyHub({
-          clock,
-          timer: clock,
-          random,
-          bus: createPgliteNotifyBus(client),
-          logger,
-          deviceCap: DEVICE_CAP,
-        })
-      : undefined;
-  await pgHub?.start();
-  const hub: HubPort = pgHub ?? new LocalHub(clock, DEVICE_CAP);
-  const audit = new AuditRecorder({ clock, store: createDrizzleAuditLog(db.orm), logger });
-  const webauthn = createSimpleWebAuthn({ id: rpId, origin, name: 'rc' });
-  // Replicas share challenges through Postgres (ADR 0016), as in production.
-  const ledger = pgHub && createDrizzleChallengeLedger(db.orm);
-  const decisions = new DecisionVerifier({
-    store: accountStore,
-    webauthn,
-    clock,
-    ...(ledger && { ledger }),
-  });
-  const revocationStore = createDrizzleDeviceRevocations(db.orm);
-  const notifier = new PushNotifier({
-    clock,
-    directory,
-    store: subscriptions,
-    push: createWebPushSender(vapid),
-    logger,
-    audit,
-  });
-  const router = new RelayRouter({
-    clock,
-    timer: clock,
-    hub,
-    directory,
-    logger,
-    commandGate: decisions,
-    pending: notifier,
-    audit,
-    revocations: revocationStore,
-  });
-  const revocations = new RevocationService({
-    store: revocationStore,
-    hub,
-    verifier: decisions,
-    clock,
-    logger,
-  });
-  const accounts = new AccountService({
-    store: accountStore,
-    webauthn,
-    hasher: createScryptSecretHasher(random),
-    clock,
-    random,
-    ...(ledger && { ledger }),
-  });
-  const pairing = new PairingService({
-    registry: createDrizzleDeviceRegistry(db.orm),
-    clock,
-    random,
-    deviceCap: DEVICE_CAP,
-  });
+  // An embedded replica has no database URL. Supply its bus alongside the database.
+  const container = createContainer(
+    { ...config, hub: clustered ? 'pg' : 'local' },
+    {
+      db,
+      destination,
+      time: clock,
+      ...(clustered && { notifyBus: createPgliteNotifyBus(client) }),
+    },
+  );
+  const { logger, accounts, relay, push: delivery, audit, random } = container;
+  if (!accounts || !relay || !delivery || !audit)
+    throw new Error('relay: incomplete harness configuration');
+  const { hub, cluster } = relay;
+  const { notifier } = delivery;
   const app = await buildApp({
     logger,
     clock,
-    database: db,
-    drain: new DrainState(),
+    database: container.database,
+    drain: container.drain,
+    errors: container.errors,
     version: '0.0.0-harness',
     commit: null,
     publicDir: options.publicDir,
@@ -228,11 +164,10 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
       origin,
       limits: { ...DEFAULT_AUTH_RATE_LIMITS, ...options.authLimits },
     },
-    relay: { router, hub, directory, pairing, decisions, revocations },
+    relay,
     // The fake push service is plain http on 127.0.0.1; production keeps the allow-list.
     push: {
-      store: subscriptions,
-      publicKey: vapid.publicKey,
+      ...delivery,
       allowEndpoint: (url) => url.startsWith(push.origin),
     },
   });
@@ -255,7 +190,23 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
       });
     });
   }
-  await app.listen({ host: options.host ?? '127.0.0.1', port: options.port ?? 0 });
+  app.addHook('onClose', async () => {
+    await cluster?.stop();
+    await notifier.idle();
+    delivery.close();
+    await audit.idle();
+    if (shared === undefined) {
+      await push.close();
+      await container.database.close();
+    }
+  });
+  try {
+    await cluster?.start();
+    await app.listen({ host: options.host ?? '127.0.0.1', port: options.port ?? 0 });
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
   const address = app.server.address();
   if (address === null || typeof address === 'string') throw new Error('relay: no port');
 
@@ -275,7 +226,11 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
     },
     dump: () => dumpTables(client),
     async mintInvite() {
-      const [code] = await mintInvites({ store: accountStore, random, clock }, 1, INVITE_TTL_MS);
+      const [code] = await mintInvites(
+        { store: createDrizzleAccountStore(db.orm), random, clock },
+        1,
+        INVITE_TTL_MS,
+      );
       return code!;
     },
     async idle() {
@@ -284,13 +239,6 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
     },
     async close() {
       await app.close();
-      await pgHub?.stop();
-      await notifier.idle();
-      await audit.idle();
-      if (shared === undefined) {
-        await push.close();
-        await client.close();
-      }
     },
   };
 }

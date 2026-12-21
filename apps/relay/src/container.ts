@@ -40,6 +40,8 @@ import type { Db } from './ports/db.js';
 import type { DeviceDirectory } from './ports/device-directory.js';
 import { noopErrorReporter, type ErrorReporter } from './ports/error-reporter.js';
 import type { HubPort } from './ports/hub.js';
+import type { NotifyBus } from './ports/notify-bus.js';
+import type { Timer } from './ports/timer.js';
 import type { PushSubscriptionStore } from './ports/push-subscription-store.js';
 
 export interface Container {
@@ -96,6 +98,10 @@ export interface ContainerOptions {
   readonly destination?: DestinationStream;
   /** Overrides the `pg` database (tests pass a PGlite `Db`). */
   readonly db?: Db;
+  /** A shared time source for deterministic expiry and scheduling in journeys. */
+  readonly time?: Clock & Timer;
+  /** Replicas using an embedded database share its notification bus instead of a pg connection. */
+  readonly notifyBus?: NotifyBus;
 }
 
 /** The only place where ports are bound to concrete adapters (ROADMAP §5). */
@@ -110,20 +116,27 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
     (config.databaseUrl === undefined
       ? undefined
       : createPgDb(config.databaseUrl, logger, MIGRATIONS_DIR));
-  const clock = systemClock;
+  const clock = options.time ?? systemClock;
+  const timer = options.time ?? systemTimer;
   const random = webCryptoRandom;
   const directory = db && createDrizzleDeviceDirectory(db.orm);
-  const pgHub =
-    config.hub === 'pg' && config.databaseUrl !== undefined
-      ? new NotifyHub({
-          clock,
-          timer: systemTimer,
-          random,
-          bus: createPgNotifyBus(config.databaseUrl, logger),
-          logger,
-          deviceCap: DEVICE_CAP,
-        })
+  const bus =
+    config.hub === 'pg'
+      ? (options.notifyBus ??
+        (config.databaseUrl === undefined
+          ? undefined
+          : createPgNotifyBus(config.databaseUrl, logger)))
       : undefined;
+  const pgHub = bus
+    ? new NotifyHub({
+        clock,
+        timer,
+        random,
+        bus,
+        logger,
+        deviceCap: DEVICE_CAP,
+      })
+    : undefined;
   const hub: HubPort = pgHub ?? new LocalHub(clock, DEVICE_CAP);
   const store = db && createDrizzleAccountStore(db.orm);
   const webauthn = createSimpleWebAuthn({ id: config.rpId, origin: config.origin, name: RP_NAME });
@@ -195,7 +208,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
       decisions && {
         router: new RelayRouter({
           clock,
-          timer: systemTimer,
+          timer,
           hub,
           directory,
           logger,
@@ -235,7 +248,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
             push: createWebPushSender(config.push),
             publicKey: config.push.publicKey,
             origin: config.origin,
-            timer: systemTimer,
+            timer,
           }
         : undefined,
   };

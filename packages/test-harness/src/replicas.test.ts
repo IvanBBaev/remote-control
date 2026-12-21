@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createCanaries } from './canaries.js';
+import { createFakeClock } from './fake-clock.js';
+import { startRelay } from './relay.js';
 import { eventually } from './eventually.js';
 import { decisionResult, nextRequest, permissionRequest } from './journeys/fixtures.js';
 import { scenario, type Scenario } from './scenario.js';
@@ -12,6 +14,24 @@ const UNKNOWN_REQUEST = {
 
 describe('two relay replicas (M3, ADR 0012)', () => {
   let running: Scenario | undefined;
+
+  it('cancels the failed replica heartbeat without closing the shared database', async () => {
+    const clock = createFakeClock();
+    const primary = await startRelay({ clock, hub: 'pg' });
+    try {
+      const baseline = clock.pending;
+      expect(baseline).toBeGreaterThan(0);
+      const port = Number(new URL(primary.url).port);
+      await expect(startRelay({ clock, replicaOf: primary, port })).rejects.toMatchObject({
+        code: 'EADDRINUSE',
+      });
+      expect(clock.pending).toBe(baseline);
+      expect(await primary.mintInvite()).toBeTruthy();
+    } finally {
+      await primary.close();
+    }
+    expect(clock.pending).toBe(0);
+  });
   afterEach(async () => {
     await running?.close();
     running = undefined;
