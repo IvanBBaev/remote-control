@@ -108,7 +108,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-MOB-10 | Correct the native verification record; physical-device checklist for M4-08 | 04 | — | S | — | todo |
 | RV-MOB-11 | Honesty fixes: time-sensitive entitlement, iOS floor, live Face ID row, key-less pairing | 04 | — | S | Q-MOB-5 | todo |
 | RV-SEC-07 | Noise vectors, handshake, pairing, push-summary tests on both backends | 01 F5 | — | S | — | done 674b462 |
-| RV-SEC-08 | Lock the crypto backend after selection | 01 | — | S | — | todo |
+| RV-SEC-08 | Lock the crypto backend after selection | 01 | — | S | — | doing — review/rv-sec-08 |
 | RV-QA-01 | Police `coverage.exclude` with a justified allow-list | 07 F1 | — | S | — | todo |
 | RV-QA-02 | Unit-test mobile adapters and state with native modules mocked | 07 F1 | — | M | RV-QA-01 | todo |
 | RV-QA-03 | Golden Secure Enclave ES256 fixture verified by the agent | 07 F2 | requester | S | owner simulator run | todo |
