@@ -34,6 +34,8 @@ import {
   type HubPort,
 } from '@remote-control/relay/testing';
 
+import type { WebSocketServer } from 'ws';
+
 import type { HarnessClock } from './fake-clock.js';
 
 /** The relying party every harness passkey is bound to. */
@@ -42,6 +44,8 @@ export const RELAY_ORIGIN = `https://${RELAY_RP_ID}`;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface StartRelayOptions {
+  /** Journey-only capture. Standalone relays do not retain traffic. */
+  readonly egress?: { http: string[]; ws: string[] };
   readonly clock: HarnessClock;
   /** WebAuthn RP id (default {@link RELAY_RP_ID}). */
   readonly rpId?: string;
@@ -232,6 +236,25 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
       allowEndpoint: (url) => url.startsWith(push.origin),
     },
   });
+  const capture = options.egress;
+  if (capture) {
+    app.addHook('onSend', async (_request, _reply, payload) => {
+      if (typeof payload === 'string') capture.http.push(payload);
+      else if (Buffer.isBuffer(payload)) capture.http.push(payload.toString('utf8'));
+      return payload;
+    });
+    // The plugin emits connection before handing the socket to the router.
+    app.getDecorator<WebSocketServer>('websocketServer').on('connection', (socket) => {
+      socket.send = new Proxy(socket.send.bind(socket), {
+        apply(send, receiver, args: unknown[]) {
+          const [data] = args;
+          if (typeof data === 'string') capture.ws.push(data);
+          else if (Buffer.isBuffer(data)) capture.ws.push(data.toString('utf8'));
+          Reflect.apply(send, receiver, args);
+        },
+      });
+    });
+  }
   await app.listen({ host: options.host ?? '127.0.0.1', port: options.port ?? 0 });
   const address = app.server.address();
   if (address === null || typeof address === 'string') throw new Error('relay: no port');

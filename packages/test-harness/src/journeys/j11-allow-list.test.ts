@@ -24,7 +24,11 @@ describe.skipIf(process.platform === 'win32')(
 
         // An id the agent never offered: the phone cannot name a folder itself.
         const forged = await phone.start(
-          { machineId: running.agentDeviceId, repositoryId: 'f'.repeat(32), prompt: 'rm -rf /' },
+          {
+            machineId: running.agentDeviceId,
+            repositoryId: 'f'.repeat(32),
+            prompt: running.canaries.mint('FORGED'),
+          },
           '/',
         );
         expect(await decisionResult(phone, forged)).toMatchObject({
@@ -35,7 +39,11 @@ describe.skipIf(process.platform === 'win32')(
         // A configured root that no longer resolves is re-checked at launch time and refused.
         await rm(gone.path, { recursive: true, force: true });
         const vanished = await phone.start(
-          { machineId: gone.machineId, repositoryId: gone.id, prompt: 'Build it' },
+          {
+            machineId: gone.machineId,
+            repositoryId: gone.id,
+            prompt: running.canaries.mint('VANISHED'),
+          },
           gone.path,
         );
         expect(await decisionResult(phone, vanished)).toMatchObject({
@@ -53,8 +61,8 @@ describe.skipIf(process.platform === 'win32')(
           expect.objectContaining({ repository_id: gone.id }),
         ]);
         const text = agent.logs().join('\n');
-        expect(text).not.toContain('rm -rf');
         expect(text).not.toContain(gone.path);
+        await running.assertNoLeaks();
       },
     );
   },

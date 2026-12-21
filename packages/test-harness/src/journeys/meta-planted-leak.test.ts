@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createCanaries } from '../canaries.js';
 import { eventually } from '../eventually.js';
-import { PrivacyLeakError } from '../privacy-gate.js';
+import { findLeaks, PrivacyLeakError } from '../privacy-gate.js';
 import { scenario, type Scenario } from '../scenario.js';
 import { JOURNEY, nextRequest, permissionRequest } from './fixtures.js';
 
@@ -14,6 +14,23 @@ describe('privacy gate meta-test — a planted leak fails the run (M0-22)', () =
   afterEach(async () => {
     await running?.close();
     running = undefined;
+  });
+
+  it('reports encoded markers in logs and HTTP bodies once per line', () => {
+    const canary = 'CANARY-"\n😀?';
+    const bytes = Buffer.from(canary);
+    const lines = [
+      bytes.toString('base64'),
+      bytes.toString('hex'),
+      bytes.toString('base64url'),
+      JSON.stringify(canary),
+      canary + bytes.toString('hex'),
+    ];
+    for (const name of ['relay-log', 'relay-http', 'relay-ws-out']) {
+      expect(findLeaks([{ name, lines }], [canary])).toEqual(
+        lines.map((_, line) => ({ canary, source: name, line })),
+      );
+    }
   });
 
   it('catches a canary the relay legitimately stores and pushes', JOURNEY, async () => {
@@ -29,6 +46,11 @@ describe('privacy gate meta-test — a planted leak fails the run (M0-22)', () =
     clock.advance(UNACKED_PUSH_MS);
     await eventually(() => relay.push.received.length > 0, 'no push');
 
+    const sources = await running.leakSources();
+    // The device id is visible metadata in both enrolment and routed envelopes.
+    const visible = findLeaks(sources, [running.agentDeviceId]).map((leak) => leak.source);
+    expect(visible).toContain('relay-http');
+    expect(visible).toContain('relay-ws-out');
     const error = await running.assertNoLeaks().then(
       () => undefined,
       (caught: unknown) => caught,

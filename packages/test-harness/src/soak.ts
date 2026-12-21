@@ -247,6 +247,7 @@ function drain(
   state.leaks.push(
     ...findLeaks(
       [
+        ...running.takeEgress(),
         { name: 'relay-log', lines: relayLines },
         { name: 'agent-log', lines: running.agent.takeLogs() },
         {

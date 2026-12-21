@@ -50,10 +50,12 @@ export interface Scenario {
   /** The agent's static X25519 key, as the phone learnt it in the pairing handshake. */
   readonly agentPublicKey: Uint8Array;
   /**
-   * What the privacy gate scans: relay log lines, a PGlite dump, every push (wire body
+   * What the privacy gate scans: relay logs, HTTP bodies, WS frames, a PGlite dump, every push (wire body
    * and what it decrypts to) and the agent's log lines.
    */
   leakSources(): Promise<LeakSource[]>;
+  /** Drain captured responses and frames between soak rounds. */
+  takeEgress(): LeakSource[];
   /**
    * The I1/I2 gate (07 §5.12): no canary in any of {@link leakSources}. Run it after the
    * scenario's traffic, before `close`.
@@ -72,13 +74,18 @@ export async function scenario(options: ScenarioOptions = {}): Promise<Scenario>
   const clock = createFakeClock();
   const canaries = options.canaries ?? createCanaries();
   const twoReplicas = options.replicas === 2;
-  const relay = await startRelay({ clock, hub: twoReplicas ? 'pg' : 'local' });
+  const egress = { http: [] as string[], ws: [] as string[] };
+  const traffic = (drain: boolean): LeakSource[] => [
+    { name: 'relay-http', lines: drain ? egress.http.splice(0) : egress.http.slice() },
+    { name: 'relay-ws-out', lines: drain ? egress.ws.splice(0) : egress.ws.slice() },
+  ];
+  const relay = await startRelay({ clock, egress, hub: twoReplicas ? 'pg' : 'local' });
   const cleanup: (() => Promise<void>)[] = [() => relay.close()];
   const close = async () => {
     for (const step of cleanup.splice(0).reverse()) await step();
   };
   try {
-    const replica = twoReplicas ? await startRelay({ clock, replicaOf: relay }) : undefined;
+    const replica = twoReplicas ? await startRelay({ clock, egress, replicaOf: relay }) : undefined;
     if (replica !== undefined) cleanup.push(() => replica.close());
     const agent = await startAgent({
       relayUrl: (replica ?? relay).wsOrigin,
@@ -117,7 +124,9 @@ export async function scenario(options: ScenarioOptions = {}): Promise<Scenario>
 
     const leakSources = async (): Promise<LeakSource[]> => {
       await relay.idle();
+      await replica?.idle();
       return [
+        ...traffic(false),
         { name: 'relay-log', lines: relay.logs() },
         ...(replica === undefined ? [] : [{ name: 'replica-log', lines: replica.logs() }]),
         { name: 'pglite', lines: await relay.dump() },
@@ -143,6 +152,7 @@ export async function scenario(options: ScenarioOptions = {}): Promise<Scenario>
       agentDeviceId: paired.agentDeviceId,
       agentPublicKey: paired.agentPublicKey,
       leakSources,
+      takeEgress: () => traffic(true),
       async assertNoLeaks() {
         assertNoLeaks(await leakSources(), canaries.all());
       },
