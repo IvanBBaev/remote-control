@@ -11,13 +11,23 @@ public class DeviceKeyModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DeviceKey")
 
+    // Settings must never create a new key or prompt for authentication.
+    AsyncFunction("keyStatus") { () throws -> String in
+      let context = LAContext()
+      context.interactionNotAllowed = true
+      guard let key = try Self.existingKey(context: context) else { return "missing" }
+      if Self.isSimulator { return "simulator" }
+      return Self.inSecureEnclave(key) ? "available" : "unavailable"
+    }
+
     /// The public key as an X9.63 point (65 bytes, base64), created on first use.
     AsyncFunction("getOrCreate") { () throws -> [String: Any] in
       let key = try Self.existingKey() ?? Self.createKey()
       guard let publicKey = SecKeyCopyPublicKey(key),
         let raw = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?
       else { throw DeviceKeyException("the public key could not be exported") }
-      return ["publicKey": raw.base64EncodedString(), "secureEnclave": Self.inSecureEnclave(key)]
+      return ["publicKey": raw.base64EncodedString(), "secureEnclave": Self.inSecureEnclave(key),
+              "simulator": Self.isSimulator]
     }
 
     /// ECDSA P-256 over SHA-256(message) in DER, after Face ID / Touch ID; `null` when the
@@ -63,6 +73,14 @@ public class DeviceKeyModule: Module {
         throw DeviceKeyException("key removal failed (\(status))")
       }
     }
+  }
+
+  private static var isSimulator: Bool {
+    #if targetEnvironment(simulator)
+      return true
+    #else
+      return false
+    #endif
   }
 
   private static func query() -> [String: Any] {

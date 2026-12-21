@@ -12,7 +12,7 @@ import type {
  */
 export interface DeviceSigner {
   /** The public key as an uncompressed X9.63 point (65 bytes), created on first use. */
-  publicKey(): Promise<Uint8Array>;
+  publicKey(): Promise<{ raw: Uint8Array; secureEnclave: boolean; simulator: boolean }>;
   /** DER ECDSA P-256 over SHA-256(`message`) after biometry; `null` when the user cancels. */
   sign(message: Uint8Array, reason: string): Promise<Uint8Array | null | 'invalidated' | 'missing'>;
   remove(): Promise<void>;
@@ -34,8 +34,10 @@ export function spkiFromRawP256(raw: Uint8Array): Uint8Array {
  */
 export async function pairedDeviceKey(signer: DeviceSigner): Promise<PairedDeviceKey | undefined> {
   try {
+    const key = await signer.publicKey();
+    if (key.secureEnclave !== true && key.simulator !== true) return undefined;
     return {
-      publicKey: toBase64Url(spkiFromRawP256(await signer.publicKey())),
+      publicKey: toBase64Url(spkiFromRawP256(key.raw)),
       userVerified: true,
     };
   } catch {

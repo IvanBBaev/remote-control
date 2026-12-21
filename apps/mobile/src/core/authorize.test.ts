@@ -72,13 +72,23 @@ describe('pairedDeviceKey', () => {
     const { raw, spki } = await webCryptoPoint();
     const signer: DeviceSigner = {
       remove: vi.fn().mockResolvedValue(undefined),
-      publicKey: () => Promise.resolve(raw),
+      publicKey: () => Promise.resolve({ raw, secureEnclave: true, simulator: false }),
       sign: () => Promise.resolve(null),
     };
     expect(await pairedDeviceKey(signer)).toEqual({
       publicKey: toBase64Url(spki),
       userVerified: true,
     });
+  });
+
+  it('user-verified only when the key is in the Secure Enclave or simulator flagged', async () => {
+    const { raw } = await webCryptoPoint();
+    const { signer } = recordingSigner(() => Promise.resolve(null));
+    signer.publicKey
+      .mockResolvedValueOnce({ raw, secureEnclave: false, simulator: false })
+      .mockResolvedValueOnce({ raw, secureEnclave: false, simulator: true });
+    expect(await pairedDeviceKey(signer)).toBeUndefined();
+    expect((await pairedDeviceKey(signer))?.userVerified).toBe(true);
   });
 
   it('pairs without a key when the phone cannot make one', async () => {
@@ -140,7 +150,12 @@ describe('authorizeWithDeviceKey', () => {
     expect(signer.remove).toHaveBeenCalledOnce();
     expect(signer.publicKey).not.toHaveBeenCalled();
     const { raw, spki } = await webCryptoPoint();
-    expect(await pairedDeviceKey({ ...signer, publicKey: () => Promise.resolve(raw) })).toEqual({
+    expect(
+      await pairedDeviceKey({
+        ...signer,
+        publicKey: () => Promise.resolve({ raw, secureEnclave: true, simulator: false }),
+      }),
+    ).toEqual({
       publicKey: toBase64Url(spki),
       userVerified: true,
     });

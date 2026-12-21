@@ -10,8 +10,10 @@
     "backgroundColor": "#0B0D10",
     "ios": {
       "bundleIdentifier": "dev.ivanbaev.remotecontrol",
+      "deploymentTarget": "18.0",
       "supportsTablet": false,
       "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true,
         "com.apple.security.application-groups": ["group.dev.ivanbaev.remotecontrol"]
       },
       "infoPlist": {

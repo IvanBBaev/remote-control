@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.author         = 'Ivan Baev'
   s.homepage       = 'https://github.com/IvanBBaev/remote-control'
   s.license        = 'MIT'
-  s.platforms      = { :ios => '16.4' }
+  s.platforms      = { :ios => '18.0' }
   s.source         = { git: '' }
   s.static_framework = true
 

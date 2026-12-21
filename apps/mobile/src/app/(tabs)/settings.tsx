@@ -1,9 +1,10 @@
 import type { PendingPairing } from '@remote-control/phone-core/realtime/phone';
 import Constants from 'expo-constants';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { deviceKeyLabel } from '../../adapters/device-signer';
 import { type PushStatus, usePush } from '../../state/push';
 import { useInbox } from '../../state/store';
 import { Screen, Section } from '../../ui/screen';
@@ -76,7 +77,7 @@ type SettingsLink = { pair?: string; relay?: string; token?: string; confirm?: s
 
 const compact = (fingerprint: string) => fingerprint.replace(/\s+/g, '').toLowerCase();
 
-function PairMachine() {
+function PairMachine({ onAttempt }: { onAttempt: () => void }) {
   const phone = useInbox((state) => state.phone);
   const link = useLocalSearchParams<SettingsLink>();
   const [code, setCode] = useState('');
@@ -107,7 +108,7 @@ function PairMachine() {
     awaiting.current = pending;
     Alert.alert(
       `Pair with ${pending.name}?`,
-      `Check that your computer shows the same code:\n\n${pending.fingerprint}`,
+      `Check that your computer shows the same code:\n\n${pending.fingerprint}${pending.hasVerifiedDeviceKey ? '' : '\n\nNo verified device key. Allow will be unavailable until you pair again with biometrics enabled.'}`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -138,6 +139,7 @@ function PairMachine() {
       })
       .finally(() => {
         setBusy(false);
+        onAttempt();
       });
   }
 
@@ -270,6 +272,19 @@ export default function SettingsScreen() {
   const sample = useInbox((state) => state.sample);
   const sessions = useInbox((state) => state.sessions);
   const paired = useInbox((state) => state.machines);
+  const [keyLabel, setKeyLabel] = useState('Checking…');
+  const [attempt, setAttempt] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void deviceKeyLabel().then((label) => {
+        if (active) setKeyLabel(label);
+      });
+      return () => {
+        active = false;
+      };
+    }, [attempt, sample]),
+  );
   const reset = useInbox((state) => state.reset);
   const machines = sample
     ? [...new Set(sessions.map((session) => session.machine))].sort().map((name) => ({
@@ -289,7 +304,7 @@ export default function SettingsScreen() {
         {machines.map((machine, index) => (
           <Row key={machine.key} first={index === 0} label={machine.name} value={machine.value} />
         ))}
-        <PairMachine />
+        <PairMachine onAttempt={() => setAttempt((n) => n + 1)} />
       </Section>
       <DeveloperRelay />
       <Section title="Notifications">
@@ -297,7 +312,7 @@ export default function SettingsScreen() {
         <Row label="Live Activity & Dynamic Island" value="M4-06" />
       </Section>
       <Section title="Security">
-        <Row first label="Face ID before Allow" value="On" />
+        <Row first label="Face ID / Touch ID before Allow" value={keyLabel} />
       </Section>
       {sample && (
         <Section title="Sample data">

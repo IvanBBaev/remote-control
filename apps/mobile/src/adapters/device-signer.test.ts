@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
 
-import { nativeDeviceSigner } from './device-signer';
+import { deviceKeyLabel, nativeDeviceSigner } from './device-signer';
 
 const mocks = vi.hoisted(() => ({
+  keyStatus: vi.fn(),
   sign: vi.fn(),
   getOrCreate: vi.fn(),
   remove: vi.fn(),
@@ -36,8 +37,24 @@ it('distinguishes a missing key, cancellation and signature data', async () => {
 });
 
 it('decodes the exported device public key', async () => {
-  mocks.getOrCreate.mockResolvedValue({ publicKey: 'AQI=' });
-  expect(await nativeDeviceSigner.publicKey()).toEqual(new Uint8Array([1, 2]));
+  mocks.getOrCreate.mockResolvedValue({ publicKey: 'AQI=', secureEnclave: true, simulator: false });
+  expect(await nativeDeviceSigner.publicKey()).toEqual({
+    raw: new Uint8Array([1, 2]),
+    secureEnclave: true,
+    simulator: false,
+  });
+});
+
+it('reads existing key status without creating a key', async () => {
+  mocks.getOrCreate.mockClear();
+  mocks.keyStatus
+    .mockResolvedValueOnce('available')
+    .mockResolvedValueOnce('missing')
+    .mockResolvedValueOnce('simulator')
+    .mockRejectedValueOnce(new Error('locked'));
+  for (const label of ['Key present', 'No key', 'Simulator', 'Unavailable'])
+    expect(await deviceKeyLabel()).toBe(label);
+  expect(mocks.getOrCreate).not.toHaveBeenCalled();
 });
 it('fails explicitly without the native module', async () => {
   vi.resetModules();

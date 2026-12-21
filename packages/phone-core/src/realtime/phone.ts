@@ -38,6 +38,8 @@ import type { UsageStatsStorage, UsageStatsStore } from './usage-stats.js';
 
 /** A completed handshake waiting for the user to compare the fingerprint (D6). */
 export interface PendingPairing {
+  /** Whether this handshake included a user-verified device signing key. */
+  readonly hasVerifiedDeviceKey?: boolean;
   readonly agentDeviceId: string;
   /** The name the computer told the phone inside the handshake. */
   readonly name: string;
@@ -367,6 +369,7 @@ export function createPhoneService(options: PhoneServiceOptions): PhoneService {
         agentDeviceId,
         name: result.name,
         fingerprint,
+        hasVerifiedDeviceKey: deviceKey?.userVerified === true,
         async confirm() {
           await keyStore.saveMachine({
             deviceId: agentDeviceId,

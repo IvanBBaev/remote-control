@@ -220,6 +220,7 @@ describe('phone service', () => {
     // No passkey registered on this phone: the agent keeps relying on the relay's check.
     expect(agentSide).toEqual({ name: 'iPhone' });
     expect(pending).toMatchObject({ agentDeviceId: AGENT, name: 'Studio Mac' });
+    expect(pending.hasVerifiedDeviceKey).toBe(false);
     expect(pending.fingerprint).toBe(
       await pairingFingerprint(t.identity.keyPair.publicKey, t.agent.keyPair.publicKey),
     );
@@ -264,7 +265,8 @@ describe('phone service', () => {
     );
     await t.online();
     const { psk } = await pairingSecrets('0123456789AB');
-    const [, agentSide] = await Promise.all([t.phone.pair(CODE), t.acceptPairing(psk)]);
+    const [pending, agentSide] = await Promise.all([t.phone.pair(CODE), t.acceptPairing(psk)]);
+    expect(pending.hasVerifiedDeviceKey).toBe(true);
     expect(agentSide).toEqual({ name: 'iPhone', deviceKey });
   });
 
