@@ -29,7 +29,7 @@ import { DrainState } from './core/drain-state.js';
 import { DEVICE_CAP } from './core/hub-limits.js';
 import { LocalHub } from './core/local-hub.js';
 import { PairingService } from './core/pairing-service.js';
-import { PgNotifyHub } from './core/pg-notify-hub.js';
+import { NotifyHub } from './core/notify-hub.js';
 import { PushNotifier } from './core/push-notifier.js';
 import { RelayRouter } from './core/relay-router.js';
 import { MIGRATIONS_DIR, SPIKE_DIR } from './package-paths.js';
@@ -115,7 +115,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
   const directory = db && createDrizzleDeviceDirectory(db.orm);
   const pgHub =
     config.hub === 'pg' && config.databaseUrl !== undefined
-      ? new PgNotifyHub({
+      ? new NotifyHub({
           clock,
           timer: systemTimer,
           random,

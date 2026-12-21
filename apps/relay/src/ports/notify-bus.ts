@@ -5,7 +5,7 @@ export interface Notification {
 }
 
 /**
- * Postgres `LISTEN`/`NOTIFY` as the `PgNotifyHub` needs it (D15, 03 §5.14, ADR 0012):
+ * Postgres `LISTEN`/`NOTIFY` as the `NotifyHub` needs it (D15, 03 §5.14, ADR 0012):
  * `pg` in production (`adapters/pg-notify-bus.ts`), PGlite in tests
  * (`adapters/pglite-notify-bus.ts`). Nothing is written to a table.
  */

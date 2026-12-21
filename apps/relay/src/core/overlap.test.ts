@@ -9,7 +9,7 @@ import type { PendingRequestSink } from '../ports/relay-seams.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
 import { flushNotifications, MemoryNotifyNetwork } from '../testing/memory-notify-bus.js';
 import { LocalHub } from './local-hub.js';
-import { PgNotifyHub } from './pg-notify-hub.js';
+import { NotifyHub } from './notify-hub.js';
 import { RelayRouter } from './relay-router.js';
 
 /*
@@ -104,8 +104,8 @@ async function deploy(
   return { a, b, agent: (text) => agent.message(text), phoneSocket };
 }
 
-function pgHub(time: FakeTime, network: MemoryNotifyNetwork): PgNotifyHub {
-  return new PgNotifyHub({
+function pgHub(time: FakeTime, network: MemoryNotifyNetwork): NotifyHub {
+  return new NotifyHub({
     clock: time.clock,
     timer: time.timer,
     random: webCryptoRandom,

@@ -30,7 +30,7 @@ export interface HubCluster {
 
 /**
  * Who is connected (D15, 03 §5.2): `userId → deviceId → connection`, one connection
- * per device. `LocalHub` is the in-memory implementation; `PgNotifyHub` spans replicas
+ * per device. `LocalHub` is the in-memory implementation; `NotifyHub` spans replicas
  * over Postgres `LISTEN`/`NOTIFY` (03 §5.14, ADR 0012), where a device on another replica
  * is a proxy connection whose `send` returns `true` once the frame is queued. Lookups are always scoped by `userId`, so
  * a connection of one user can never be found through another.

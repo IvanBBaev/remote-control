@@ -9,13 +9,8 @@ import type { PeerSocket } from '../ports/peer-socket.js';
 import type { AuditSink } from '../ports/relay-seams.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
 import { flushNotifications, MemoryNotifyNetwork } from '../testing/memory-notify-bus.js';
-import {
-  HUB_CHANNEL,
-  HUB_HEARTBEAT_MS,
-  HUB_REPLICA_TIMEOUT_MS,
-  MAX_NOTIFY_BYTES,
-  PgNotifyHub,
-} from './pg-notify-hub.js';
+import { HUB_HEARTBEAT_MS, HUB_REPLICA_TIMEOUT_MS, NotifyHub } from './notify-hub.js';
+import { HUB_CHANNEL, MAX_NOTIFY_BYTES } from './hub-wire.js';
 import { RelayRouter } from './relay-router.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -42,7 +37,7 @@ interface Cluster {
   readonly time: FakeTime;
   readonly network: MemoryNotifyNetwork;
   readonly logs: MemoryDestination;
-  hub(options?: { deviceCap?: number; skewMs?: number }): { hub: PgNotifyHub; bus: NotifyBus };
+  hub(options?: { deviceCap?: number; skewMs?: number }): { hub: NotifyHub; bus: NotifyBus };
 }
 
 function cluster(): Cluster {
@@ -56,7 +51,7 @@ function cluster(): Cluster {
     hub(options = {}) {
       const bus = network.bus();
       const skew = options.skewMs ?? 0;
-      const hub = new PgNotifyHub({
+      const hub = new NotifyHub({
         clock: { now: () => time.clock.now() + skew },
         timer: time.timer,
         random: webCryptoRandom,
@@ -69,14 +64,14 @@ function cluster(): Cluster {
   };
 }
 
-async function started(c: Cluster, count: number): Promise<PgNotifyHub[]> {
+async function started(c: Cluster, count: number): Promise<NotifyHub[]> {
   const hubs = Array.from({ length: count }, () => c.hub().hub);
   for (const hub of hubs) await hub.start();
   await flushNotifications();
   return hubs;
 }
 
-function handlers(hub: PgNotifyHub): {
+function handlers(hub: NotifyHub): {
   ack: Mock<ClusterHandlers['ack']>;
   lost: Mock<ClusterHandlers['lost']>;
 } {
@@ -85,7 +80,7 @@ function handlers(hub: PgNotifyHub): {
   return bound;
 }
 
-describe('PgNotifyHub', () => {
+describe('NotifyHub', () => {
   it('shows a device attached on one replica on the other and forgets it on detach', async () => {
     const c = cluster();
     const [a, b] = await started(c, 2);
@@ -512,7 +507,7 @@ const hello = (kind: 'agent' | 'phone') =>
     client: { kind, version: '0.0.0' },
   });
 
-function replica(c: Cluster): { hub: PgNotifyHub; router: RelayRouter } {
+function replica(c: Cluster): { hub: NotifyHub; router: RelayRouter } {
   const { hub } = c.hub();
   const records: DeviceRecord[] = [];
   const directory = {
@@ -536,7 +531,7 @@ function replica(c: Cluster): { hub: PgNotifyHub; router: RelayRouter } {
   return { hub, router };
 }
 
-describe('RelayRouter over PgNotifyHub', () => {
+describe('RelayRouter over NotifyHub', () => {
   it('publishes one bye and no per-device off when draining a replica', async () => {
     const c = cluster();
     const { hub, router } = replica(c);

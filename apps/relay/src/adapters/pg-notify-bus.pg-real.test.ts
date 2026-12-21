@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { systemClock } from './system-clock.js';
 import { systemTimer } from './system-timer.js';
-import { PgNotifyHub } from '../core/pg-notify-hub.js';
+import { NotifyHub } from '../core/notify-hub.js';
 import type { DeviceIdentity } from '../ports/device-directory.js';
 import type { HubConnection } from '../ports/hub.js';
 import { createPgNotifyBus } from './pg-notify-bus.js';
@@ -26,12 +26,12 @@ async function until(condition: () => boolean): Promise<void> {
   expect(condition()).toBe(true);
 }
 
-describe.skipIf(url === undefined)('PgNotifyHub on real Postgres', () => {
+describe.skipIf(url === undefined)('NotifyHub on real Postgres', () => {
   it('shares a device and delivers a chunked frame between two replicas', async () => {
     const logs = createMemoryDestination();
     const logger = createLogger({ level: 'info', destination: logs });
     const hub = () =>
-      new PgNotifyHub({
+      new NotifyHub({
         clock: systemClock,
         timer: systemTimer,
         random: webCryptoRandom,

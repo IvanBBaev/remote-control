@@ -1,6 +1,5 @@
 import { toHex, type Clock, type Random } from '@remote-control/protocol';
 import type { Logger } from 'pino';
-import { z } from 'zod';
 
 import type { DeviceIdentity, DeviceKind } from '../ports/device-directory.js';
 import type {
@@ -12,68 +11,21 @@ import type {
 } from '../ports/hub.js';
 import type { Notification, NotifyBus } from '../ports/notify-bus.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
-import { CloseCode, MAX_FRAME_BYTES } from './hub-limits.js';
+import { CloseCode } from './hub-limits.js';
+import {
+  ACK_IDS_PER_MESSAGE,
+  HUB_CHANNEL,
+  HubWire,
+  decodeMessage,
+  type Message,
+} from './hub-wire.js';
 import { LocalHub, MAX_PRESENCE_ENTRIES } from './local-hub.js';
 
-/** The channel every replica listens on; each also listens on `<base>_<replica id>`. */
-export const HUB_CHANNEL = 'rc_hub';
 /** How often a replica announces itself. */
 export const HUB_HEARTBEAT_MS = 5_000;
 /** A replica silent this long is gone: its devices are dropped and reported offline. */
 export const HUB_REPLICA_TIMEOUT_MS = 15_000;
-/** Largest notification payload sent; Postgres refuses 8000 bytes and more (03 F24). */
-export const MAX_NOTIFY_BYTES = 7_900;
-/** Base64 characters per chunk of a frame that does not fit one notification. */
-const CHUNK_CHARS = 7_000;
-const MAX_CHUNKS = Math.ceil((4 * Math.ceil(MAX_FRAME_BYTES / 3)) / CHUNK_CHARS);
-/** Ack ids per notification (ids are UUIDs, ~40 bytes each as JSON). */
-const ACK_IDS_PER_MESSAGE = 128;
-/** Partly received frames kept at once; the oldest is dropped beyond this. */
-const MAX_PARTIAL_FRAMES = 64;
-
 const displacedKey = (userId: string, deviceId: string) => `${userId}:${deviceId}`;
-
-const identityFields = { u: z.string(), d: z.string() };
-const Message = z.discriminatedUnion('t', [
-  /**
-   * A replica started or re-listened: the others drop what they knew of its devices (its
-   * `on`s follow in the same transaction) and reply with their own.
-   */
-  z.object({ t: z.literal('hello'), r: z.string() }),
-  z.object({ t: z.literal('hb'), r: z.string() }),
-  /** The replica is shutting down; its devices reconnect elsewhere. */
-  z.object({ t: z.literal('bye'), r: z.string() }),
-  /** `a`: when the socket attached (relay clock); the later attach of a device wins. */
-  z.object({
-    t: z.literal('on'),
-    r: z.string(),
-    ...identityFields,
-    k: z.enum(['phone', 'agent']),
-    a: z.number().optional(),
-  }),
-  z.object({ t: z.literal('off'), r: z.string(), ...identityFields }),
-  /** A frame for a device of the receiving replica: whole (`x`) or one chunk of it. */
-  z.object({
-    t: z.literal('tx'),
-    r: z.string(),
-    ...identityFields,
-    x: z.string(),
-    c: z.number().int().optional(),
-    i: z.number().int().optional(),
-    n: z.number().int().optional(),
-  }),
-  z.object({
-    t: z.literal('close'),
-    r: z.string(),
-    ...identityFields,
-    code: z.number().int(),
-    why: z.string(),
-    /** The attach time of the socket aimed at: a socket attached at another time stays. */
-    a: z.number().optional(),
-  }),
-  z.object({ t: z.literal('ack'), r: z.string(), ...identityFields, ids: z.array(z.string()) }),
-]);
-type Message = z.infer<typeof Message>;
 
 interface RemoteDevice {
   readonly replica: string;
@@ -88,12 +40,7 @@ interface RemoteDevice {
 const newer = (at: number, replica: string, otherAt: number, other: string) =>
   at > otherAt || (at === otherAt && replica > other);
 
-interface PartialFrame {
-  readonly parts: string[];
-  received: number;
-}
-
-export interface PgNotifyHubDeps {
+export interface NotifyHubDeps {
   readonly clock: Clock;
   readonly timer: Timer;
   readonly random: Random;
@@ -110,7 +57,7 @@ export interface PgNotifyHubDeps {
  * Frames pass through Postgres' transient notification queue only — never a table (D4).
  * Heartbeats expire a replica that died without saying goodbye.
  */
-export class PgNotifyHub implements HubPort, HubCluster {
+export class NotifyHub implements HubPort, HubCluster {
   readonly replicaId: string;
   readonly cluster: HubCluster = this;
   readonly #local: LocalHub;
@@ -119,7 +66,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
   /** Other replicas → when they were last heard from (relay clock). */
   readonly #replicas = new Map<string, number>();
   readonly #changedAt = new Map<string, number>();
-  readonly #partial = new Map<string, PartialFrame>();
+  readonly #wire: HubWire;
   /**
    * Local sockets of devices that moved to another replica, until that replica's
    * `close` (the supersede) reaches them or they detach on their own. A heartbeat closes
@@ -130,13 +77,13 @@ export class PgNotifyHub implements HubPort, HubCluster {
   readonly #attachedAt = new WeakMap<HubConnection, number>();
   #handlers: ClusterHandlers | undefined;
   #heartbeat: TimerHandle | undefined;
-  #chunkSeq = 0;
   #stopped = false;
   /** A notification was lost: the next heartbeat announces this replica's devices again. */
   #announceDue = false;
 
-  constructor(private readonly deps: PgNotifyHubDeps) {
+  constructor(private readonly deps: NotifyHubDeps) {
     this.replicaId = toHex(deps.random.bytes(8));
+    this.#wire = new HubWire(this.replicaId);
     // The cap spans replicas, so this hub checks it; the local part never refuses.
     this.#local = new LocalHub(deps.clock, Number.POSITIVE_INFINITY);
   }
@@ -145,7 +92,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
   async start(): Promise<void> {
     this.deps.bus.onReconnect(() => this.#resync());
     await this.deps.bus.listen(
-      [HUB_CHANNEL, this.#channelOf(this.replicaId)],
+      [HUB_CHANNEL, this.#wire.channelOf(this.replicaId)],
       (_channel, payload) => this.#receive(payload),
     );
     this.#announce();
@@ -158,7 +105,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
     this.#stopped = true;
     this.#heartbeat?.cancel();
     try {
-      await this.deps.bus.publish([this.#broadcast({ t: 'bye', r: this.replicaId })]);
+      await this.deps.bus.publish([this.#wire.broadcast({ t: 'bye', r: this.replicaId })]);
     } catch (error) {
       this.#publishFailed(error);
     }
@@ -179,7 +126,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
     const after = remote?.attachedAt === undefined ? 0 : remote.attachedAt + 1;
     this.#attachedAt.set(connection, Math.max(this.deps.clock.now(), after));
     if (remote !== undefined) this.#forgetRemote(userId, deviceId);
-    this.#publish([this.#broadcast(this.#on(connection))]);
+    this.#publish([this.#wire.broadcast(this.#on(connection))]);
     return { ok: true, superseded: local ?? remote?.connection };
   }
 
@@ -189,7 +136,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
     if (this.#displaced.get(key)?.connection === connection) this.#displaced.delete(key);
     if (!this.#local.detach(connection)) return false;
     if (reason === 'drain') return true;
-    this.#publish([this.#broadcast({ t: 'off', r: this.replicaId, u: userId, d: deviceId })]);
+    this.#publish([this.#wire.broadcast({ t: 'off', r: this.replicaId, u: userId, d: deviceId })]);
     return true;
   }
 
@@ -241,7 +188,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
     const messages: Notification[] = [];
     for (let at = 0; at < ids.length; at += ACK_IDS_PER_MESSAGE) {
       messages.push(
-        this.#broadcast({
+        this.#wire.broadcast({
           t: 'ack',
           r: this.replicaId,
           u: userId,
@@ -263,7 +210,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
   #receive(payload: string): void {
     let message: Message;
     try {
-      message = Message.parse(JSON.parse(payload));
+      message = decodeMessage(payload);
     } catch {
       this.deps.logger.warn({ event: 'hub_message_invalid' }, 'malformed hub notification');
       return;
@@ -332,8 +279,8 @@ export class PgNotifyHub implements HubPort, HubCluster {
     if (local !== undefined && at !== undefined && localAt !== undefined) {
       if (newer(localAt, this.replicaId, at, replica)) {
         this.#publish([
-          this.#direct(replica, this.#on(local)),
-          this.#direct(replica, {
+          this.#wire.direct(replica, this.#on(local)),
+          this.#wire.direct(replica, {
             t: 'close',
             r: this.replicaId,
             u: userId,
@@ -379,35 +326,8 @@ export class PgNotifyHub implements HubPort, HubCluster {
   }
 
   #frame(message: Extract<Message, { t: 'tx' }>): void {
-    let text = message.x;
-    if (message.c !== undefined || message.i !== undefined || message.n !== undefined) {
-      const { i: index, n: total } = message;
-      if (
-        message.c === undefined ||
-        index === undefined ||
-        total === undefined ||
-        index < 0 ||
-        index >= total ||
-        total > MAX_CHUNKS ||
-        message.x.length > CHUNK_CHARS
-      )
-        return;
-      const key = JSON.stringify([message.r, message.c, message.u, message.d]);
-      let partial = this.#partial.get(key);
-      if (partial === undefined) {
-        if (this.#partial.size >= MAX_PARTIAL_FRAMES) {
-          this.#partial.delete(this.#partial.keys().next().value as string);
-        }
-        partial = { parts: new Array<string>(total), received: 0 };
-        this.#partial.set(key, partial);
-      }
-      if (partial.parts.length !== total) return;
-      if (partial.parts[index] === undefined) partial.received += 1;
-      partial.parts[index] = message.x;
-      if (partial.received < total) return;
-      this.#partial.delete(key);
-      text = Buffer.from(partial.parts.join(''), 'base64').toString('utf8');
-    }
+    const text = this.#wire.decodeFrame(message);
+    if (text === undefined) return;
     // A device that left meanwhile misses the frame; its sender re-sends unacked ones (D4).
     this.#local.connection(message.u, message.d)?.send(text);
   }
@@ -420,14 +340,14 @@ export class PgNotifyHub implements HubPort, HubCluster {
       identity,
       send: (text) => {
         if (this.#stopped) return false;
-        this.#publish(this.#frameNotifications(replica, target, text));
+        this.#publish(this.#wire.frameNotifications(replica, target, text));
         return true;
       },
       close: (code, reason) => {
         this.#publish([
           // A supersede names the attach it ends, so it never reaches a later socket of the
           // device. Any other close (a revoke) ends whichever socket the device has.
-          this.#direct(replica, {
+          this.#wire.direct(replica, {
             t: 'close',
             r: this.replicaId,
             ...target,
@@ -440,31 +360,11 @@ export class PgNotifyHub implements HubPort, HubCluster {
     };
   }
 
-  #frameNotifications(
-    replica: string,
-    target: { readonly u: string; readonly d: string },
-    text: string,
-  ): Notification[] {
-    const whole = this.#direct(replica, { t: 'tx', r: this.replicaId, ...target, x: text });
-    if (Buffer.byteLength(whole.payload) <= MAX_NOTIFY_BYTES) return [whole];
-    const encoded = Buffer.from(text, 'utf8').toString('base64');
-    const total = Math.ceil(encoded.length / CHUNK_CHARS);
-    const c = (this.#chunkSeq += 1);
-    const chunks: Notification[] = [];
-    for (let i = 0; i < total; i += 1) {
-      const x = encoded.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS);
-      chunks.push(
-        this.#direct(replica, { t: 'tx', r: this.replicaId, ...target, x, c, i, n: total }),
-      );
-    }
-    return chunks;
-  }
-
   /** Answers a `hello`: this replica's devices, on the asking replica's channel. */
   #announceTo(replica: string): void {
     const messages = this.#local
       .all()
-      .map((connection) => this.#direct(replica, this.#on(connection)));
+      .map((connection) => this.#wire.direct(replica, this.#on(connection)));
     if (messages.length > 0) this.#publish(messages);
   }
 
@@ -474,7 +374,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
    */
   #announce(replica?: string): void {
     const to = (message: Message) =>
-      replica === undefined ? this.#broadcast(message) : this.#direct(replica, message);
+      replica === undefined ? this.#wire.broadcast(message) : this.#wire.direct(replica, message);
     this.#publish([
       to({ t: 'hello', r: this.replicaId }),
       ...this.#local.all().map((connection) => to(this.#on(connection))),
@@ -488,7 +388,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
    */
   #resync(): void {
     if (this.#stopped) return;
-    this.#partial.clear();
+    this.#wire.clear();
     for (const [userId, devices] of [...this.#remote]) {
       for (const deviceId of [...devices.keys()]) this.#forgetRemote(userId, deviceId);
     }
@@ -515,7 +415,7 @@ export class PgNotifyHub implements HubPort, HubCluster {
         this.#announceDue = false;
         this.#announce();
       } else {
-        this.#publish([this.#broadcast({ t: 'hb', r: this.replicaId })]);
+        this.#publish([this.#wire.broadcast({ t: 'hb', r: this.replicaId })]);
       }
       const now = this.deps.clock.now();
       for (const [replica, heardAt] of this.#replicas) {
@@ -550,18 +450,6 @@ export class PgNotifyHub implements HubPort, HubCluster {
     if (devices?.delete(deviceId) !== true) return;
     if (devices.size === 0) this.#remote.delete(userId);
     this.#touch(deviceId);
-  }
-
-  #channelOf(replica: string): string {
-    return `${HUB_CHANNEL}_${replica}`;
-  }
-
-  #broadcast(message: Message): Notification {
-    return { channel: HUB_CHANNEL, payload: JSON.stringify(message) };
-  }
-
-  #direct(replica: string, message: Message): Notification {
-    return { channel: this.#channelOf(replica), payload: JSON.stringify(message) };
   }
 
   #publish(notifications: readonly Notification[]): void {

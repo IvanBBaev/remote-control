@@ -26,7 +26,7 @@ import {
   mintInvites,
   MIGRATIONS_DIR,
   PairingService,
-  PgNotifyHub,
+  NotifyHub,
   PushNotifier,
   RelayRouter,
   RevocationService,
@@ -63,7 +63,7 @@ export interface StartRelayOptions {
    */
   readonly authLimits?: Partial<AuthRateLimits>;
   /**
-   * `pg`: the hub is a `PgNotifyHub` on this relay's PGlite (ADR 0012), so a second relay
+   * `pg`: the hub is a `NotifyHub` on this relay's PGlite (ADR 0012), so a second relay
    * started with {@link replicaOf} shares its devices. Default `local`.
    */
   readonly hub?: 'local' | 'pg';
@@ -153,7 +153,7 @@ export async function startRelay(options: StartRelayOptions): Promise<HarnessRel
   const subscriptions = createDrizzlePushSubscriptionStore(db.orm);
   const pgHub =
     options.hub === 'pg' || shared !== undefined
-      ? new PgNotifyHub({
+      ? new NotifyHub({
           clock,
           timer: clock,
           random,
