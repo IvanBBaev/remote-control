@@ -83,7 +83,7 @@ what a stranger or the first production deploy would hit.
 | RV-QA-08 | Encoding-aware leak search, HTTP/WS egress sources; J11 joins the gate | 07 F5 | — | M | — | done 3e0eadb |
 | RV-QA-09 | One invariant map + a test that keeps it honest (absorbs RV-RLY-10, RV-AGT-11) | 07, 02, 03 | — | S | — | todo |
 | RV-QA-11 | WebKit smoke sends a Deny and a question answer | 07 | — | S | — | todo |
-| RV-QA-13 | e2e hygiene: private ports, relay health check, bounded SW loops, flaky report | 07 | — | S | — | doing — review/rv-qa-13 |
+| RV-QA-13 | e2e hygiene: private ports, relay health check, bounded SW loops, flaky report | 07 | — | S | — | done cbae9cf |
 
 ## Phase B — before M4-08 (TestFlight)
 Without these the native app cannot sign in on a release build, loses decisions after a
