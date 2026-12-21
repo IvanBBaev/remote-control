@@ -1,6 +1,7 @@
 import { toBase64 } from '@remote-control/phone-core/realtime/envelope';
 import type { RelayApi } from '@remote-control/phone-core/auth/relay-api';
 import { router } from 'expo-router';
+import { Alert } from 'react-native';
 import { create } from 'zustand';
 
 import {
@@ -11,11 +12,12 @@ import {
   saveSharedNotificationKeys,
 } from '../adapters/notifications';
 import { createSecureKeyStore } from '../adapters/secure-key-store';
-import { systemNow } from '../adapters/system-clock';
+import { systemNow, systemTimer } from '../adapters/system-clock';
 import { systemRandom } from '../adapters/system-random';
 import {
   apnsEnvironment,
-  type NotificationIntent,
+  expireIntents,
+  type QueuedIntent,
   rawNotificationKey,
   resolveIntent,
 } from '../core/notifications';
@@ -26,8 +28,8 @@ export type PushStatus = 'off' | 'on' | 'denied' | 'failed';
 
 export const usePush = create<{ readonly status: PushStatus }>()(() => ({ status: 'off' }));
 
-/** An intent waits this long for its session to arrive over the live connection. */
-const INTENT_TTL_MS = 30_000;
+/** Give legacy pushes without an expiry time to reconnect, then discard them. */
+const MISSING_EXPIRY_MS = 120_000;
 
 async function registerToken(relay: RelayApi): Promise<void> {
   const token = await apnsDeviceToken();
@@ -64,20 +66,32 @@ export function startPushSync(): () => void {
 
   let relay: RelayApi | undefined;
   let paired = '';
-  let queued: { readonly intent: NotificationIntent; readonly until: number }[] = [];
+  let queued: QueuedIntent[] = [];
+  let expiry: ReturnType<typeof systemTimer.after> | undefined;
 
   const drain = () => {
+    if (queued.length === 0) return;
+    expiry?.cancel();
     const { sessions, sample, decide } = useInbox.getState();
     const now = systemNow();
-    queued = queued.filter(({ until }) => until > now);
-    if (sample || queued.length === 0) return;
-    queued = queued.filter(({ intent }) => {
-      const outcome = resolveIntent(sessions, intent);
-      if (outcome === undefined) return true;
-      if (outcome.kind === 'decide') decide(outcome.input);
+    const { pending, expired } = expireIntents(queued, now, sample ? [] : sessions);
+    queued = [];
+    for (const intent of expired) {
+      if (intent.action === 'review') continue;
+      const label = { allow: 'Allow', deny: 'Deny', reply: 'Reply' }[intent.action];
+      Alert.alert(label + ' was not sent', 'The request expired before it could be sent.');
+    }
+    for (const entry of pending) {
+      const outcome = sample ? undefined : resolveIntent(sessions, entry.intent);
+      if (outcome === undefined) queued.push(entry);
+      else if (outcome.kind === 'decide') decide(outcome.input);
       else router.push(`/session/${outcome.sessionId}`);
-      return false;
-    });
+    }
+    if (queued.length > 0) {
+      // Wake even when there are no new store events. Bound the native timer delay.
+      const next = queued.reduce((min, item) => Math.min(min, item.until - now), 2_147_483_647);
+      expiry = systemTimer.after(next, drain);
+    }
   };
 
   const sync = () => {
@@ -99,12 +113,13 @@ export function startPushSync(): () => void {
   };
 
   const stopIntents = onNotificationIntent((intent) => {
-    queued.push({ intent, until: systemNow() + INTENT_TTL_MS });
+    queued.push({ intent, until: intent.expiresAt ?? systemNow() + MISSING_EXPIRY_MS });
     drain();
   });
   sync();
   const unsubscribe = useInbox.subscribe(sync);
   return () => {
+    expiry?.cancel();
     unsubscribe();
     stopIntents();
   };

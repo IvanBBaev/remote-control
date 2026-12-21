@@ -76,6 +76,8 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
 export interface NotificationIntent {
   readonly requestId: string;
   readonly action: 'allow' | 'deny' | 'review' | 'reply';
+  /** Absolute request expiry from the push metadata, in epoch milliseconds. */
+  readonly expiresAt?: number;
   /** The typed text of a Reply. */
   readonly text?: string;
 }
@@ -119,9 +121,45 @@ export function notificationIntent(
   const action = ACTIONS[actionIdentifier];
   const requestId = notificationRequestId(payload);
   if (action === undefined || requestId === undefined) return undefined;
-  if (action !== 'reply') return { requestId, action };
+  const exp = record(record(payload)?.rc)?.exp;
+  const intent: NotificationIntent = {
+    requestId,
+    action,
+    ...(exp == null
+      ? {}
+      : { expiresAt: typeof exp === 'number' && Number.isSafeInteger(exp) ? exp : 0 }),
+  };
+  if (action !== 'reply') return intent;
   const text = userText?.trim();
-  return text ? { requestId, action, text } : undefined;
+  return text ? { ...intent, text } : undefined;
+}
+
+export interface QueuedIntent {
+  readonly intent: NotificationIntent;
+  readonly until: number;
+}
+
+/** Never send an expired action, even if the socket opens on the same tick. */
+export function expireIntents(
+  queue: readonly QueuedIntent[],
+  now: number,
+  sessions: readonly AgentSession[],
+) {
+  const pending: QueuedIntent[] = [];
+  const expired: NotificationIntent[] = [];
+  for (const entry of queue) {
+    const { requestId } = entry.intent;
+    const stale =
+      entry.until <= now ||
+      sessions.some(
+        ({ approval, question }) =>
+          (approval?.requestId === requestId && approval.expiresAt <= now) ||
+          (question?.requestId === requestId && question.expiresAt <= now),
+      );
+    if (stale) expired.push(entry.intent);
+    else pending.push(entry);
+  }
+  return { pending, expired };
 }
 
 /** What the app does with an intent once its sessions are known. */

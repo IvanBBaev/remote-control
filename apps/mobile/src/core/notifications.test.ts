@@ -15,6 +15,7 @@ import {
   apnsEnvironment,
   DEFAULT_ACTION,
   DENY_ACTION,
+  expireIntents,
   NOTICE_CATEGORY,
   NOTIFICATION_CATEGORIES,
   notificationIntent,
@@ -78,6 +79,38 @@ describe('notificationRequestId', () => {
 });
 
 describe('notificationIntent', () => {
+  it('keeps the original expiry when the extension supplies the request id', () => {
+    const payload = { body: { request: 'r' }, rc: { rid: 'envelope', exp: 90_000 } };
+    expect(notificationIntent(ALLOW_ACTION, payload)).toEqual({
+      requestId: 'r',
+      action: 'allow',
+      expiresAt: 90_000,
+    });
+    expect(notificationIntent(REPLY_ACTION, payload, 'yes')?.expiresAt).toBe(90_000);
+    for (const exp of ['late', Infinity]) {
+      expect(notificationIntent(DENY_ACTION, { rc: { rid: 'r', exp } })?.expiresAt).toBe(0);
+    }
+    expect(
+      notificationIntent(REVIEW_ACTION, { body: { request: 'r' } })?.expiresAt,
+    ).toBeUndefined();
+  });
+
+  it('reports expired intents instead of dropping them', () => {
+    const allow = { requestId: 'r-api-1', action: 'allow' } as const;
+    const deny = { requestId: 'r-web-1', action: 'deny' } as const;
+    const waiting = { intent: deny, until: 90_000 };
+    expect(expireIntents([{ intent: allow, until: 60_000 }, waiting], 60_000, [])).toEqual({
+      expired: [allow],
+      pending: [waiting],
+    });
+    const queue = [allow, deny].map((intent) => ({ intent, until: 1_000_000 }));
+    expect(expireIntents(queue, 0, sessions).pending).toEqual(queue);
+    expect(expireIntents(queue, 600_000, sessions)).toEqual({
+      expired: [allow, deny],
+      pending: [],
+    });
+  });
+
   it('maps the buttons and a tap', () => {
     expect(notificationIntent(ALLOW_ACTION, push('r'))).toEqual({
       requestId: 'r',
