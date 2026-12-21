@@ -21,6 +21,14 @@ class MemoryFileSystem implements FileSystem {
   readonly files = new Map<string, Uint8Array>();
   readonly dirs = new Set<string>();
 
+  listFiles(directory: string): Promise<readonly string[]> {
+    return Promise.resolve(
+      [...this.files.keys()]
+        .filter((path) => win32.dirname(path) === directory)
+        .map((path) => win32.basename(path)),
+    );
+  }
+
   readText(path: string): Promise<string | undefined> {
     const bytes = this.files.get(path);
     return Promise.resolve(bytes === undefined ? undefined : new TextDecoder().decode(bytes));

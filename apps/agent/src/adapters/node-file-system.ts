@@ -1,6 +1,7 @@
 import {
   chmod,
   mkdir,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -58,6 +59,10 @@ export function createNodeFileSystem(random: Random): FileSystem {
   }
 
   return {
+    async listFiles(directory) {
+      const entries = await readdir(directory, { withFileTypes: true });
+      return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    },
     async readText(path) {
       try {
         return await readFile(path, 'utf8');

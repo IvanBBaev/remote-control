@@ -256,6 +256,39 @@ describe('hooks installer', () => {
     }
   });
 
+  it('keeps only the three newest backups', async () => {
+    await writeSettings(FIXTURE);
+    const unrelated = [
+      join(settingsDir, 'hooks.json.backup-2025-01-01T00-00-00-000Z'),
+      settingsPath + '.backup-manual',
+      settingsPath + '.backup-2027-01-01T00-00-00-000Z',
+      settingsPath + '.backup-2025-01-01T00-00-00-000Z.saved',
+    ];
+    for (const path of unrelated) await writeFile(path, 'keep');
+    const directory = settingsPath + '.backup-2025-02-01T00-00-00-000Z';
+    await mkdir(directory);
+    const backups: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const current = installer(1800, NOW + i);
+      const previous = await readFile(settingsPath, 'utf8');
+      const change = i % 2 === 0 ? await current.install() : await current.remove();
+      expect(await readFile(change.backupPath!, 'utf8')).toBe(previous);
+      backups.push(change.backupPath!);
+    }
+    const names = (await readdir(settingsDir)).map((name) => join(settingsDir, name));
+    expect(names.sort()).toEqual(
+      [settingsPath, directory, ...unrelated, ...backups.slice(-3)].sort(),
+    );
+  });
+
+  posixOnly('leaves symlinks with backup names untouched', async () => {
+    await writeSettings(FIXTURE);
+    const link = settingsPath + '.backup-2025-01-01T00-00-00-000Z';
+    await symlink(settingsPath, link);
+    for (let i = 0; i < 4; i++) await installer(1800 + i, NOW + i).install();
+    expect(await readFile(link, 'utf8')).toBe(await readFile(settingsPath, 'utf8'));
+  });
+
   it('creates a missing settings file without a backup', async () => {
     const result = await installer().install();
     expect(result).toMatchObject({ changed: true });

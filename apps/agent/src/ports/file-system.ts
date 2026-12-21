@@ -1,5 +1,7 @@
 /** File access used by the stores. The Node adapter is `adapters/node-file-system.ts`. */
 export interface FileSystem {
+  /** Names of regular files directly in this directory, excluding symbolic links. */
+  listFiles(directory: string): Promise<readonly string[]>;
   /** File contents as UTF-8, or `undefined` when the file does not exist. */
   readText(path: string): Promise<string | undefined>;
   /**

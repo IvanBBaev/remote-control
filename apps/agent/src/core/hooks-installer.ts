@@ -66,6 +66,8 @@ export const CODEX_HOOKS_FILE = 'hooks.json';
 export const HOOK_SCRIPT_FILE = 'hook.cjs';
 export const SETTINGS_FILE = 'settings.json';
 const SETTINGS_FILE_MODE = 0o600;
+const BACKUPS_TO_KEEP = 3;
+const BACKUP_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 const DIR_MODE = 0o700;
 
 /** One hook entry the installer manages. */
@@ -377,10 +379,8 @@ export interface HooksStatus {
 export function createHooksInstaller(options: HooksInstallerOptions) {
   const { fs, paths } = options;
   const agent = options.agent ?? 'claude-code';
-  const settingsPath = paths.join(
-    options.settingsDir,
-    agent === 'codex' ? CODEX_HOOKS_FILE : SETTINGS_FILE,
-  );
+  const settingsFile = agent === 'codex' ? CODEX_HOOKS_FILE : SETTINGS_FILE;
+  const settingsPath = paths.join(options.settingsDir, settingsFile);
   const scriptPath = paths.join(options.dataDir, HOOK_SCRIPT_FILE);
   const specs =
     agent === 'codex'
@@ -391,6 +391,24 @@ export function createHooksInstaller(options: HooksInstallerOptions) {
   const timeoutScale = agent === 'gemini' ? GEMINI_TIMEOUT_SCALE : 1;
   const commandFor = (spec: HookSpec): string =>
     hookCommand(options.execPath, scriptPath, spec.timeout, agent);
+
+  async function pruneBackups(current: string): Promise<void> {
+    const prefix = settingsFile + '.backup-';
+    const names = await fs.listFiles(options.settingsDir);
+    // ISO stamps sort chronologically. Never prune the current or a concurrent newer backup.
+    const backups = names
+      .filter(
+        (name) =>
+          name.startsWith(prefix) &&
+          BACKUP_STAMP.test(name.slice(prefix.length)) &&
+          paths.join(options.settingsDir, name) <= current,
+      )
+      .sort()
+      .reverse();
+    for (const name of backups.slice(BACKUPS_TO_KEEP)) {
+      await fs.remove(paths.join(options.settingsDir, name));
+    }
+  }
 
   /** Writes through a symlinked `settings.json` to its target, keeping its mode. */
   async function writeSettings(
@@ -407,6 +425,10 @@ export function createHooksInstaller(options: HooksInstallerOptions) {
     }
     const mode = (await fs.permissions(target)) ?? SETTINGS_FILE_MODE;
     await fs.writeTextAtomic(target, next, mode);
+    if (backupPath !== undefined) {
+      // Settings are already committed. Retry cleanup on the next change if a file is busy.
+      await pruneBackups(backupPath).catch(() => undefined);
+    }
     return backupPath;
   }
 
