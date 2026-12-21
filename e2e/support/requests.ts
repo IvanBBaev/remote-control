@@ -21,6 +21,16 @@ export async function openRequest(
 ): Promise<{ answer: Promise<HookResult> }> {
   await page.goto('/sessions');
   await expect(title(page)).toHaveText('Sessions');
+  return openConnectedRequest(page, agent, hook, body);
+}
+
+/** Keep an established connection when testing delivery to a live phone. */
+export async function openConnectedRequest(
+  page: Page,
+  agent: ControlAgent,
+  hook: 'permission' | 'question',
+  body: Readonly<Record<string, unknown>>,
+): Promise<{ answer: Promise<HookResult> }> {
   const answer = agent.fire(hook, body);
   // The hook result is awaited by the spec; keep an early failure from going unhandled.
   answer.catch(() => undefined);

@@ -130,6 +130,12 @@ function entry(id: string | undefined): AgentEntry {
   return found;
 }
 
+// Only the loopback test server owns these synthetic WebKit credentials.
+const pendingAssertions = new Map<
+  string,
+  Awaited<ReturnType<typeof createPhone>>['authenticator']
+>();
+
 async function route(method: string, path: string, body: Body): Promise<unknown> {
   const [, resource, id, action] = path.split('/');
   if (method === 'POST' && resource === 'invite') return { code: await relay.mintInvite() };
@@ -138,7 +144,24 @@ async function route(method: string, path: string, body: Body): Promise<unknown>
   if (method === 'POST' && resource === 'accounts') {
     const phone = await createPhone({ relay, clock, name: 'WebKit' });
     await phone.register(await relay.mintInvite());
+    if (body['assertOnce'] === true) {
+      const session = phone.sessionCookie;
+      pendingAssertions.set(session, phone.authenticator);
+      // Discard unused fixtures when a test fails before reaching the prompt.
+      setTimeout(() => pendingAssertions.delete(session), 60_000).unref();
+    }
     return { sessionCookie: phone.sessionCookie };
+  }
+  if (method === 'POST' && resource === 'assert-once') {
+    const session = String(body['session']);
+    const authenticator = pendingAssertions.get(session);
+    if (!authenticator) throw new Error('No pending test assertion');
+    pendingAssertions.delete(session);
+    return authenticator.get({
+      challenge: String(body['challenge']),
+      rpId: relay.rpId,
+      userVerification: 'required',
+    });
   }
   if (resource === 'push') {
     if (method === 'POST' && id === 'subscribe') return relay.push.subscribe();

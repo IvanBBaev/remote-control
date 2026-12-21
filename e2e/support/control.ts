@@ -64,8 +64,10 @@ export interface ControlAgent {
 export const control = {
   mintInvite: async () => (await call<{ code: string }>('POST', '/invite')).code,
   /** Registers an account with a software passkey; resolves with its session cookie. */
-  createAccount: async () =>
-    (await call<{ sessionCookie: string }>('POST', '/accounts')).sessionCookie,
+  createAccount: async (assertOnce = false) =>
+    (await call<{ sessionCookie: string }>('POST', '/accounts', { assertOnce })).sessionCookie,
+  assertOnce: (session: string, challenge: string) =>
+    call<AuthenticationResponseJSON>('POST', '/assert-once', { session, challenge }),
   subscribePush: () => call<PushTarget>('POST', '/push/subscribe'),
   receivedPushes: () => call<ReceivedPush[]>('GET', '/push/received'),
   async startAgent(name: string, repositories: readonly string[] = []): Promise<ControlAgent> {
