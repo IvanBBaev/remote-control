@@ -120,8 +120,29 @@ describe('runCli', () => {
     };
   });
 
+  // A failed readiness assertion can skip the test's explicit abort. Join the
+  // daemon before removing its home, even while it is still publishing agent.json.
+  let stopDaemon: (() => Promise<void>) | undefined;
+  function startDaemon(start: (signal: AbortSignal) => Promise<number>) {
+    const controller = new AbortController();
+    const running = start(controller.signal);
+    // Observe startup errors immediately and surface them in teardown as well.
+    const settled = Promise.allSettled([running]);
+    stopDaemon = async () => {
+      controller.abort();
+      const [result] = await settled;
+      if (result.status === 'rejected') throw result.reason;
+    };
+    return { controller, running };
+  }
+
   afterEach(async () => {
-    await rm(base, { recursive: true, force: true });
+    try {
+      await stopDaemon?.();
+    } finally {
+      stopDaemon = undefined;
+      await rm(base, { recursive: true, force: true });
+    }
   });
 
   async function writeConfig(value: unknown): Promise<string> {
@@ -291,8 +312,7 @@ describe('runCli', () => {
       // The pairing lock is gone, so `run` may connect.
       await expect(stat(join(h.c.paths.data, 'pairing.lock'))).rejects.toThrow();
 
-      const controller = new AbortController();
-      const running = r.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => r.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       await waitFor(() => r.relay.online(r.relay.agent.id));
       const key = (await h.c.keyStore.readDeviceKey())!.keyPair;
@@ -435,8 +455,7 @@ describe('runCli', () => {
       await phone.pair(await r.code());
       expect(await pairing).toBe(EXIT_OK);
 
-      const controller = new AbortController();
-      const running = r.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => r.run(['run'], signal));
       await waitFor(() => r.relay.online(r.relay.agent.id));
       r.relay.deleteAccount();
       await vi.waitFor(() => expect(h.err()).toContain('the relay revoked this machine'));
@@ -477,8 +496,7 @@ describe('runCli', () => {
       await writeConfig({ relay: { url: RELAY_URL } });
       expect(await r.login()).toBe(EXIT_OK);
       await createPairingLock(h.c.fs, join(h.c.paths.data, 'pairing.lock'), r.time.clock).acquire();
-      const controller = new AbortController();
-      const running = r.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => r.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       await delay(20);
       expect(r.relay.attempts(r.relay.agent.id)).toBe(0);
@@ -636,8 +654,7 @@ describe('runCli', () => {
 
   describe('run', () => {
     posixOnly('writes a default config, creates the key, logs and stops on abort', async () => {
-      const controller = new AbortController();
-      const running = h.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => h.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       controller.abort();
       expect(await running).toBe(EXIT_OK);
@@ -676,6 +693,13 @@ describe('runCli', () => {
       expect(log).not.toContain(endpoint['token'] as string);
     });
 
+    it('joins startup writes when teardown runs before the ready message', async () => {
+      const { running } = startDaemon((signal) => h.run(['run'], signal));
+      await stopDaemon?.();
+      expect(await h.c.keyStore.readHookEndpoint()).toBeDefined();
+      await expect(running).resolves.toBe(EXIT_OK);
+    });
+
     it('returns at once when already aborted and keeps an existing config', async () => {
       await writeConfig({ repositories: [base] });
       const controller = new AbortController();
@@ -693,8 +717,7 @@ describe('runCli', () => {
 
     it('answers held hooks with {} on shutdown', async () => {
       await answerable();
-      const controller = new AbortController();
-      const running = h.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => h.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       const endpoint = JSON.parse(await readFile(join(h.c.paths.data, 'agent.json'), 'utf8')) as {
         port: number;
@@ -731,8 +754,7 @@ describe('runCli', () => {
           },
         },
       };
-      const controller = new AbortController();
-      const running = runCli(['run'], c, { signal: controller.signal });
+      const { controller, running } = startDaemon((signal) => runCli(['run'], c, { signal }));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       const endpoint = JSON.parse(await readFile(join(h.c.paths.data, 'agent.json'), 'utf8')) as {
         port: number;
@@ -767,8 +789,7 @@ describe('runCli', () => {
       ],
     ])('AC: hands a PermissionRequest back at once %s (RV-AGT-01)', async (_, arrange) => {
       await arrange();
-      const controller = new AbortController();
-      const running = h.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => h.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       const endpoint = JSON.parse(await readFile(join(h.c.paths.data, 'agent.json'), 'utf8')) as {
         port: number;
@@ -880,8 +901,7 @@ describe('runCli', () => {
 
     it('AC: a paused agent answers a held request at once with no decision', async () => {
       await answerable();
-      const controller = new AbortController();
-      const running = h.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => h.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       const { port, token } = JSON.parse(
         await readFile(join(h.c.paths.data, 'agent.json'), 'utf8'),
@@ -1109,8 +1129,7 @@ describe('runCli', () => {
       const repo = join(base, 'repo');
       await mkdir(repo);
       await writeConfig({ repositories: [repo] });
-      const controller = new AbortController();
-      const running = h.run(['run'], controller.signal);
+      const { controller, running } = startDaemon((signal) => h.run(['run'], signal));
       await vi.waitFor(() => expect(h.out()).toContain('press Ctrl-C to stop'));
       const endpoint = JSON.parse(await readFile(join(h.c.paths.data, 'agent.json'), 'utf8')) as {
         port: number;
