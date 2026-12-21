@@ -84,21 +84,32 @@ describe('npm package', () => {
     expect(pkg['bin']).toEqual({ remotectl: 'dist/cli.mjs' });
   });
 
-  it('packs only the bundles, the source map, the README and package.json', async () => {
-    const { stdout } = await run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-      cwd: PACKAGE_DIR,
-      shell: SHELL,
-    });
-    const [packed] = JSON.parse(stdout) as [{ files: PackFile[]; bundled: string[] }];
-    expect(packed.files.map((file) => file.path).sort()).toEqual([
-      'README.md',
-      'dist/cli.mjs',
-      'dist/cli.mjs.map',
-      'dist/hook.cjs',
-      'package.json',
-    ]);
-    expect(packed.bundled).toEqual([]);
-  });
+  // A cold npm.cmd on Windows can exceed the 20 s suite default. Bound npm itself
+  // so a hung dry run fails with its process error before Vitest gives up.
+  it(
+    'packs only the bundles, the source map, the README and package.json',
+    { timeout: 60_000 },
+    async () => {
+      const { stdout } = await run(
+        'npm',
+        ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline'],
+        {
+          cwd: PACKAGE_DIR,
+          shell: SHELL,
+          timeout: 45_000,
+        },
+      );
+      const [packed] = JSON.parse(stdout) as [{ files: PackFile[]; bundled: string[] }];
+      expect(packed.files.map((file) => file.path).sort()).toEqual([
+        'README.md',
+        'dist/cli.mjs',
+        'dist/cli.mjs.map',
+        'dist/hook.cjs',
+        'package.json',
+      ]);
+      expect(packed.bundled).toEqual([]);
+    },
+  );
 
   it('bundles everything except Node builtins and the optional Agent SDK peer', async () => {
     const code = await readFile(BUNDLE, 'utf8');
