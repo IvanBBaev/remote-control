@@ -56,7 +56,7 @@ what a stranger or the first production deploy would hit.
 | RV-AGT-03 | Unshowable request: immediate handoff, no doorbell | 03 | — | S | — | done dadbe4e |
 | RV-AGT-05 | Folder bound for follow-ups in plan-bound folders (+ ADR 0006 amendment) | 03 F5 | claude-surface | M | Q-AGT-3 | todo |
 | RV-AGT-06 | Service carries the config-dir env; SDK key warning | 03 | — | S | — | done db11341 |
-| RV-AGT-07 | Detect version-manager Node and a missing hook `execPath` | 03 | claude-surface | S | — | doing — review/rv-agt-07 |
+| RV-AGT-07 | Detect version-manager Node and a missing hook `execPath` | 03 | claude-surface | S | — | done adfadaa |
 | RV-AGT-08 | Agent-side relay heartbeat | 03 | — | S | — | done 9db0fce |
 | RV-AGT-10 | Spawn timeout for `--bg` and resume | 03 | claude-surface | S | — | todo |
 | RV-AGT-12 | Prune settings backups to 3 | 03 | claude-surface | S | — | todo |
