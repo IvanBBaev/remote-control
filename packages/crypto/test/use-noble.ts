@@ -6,6 +6,8 @@ import { beforeAll } from 'vitest';
 import { setCryptoBackend } from '../src/backend.js';
 import { nobleBackend } from '../src/backends/noble.js';
 
+// Select before collection so the vector suite reports the actual backend.
+setCryptoBackend(nobleBackend);
 const getRandomValues = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
 
 beforeAll(() => {
@@ -13,5 +15,4 @@ beforeAll(() => {
     configurable: true,
     value: { getRandomValues },
   });
-  setCryptoBackend(nobleBackend);
 });

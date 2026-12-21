@@ -28,6 +28,7 @@ import {
 const code = (expected: string) =>
   expect.objectContaining({ name: 'CryptoError', code: expected }) as unknown;
 
+const PROPERTY_OPTIONS = { timeout: 30_000 };
 const RUNS = { numRuns: 25 };
 
 function flipBit(bytes: Uint8Array, bit: number): Uint8Array {
@@ -37,7 +38,7 @@ function flipBit(bytes: Uint8Array, bit: number): Uint8Array {
   return out;
 }
 
-describe('replay (P2)', () => {
+describe('replay (P2)', PROPERTY_OPTIONS, () => {
   it('rejects a frame delivered twice and closes the session', async () => {
     const { phone, agent } = await kkSessions();
     const frame = await phone.encrypt(header(), Uint8Array.of(1, 2, 3));
@@ -47,7 +48,7 @@ describe('replay (P2)', () => {
   });
 });
 
-describe('reorder (P2)', () => {
+describe('reorder (P2)', PROPERTY_OPTIONS, () => {
   it('accepts only the order n, n+1, …; any other first frame is rejected', async () => {
     await fc.assert(
       fc.asyncProperty(fc.integer({ min: 1, max: 5 }), async (skip) => {
@@ -81,7 +82,7 @@ describe('reorder (P2)', () => {
   });
 });
 
-describe('truncation (P1)', () => {
+describe('truncation (P1)', PROPERTY_OPTIONS, () => {
   it('rejects any truncated or extended frame', async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -104,7 +105,7 @@ describe('truncation (P1)', () => {
   });
 });
 
-describe('cross-session (P3)', () => {
+describe('cross-session (P3)', PROPERTY_OPTIONS, () => {
   it('rejects a frame recorded under session S when replayed under S′ of the same peers', async () => {
     const phoneStatic = await staticKey(1);
     const agentStatic = await staticKey(2);
@@ -129,7 +130,7 @@ describe('cross-session (P3)', () => {
   });
 });
 
-describe('peer swap (P4)', () => {
+describe('peer swap (P4)', PROPERTY_OPTIONS, () => {
   const swaps: readonly [string, Partial<EnvelopeHeader>][] = [
     ['from/to swapped', { from: AGENT, to: PHONE }],
     ['re-addressed to another device', { to: OTHER }],
@@ -158,7 +159,7 @@ describe('peer swap (P4)', () => {
   });
 });
 
-describe('wrong PSK (P6)', () => {
+describe('wrong PSK (P6)', PROPERTY_OPTIONS, () => {
   it('aborts the pairing at message 1, before either static key is learned', async () => {
     await fc.assert(
       fc.asyncProperty(fc.uint8Array({ minLength: 32, maxLength: 32 }), async (psk) => {
@@ -184,7 +185,7 @@ describe('wrong PSK (P6)', () => {
   });
 });
 
-describe('wrong prologue', () => {
+describe('wrong prologue', PROPERTY_OPTIONS, () => {
   it('fails a KK handshake whose ends disagree on user or devices', async () => {
     const ids = fc.constantFrom(USER, PHONE, AGENT, OTHER);
     await fc.assert(
@@ -207,7 +208,7 @@ describe('wrong prologue', () => {
   });
 });
 
-describe('padding (P5)', () => {
+describe('padding (P5)', PROPERTY_OPTIONS, () => {
   it('gives equal frame lengths within one 256-byte bucket', async () => {
     const { phone } = await kkSessions();
     await fc.assert(
@@ -239,7 +240,7 @@ describe('padding (P5)', () => {
   });
 });
 
-describe('max frame', () => {
+describe('max frame', PROPERTY_OPTIONS, () => {
   it('sends the largest plaintext in one frame of at most 64 KiB', async () => {
     const { phone, agent } = await kkSessions();
     const plaintext = new Uint8Array(MAX_PLAINTEXT_BYTES).fill(7);
@@ -265,7 +266,7 @@ describe('max frame', () => {
   });
 });
 
-describe('nonce exhaustion', () => {
+describe('nonce exhaustion', PROPERTY_OPTIONS, () => {
   it('stops at the message limit and forces a re-handshake', async () => {
     const { phone, agent } = await kkSessions({ messageLimit: 3 });
     for (let i = 0; i < 3; i++) {
@@ -285,7 +286,7 @@ describe('nonce exhaustion', () => {
   });
 });
 
-describe('AAD tamper (P1)', () => {
+describe('AAD tamper (P1)', PROPERTY_OPTIONS, () => {
   it('rejects any single-bit change of the ciphertext', async () => {
     await fc.assert(
       fc.asyncProperty(fc.uint8Array({ maxLength: 300 }), fc.nat(), async (plaintext, bit) => {
@@ -330,7 +331,7 @@ describe('AAD tamper (P1)', () => {
   });
 });
 
-describe('revocation', () => {
+describe('revocation', PROPERTY_OPTIONS, () => {
   it('rejects a KK handshake from a phone whose static key is no longer trusted', async () => {
     const revokedPhone = await staticKey(1);
     const currentPhone = await staticKey(5);

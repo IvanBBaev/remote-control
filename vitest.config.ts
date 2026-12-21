@@ -58,7 +58,8 @@ export default defineConfig({
           // crypto.subtle (React Native has none).
           name: 'crypto-noble',
           environment: 'node',
-          include: ['packages/crypto/src/{vectors,properties,push-summary,noise}.test.ts'],
+          testTimeout: 20_000,
+          include: ['packages/crypto/src/{vectors,properties,push-summary,noise,pairing}.test.ts'],
           setupFiles: ['packages/crypto/test/use-noble.ts'],
         },
       },

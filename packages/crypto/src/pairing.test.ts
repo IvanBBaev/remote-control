@@ -11,6 +11,10 @@ import { MAX_PADDED_BYTES, pad, PADDING_BLOCK, unpad } from './session/padding.j
 import { pairingPrologue, sessionPrologue } from './session/prologue.js';
 import { AGENT, PHONE, staticKey, USER } from '../test/support.js';
 
+// Capture WebCrypto for the independent reference calculations before the noble
+// project's beforeAll removes it from the global available to the implementation.
+const referenceSubtle = globalThis.crypto.subtle;
+
 const code = (expected: string) =>
   expect.objectContaining({ name: 'CryptoError', code: expected }) as unknown;
 
@@ -39,7 +43,7 @@ describe('prologues (D3)', () => {
 // Independent reference: bit string of SHA-256, first 40 bits, RFC 4648 alphabet.
 async function referenceFingerprint(phone: Uint8Array, agent: Uint8Array): Promise<string> {
   const input = new Uint8Array([...phone, ...agent]);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+  const digest = new Uint8Array(await referenceSubtle.digest('SHA-256', input));
   const bits = Array.from(digest, (byte) => byte.toString(2).padStart(8, '0')).join('');
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let text = '';
@@ -90,8 +94,8 @@ describe('deriveNotificationKey (D5)', () => {
 
     // Recompute the key independently with WebCrypto's own HKDF.
     const dh = await x25519(agent.privateKey, phone.publicKey);
-    const ikm = await crypto.subtle.importKey('raw', dh, 'HKDF', false, ['deriveBits']);
-    const raw = await crypto.subtle.deriveBits(
+    const ikm = await referenceSubtle.importKey('raw', dh, 'HKDF', false, ['deriveBits']);
+    const raw = await referenceSubtle.deriveBits(
       { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: utf8(NOTIFICATION_KEY_INFO) },
       ikm,
       256,

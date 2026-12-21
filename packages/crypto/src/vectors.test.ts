@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import fixture from '../fixtures/noise-vectors.json' with { type: 'json' };
+import { cryptoBackend } from './backend.js';
 import { fromHex } from './bytes.js';
 import {
   HandshakeState,
@@ -208,7 +209,7 @@ async function regenerate(vector: Vector): Promise<
   };
 }
 
-describe('Noise vectors (fixtures/noise-vectors.json)', () => {
+describe(`Noise vectors (fixtures/noise-vectors.json) [${cryptoBackend().name}]`, () => {
   it('covers KK and XXpsk0 from more than one independent implementation', () => {
     const sources = (protocol: string): string[] =>
       vectors
