@@ -5,6 +5,7 @@ import {
   DECISION_TTL_SECONDS,
   decisionHash,
   encodeAnswerPayload,
+  HANDSHAKE_TAG,
   requestHash,
   toBase64Url,
 } from '@remote-control/protocol';
@@ -21,6 +22,7 @@ import {
   userCancelled,
 } from '../auth/test-credentials.js';
 import { pairingSecrets } from '../pairing/pairing-code.js';
+import { fromBase64 } from './envelope.js';
 import { PairingError, phoneNameFrom, relaySocketUrl } from './phone.js';
 import { PAIRING_TIMEOUT_MS } from './realtime-client.js';
 import { diffKey } from './realtime-store.js';
@@ -43,10 +45,6 @@ const signed = (decisionHash: unknown) => ({
     signature: expect.any(String) as unknown,
   },
 });
-
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-};
 
 async function setup(
   overrides: Partial<RelayApi> = {},
@@ -77,9 +75,39 @@ async function setup(
     await phone.connect(USER);
     sockets.last.open();
     sockets.last.helloOk(PHONE, timer.now(), []);
-    await settle();
+    await expect.poll(() => phone.realtime.getState().connection).toBe('open');
   };
-  return { timer, sockets, keyStore, passkeys, mocks, agent, phone, identity, online };
+  const waitForPairing = async () => {
+    await expect
+      .poll(() =>
+        sockets.last
+          .of('data')
+          .some(
+            (frame) =>
+              frame.to === AGENT &&
+              frame.cls === 'control' &&
+              fromBase64(frame.payload)[0] === HANDSHAKE_TAG.pairing,
+          ),
+      )
+      .toBe(true);
+  };
+  const acceptPairing = async (psk: Uint8Array) => {
+    await waitForPairing();
+    return agent.acceptPairing(sockets.last, psk, 'Studio Mac');
+  };
+  return {
+    waitForPairing,
+    acceptPairing,
+    timer,
+    sockets,
+    keyStore,
+    passkeys,
+    mocks,
+    agent,
+    phone,
+    identity,
+    online,
+  };
 }
 
 describe('phone service', () => {
@@ -147,11 +175,12 @@ describe('phone service', () => {
     t.phone.wake();
     // A wake while that attempt is still running does not start another.
     t.phone.wake();
-    await settle();
+    await expect.poll(() => bindPhone.mock.settledResults[1]?.type).toBe('rejected');
     expect(bindPhone).toHaveBeenCalledTimes(2);
+    expect(t.sockets.all).toHaveLength(0);
     t.phone.wake();
-    await settle();
-    expect(t.sockets.all).toHaveLength(1);
+    await expect.poll(() => t.sockets.all.length).toBe(1);
+    expect(bindPhone).toHaveBeenCalledTimes(3);
   });
 
   it('reconnects for another user and disconnects', async () => {
@@ -186,10 +215,7 @@ describe('phone service', () => {
     const { psk } = await pairingSecrets('0123456789AB');
     const [pending, agentSide] = await Promise.all([
       t.phone.pair(CODE.toLowerCase()),
-      (async () => {
-        await settle();
-        return t.agent.acceptPairing(t.sockets.last, psk, 'Studio Mac');
-      })(),
+      t.acceptPairing(psk),
     ]);
     // No passkey registered on this phone: the agent keeps relying on the relay's check.
     expect(agentSide).toEqual({ name: 'iPhone' });
@@ -208,11 +234,12 @@ describe('phone service', () => {
         pairedAt: t.timer.now(),
       },
     ]);
-    await settle();
-    expect(t.phone.realtime.getState().machines[AGENT]).toMatchObject({
-      name: 'Studio Mac',
-      session: 'handshaking',
-    });
+    await expect
+      .poll(() => t.phone.realtime.getState().machines[AGENT])
+      .toMatchObject({
+        name: 'Studio Mac',
+        session: 'handshaking',
+      });
   });
 
   it("hands the account's passkey public keys to the agent at pairing (M2-03)", async () => {
@@ -222,13 +249,7 @@ describe('phone service', () => {
     t.passkeys.add('another-account', { ...passkey, id: 'other' });
     await t.online();
     const { psk } = await pairingSecrets('0123456789AB');
-    const [, agentSide] = await Promise.all([
-      t.phone.pair(CODE),
-      (async () => {
-        await settle();
-        return t.agent.acceptPairing(t.sockets.last, psk, 'Studio Mac');
-      })(),
-    ]);
+    const [, agentSide] = await Promise.all([t.phone.pair(CODE), t.acceptPairing(psk)]);
     expect(agentSide).toEqual({ name: 'iPhone', passkeys: [passkey] });
   });
 
@@ -243,13 +264,7 @@ describe('phone service', () => {
     );
     await t.online();
     const { psk } = await pairingSecrets('0123456789AB');
-    const [, agentSide] = await Promise.all([
-      t.phone.pair(CODE),
-      (async () => {
-        await settle();
-        return t.agent.acceptPairing(t.sockets.last, psk, 'Studio Mac');
-      })(),
-    ]);
+    const [, agentSide] = await Promise.all([t.phone.pair(CODE), t.acceptPairing(psk)]);
     expect(agentSide).toEqual({ name: 'iPhone', deviceKey });
   });
 
@@ -284,10 +299,7 @@ describe('phone service', () => {
     const { psk } = await pairingSecrets('0123456789AB');
     const [pending] = await Promise.all([
       t.phone.pairScanned(`rc1:RC.example.test:${AGENT.toUpperCase()}:${toBase64Url(psk)}`),
-      (async () => {
-        await settle();
-        return t.agent.acceptPairing(t.sockets.last, psk, 'Studio Mac');
-      })(),
+      t.acceptPairing(psk),
     ]);
     expect(pending).toMatchObject({ agentDeviceId: AGENT, name: 'Studio Mac' });
     expect(t.mocks.joinPairing).toHaveBeenCalledOnce();
@@ -313,7 +325,7 @@ describe('phone service', () => {
     const t = await setup();
     await t.online();
     const failure = t.phone.pair(CODE);
-    await settle();
+    await t.waitForPairing();
     t.timer.advance(PAIRING_TIMEOUT_MS);
     await expect(failure).rejects.toThrow('did not answer');
   });

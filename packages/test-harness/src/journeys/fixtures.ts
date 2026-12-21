@@ -3,13 +3,14 @@ import type { QuestionMessage, RequestMessage } from '@remote-control/protocol';
 
 import type { Canaries } from '../canaries.js';
 import { eventually } from '../eventually.js';
+import { TEST_TIME_SCALE } from '../time-scale.js';
 import type { HeadlessPhone } from '../phone.js';
 
 /**
  * Per-journey hang bound: PGlite migrations plus the run. A journey takes a few seconds
  * (the M0-22 AC is < 60 s for all six); the slack is for a machine loaded by parallel runs.
  */
-export const JOURNEY = { timeout: 60_000 } as const;
+export const JOURNEY = { timeout: 60_000 * TEST_TIME_SCALE } as const;
 
 /** The Claude Code session every journey's requests come from. */
 export const JOURNEY_SESSION_ID = '5d3c9a1e-7b2f-4c8d-9e6a-1f0b2c3d4e5f';

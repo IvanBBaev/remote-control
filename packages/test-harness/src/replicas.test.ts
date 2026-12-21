@@ -4,7 +4,7 @@ import { createCanaries } from './canaries.js';
 import { createFakeClock } from './fake-clock.js';
 import { startRelay } from './relay.js';
 import { eventually } from './eventually.js';
-import { decisionResult, nextRequest, permissionRequest } from './journeys/fixtures.js';
+import { JOURNEY, decisionResult, nextRequest, permissionRequest } from './journeys/fixtures.js';
 import { scenario, type Scenario } from './scenario.js';
 
 const UNKNOWN_REQUEST = {
@@ -39,7 +39,7 @@ describe('two relay replicas (M3, ADR 0012)', () => {
 
   it(
     'pairs and exchanges E2E frames with the phone and the agent on different replicas',
-    { timeout: 60_000 },
+    JOURNEY,
     async () => {
       const canaries = createCanaries();
       const machine = canaries.mint('machine');
@@ -65,7 +65,7 @@ describe('two relay replicas (M3, ADR 0012)', () => {
 
   it(
     'verifies a decision and deletes the account with HTTP calls spread over both replicas',
-    { timeout: 60_000 },
+    JOURNEY,
     async () => {
       // The phone's HTTP calls alternate between the replicas, as a load balancer would
       // spread them: registration, the decision challenge and its verify, and the account

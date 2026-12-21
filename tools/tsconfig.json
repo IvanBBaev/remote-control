@@ -5,5 +5,11 @@
     "outDir": "../node_modules/.cache/tools-tsc",
     "types": ["node"]
   },
-  "include": ["./*.ts", "../.railway/*.ts", "../vitest.config.ts", "../vitest.browser.config.ts"]
+  "include": [
+    "./*.ts",
+    "../.railway/*.ts",
+    "../packages/test-harness/src/time-scale.ts",
+    "../vitest.config.ts",
+    "../vitest.browser.config.ts"
+  ]
 }

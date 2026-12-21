@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
+import { TEST_TIME_SCALE } from './packages/test-harness/src/time-scale.js';
+
 export default defineConfig({
   test: {
     coverage: {
@@ -45,8 +47,8 @@ export default defineConfig({
           environment: 'node',
           // PGlite boots, `npm pack` and agent child processes are CPU-bound: the vitest
           // defaults (5 s test, 10 s hook) time out when parallel sessions load the machine.
-          testTimeout: 20_000,
-          hookTimeout: 20_000,
+          testTimeout: 20_000 * TEST_TIME_SCALE,
+          hookTimeout: 20_000 * TEST_TIME_SCALE,
           include: ['{apps,packages}/*/src/**/*.test.ts', 'tools/**/*.test.ts'],
           exclude: ['apps/web/**', '**/node_modules/**', '**/*.pg-real.test.ts'],
         },
@@ -58,7 +60,7 @@ export default defineConfig({
           // crypto.subtle (React Native has none).
           name: 'crypto-noble',
           environment: 'node',
-          testTimeout: 20_000,
+          testTimeout: 20_000 * TEST_TIME_SCALE,
           include: ['packages/crypto/src/{vectors,properties,push-summary,noise,pairing}.test.ts'],
           setupFiles: ['packages/crypto/test/use-noble.ts'],
         },
@@ -77,6 +79,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'web',
+          testTimeout: 20_000 * TEST_TIME_SCALE,
+          expect: { poll: { interval: 5, timeout: 2_000 * TEST_TIME_SCALE } },
           environment: 'jsdom',
           include: ['apps/web/src/**/*.test.{ts,tsx}'],
         },
