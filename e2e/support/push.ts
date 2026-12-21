@@ -1,4 +1,4 @@
-import type { BrowserContext, Worker } from '@playwright/test';
+import { expect, type BrowserContext, type Worker } from '@playwright/test';
 
 import { control, type PushTarget } from './control.js';
 
@@ -85,13 +85,16 @@ export async function emulateHomeScreenApp(context: BrowserContext): Promise<voi
 
 /** The active service worker, once it controls the app. */
 async function activeWorker(context: BrowserContext): Promise<Worker> {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-  await worker.evaluate(async () => {
-    const scope = self as unknown as ServiceWorkerGlobalScope;
-    while (scope.serviceWorker.state !== 'activated') {
-      await new Promise((resolve) => scope.serviceWorker.addEventListener('statechange', resolve));
-    }
-  });
+  const worker =
+    context.serviceWorkers()[0] ??
+    (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
+  await expect
+    .poll(
+      () =>
+        worker.evaluate(() => (self as unknown as ServiceWorkerGlobalScope).serviceWorker.state),
+      { timeout: 15_000, message: 'Waiting for the PWA service worker to activate' },
+    )
+    .toBe('activated');
   return worker;
 }
 
@@ -101,14 +104,38 @@ async function activeWorker(context: BrowserContext): Promise<Worker> {
  */
 export async function dispatchPush(context: BrowserContext, payload: string): Promise<void> {
   const worker = await activeWorker(context);
+  const count = () =>
+    worker.evaluate(async () => {
+      const scope = self as unknown as ServiceWorkerGlobalScope;
+      return (await scope.registration.getNotifications()).length;
+    });
+  const before = await count();
   await worker.evaluate(async (data) => {
-    const scope = self as unknown as ServiceWorkerGlobalScope;
-    const before = (await scope.registration.getNotifications()).length;
-    scope.dispatchEvent(new PushEvent('push', { data }));
-    while ((await scope.registration.getNotifications()).length <= before) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    // Synthetic events have no browser-managed lifetime. Keep the worker alive
+    // and surface failures from the real push handler before polling the OS.
+    const event = new PushEvent('push', { data });
+    const jobs: Promise<unknown>[] = [];
+    event.waitUntil = (job) => {
+      jobs.push(job);
+    };
+    self.dispatchEvent(event);
+    if (!jobs.length) throw new Error('No push handler registered work');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Push handler did not finish in 15s')), 15_000);
+    });
+    try {
+      await Promise.race([Promise.all(jobs), timeout]);
+    } finally {
+      clearTimeout(timer);
     }
   }, payload);
+  await expect
+    .poll(count, {
+      timeout: 15_000,
+      message: 'Waiting for the service worker to show a new push notification',
+    })
+    .toBeGreaterThan(before);
 }
 
 /** Taps the newest notification: a `notificationclick` on the worker's own notification. */

@@ -9,6 +9,9 @@ const ci = process.env['CI'] !== undefined;
 // since the service worker only exists in a build.
 export default defineConfig({
   testDir: './specs',
+  globalSetup: './support/relay-health.ts',
+  // The GitHub reporter annotates flaky tests. Scheduled runs also fail on retries.
+  failOnFlakyTests: process.env['GITHUB_EVENT_NAME'] === 'schedule',
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
