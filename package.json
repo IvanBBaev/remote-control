@@ -16,7 +16,7 @@
   },
   "scripts": {
     "typecheck": "tsc -b",
-    "lint": "eslint .",
+    "lint": "eslint . && node tools/check-cycles.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "fixtures:anonymise": "tsx packages/fake-claude-code/src/anonymise-cli.ts",

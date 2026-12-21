@@ -47,6 +47,7 @@ export default tseslint.config(
           allowDefaultProject: [
             '*.mjs',
             'scripts/*.mjs',
+            'tools/*.mjs',
             'packages/*/bin/*.mjs',
             'apps/*/tsdown.config.ts',
             'apps/agent/scripts/*.mjs',
@@ -87,6 +88,7 @@ export default tseslint.config(
     files: [
       '*.mjs',
       'scripts/*.mjs',
+      'tools/*.mjs',
       'packages/*/bin/*.mjs',
       'apps/agent/scripts/*.mjs',
       'apps/web/scripts/*.mjs',
