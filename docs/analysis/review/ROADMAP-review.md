@@ -142,7 +142,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | done 94c13f0 |
 | RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | todo |
-| RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | doing — review/rv-qa-14 |
+| RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | doing — CLI and WebAuthn tests f81f8c4, CI wiring pending |
 
 ## Merged items (no own work)
 | ID | Merged into | Why |
