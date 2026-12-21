@@ -4,6 +4,7 @@ import { nativeDeviceSigner } from './device-signer';
 
 const mocks = vi.hoisted(() => ({
   sign: vi.fn(),
+  getOrCreate: vi.fn(),
   remove: vi.fn(),
   alert: vi.fn<(title: string, message: string, buttons: { onPress: () => void }[]) => void>(),
 }));
@@ -32,4 +33,19 @@ it('distinguishes a missing key, cancellation and signature data', async () => {
   expect(await sign()).toBe('missing');
   expect(await sign()).toBeNull();
   expect(await sign()).toEqual(new Uint8Array([1, 2]));
+});
+
+it('decodes the exported device public key', async () => {
+  mocks.getOrCreate.mockResolvedValue({ publicKey: 'AQI=' });
+  expect(await nativeDeviceSigner.publicKey()).toEqual(new Uint8Array([1, 2]));
+});
+it('fails explicitly without the native module', async () => {
+  vi.resetModules();
+  vi.doMock('expo', () => ({ requireOptionalNativeModule: () => null }));
+  try {
+    const { nativeDeviceSigner: absent } = await import('./device-signer');
+    await expect(absent.publicKey()).rejects.toThrow('no device key module');
+  } finally {
+    vi.doUnmock('expo');
+  }
 });

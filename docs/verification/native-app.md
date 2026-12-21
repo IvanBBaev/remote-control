@@ -23,9 +23,9 @@ decides only when a drag is released past the threshold. Navigating between scre
 deep link was checked not to decide anything: the store's `decide` was traced across
 the sequence session → history → session and was never called.
 
-The screens are checked by these screenshots, not by unit tests: `src/{app,ui,state,adapters}`
-are excluded from coverage, and `src/core` (urgency order, expiry, history) is held at
-100 % (`vitest.config.ts`).
+The screenshots cover the React Native views in `src/{app,ui}`. Vitest checks
+`src/core`, `src/state` and `src/adapters` at 100 % coverage using mocked native
+modules. Hardware verification remains part of M4-08.
 
 ### How to run
 

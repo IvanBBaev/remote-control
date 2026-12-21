@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: mocks.addEventListener },
+  AppState: { currentState: null, addEventListener: mocks.addEventListener },
 }));
 vi.mock('../adapters/dev-connection', () => ({ loadDevConnection: mocks.load }));
 vi.mock('./store', () => ({ useInbox: { getState: mocks.getState } }));
@@ -36,4 +36,19 @@ it('restores without rewriting storage, wakes the current phone and unsubscribes
   change('background');
   change('active');
   expect(wake).toHaveBeenCalledOnce();
+});
+
+it('handles a locked keychain on startup and retries on foreground', async () => {
+  const { getState, load, connect, addEventListener } = mocks;
+  vi.clearAllMocks();
+  getState.mockReturnValue({ live: { state: 'off' }, connect });
+  load.mockRejectedValueOnce(new Error('locked'));
+  const stop = startLifecycle();
+  await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+  await Promise.resolve();
+  const change = addEventListener.mock.calls[0]![1];
+  change('background');
+  change('active');
+  await vi.waitFor(() => expect(connect).toHaveBeenCalledOnce());
+  stop();
 });
