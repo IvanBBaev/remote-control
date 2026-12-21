@@ -280,7 +280,7 @@ export function installOwnHooks(
   return current;
 }
 
-export type HookState = 'installed' | 'outdated' | 'missing';
+export type HookState = 'installed' | 'outdated' | 'missing' | 'node_missing';
 
 export interface HookStateEntry {
   readonly event: string;
@@ -288,15 +288,27 @@ export interface HookStateEntry {
   readonly state: HookState;
 }
 
-/** Per spec: `installed` (exactly our entry), `outdated` (ours but different), `missing`. */
-export function ownHookStates(
+/** Resolve the recorded Node once per path, even when the CLI now uses a different Node. */
+async function ownHookStates(
+  paths: PathPort,
   text: string | undefined,
   path: string,
   specs: readonly HookSpec[],
   commandFor: (spec: HookSpec) => string,
   timeoutScale = 1,
-): readonly HookStateEntry[] {
+): Promise<readonly HookStateEntry[]> {
   const own = text === undefined ? [] : ownHooks(parseSettings(text, path));
+  const missing = new Set<string>();
+  const resolved = new Map<string, boolean>();
+  for (const entry of own) {
+    const command = scalarOf(entry.hook, 'command');
+    const executable = typeof command === 'string' ? /^"([^"]+)" /.exec(command)?.[1] : undefined;
+    if (!executable || !paths.isAbsolute(executable)) continue;
+    if (!resolved.has(executable)) {
+      resolved.set(executable, (await paths.realpath(executable)) !== undefined);
+    }
+    if (!resolved.get(executable)) missing.add(entry.event);
+  }
   return specs.map((spec) => {
     const mine = own.filter((hook) => hook.event === spec.event);
     const base = {
@@ -304,6 +316,7 @@ export function ownHookStates(
       ...(spec.matcher !== undefined ? { matcher: spec.matcher } : {}),
     };
     if (mine.length === 0) return { ...base, state: 'missing' };
+    if (missing.has(spec.event)) return { ...base, state: 'node_missing' };
     const [hook] = mine;
     const exact =
       mine.length === 1 &&
@@ -433,7 +446,7 @@ export function createHooksInstaller(options: HooksInstallerOptions) {
     },
     async status(): Promise<HooksStatus> {
       const text = await fs.readText(settingsPath);
-      const hooks = ownHookStates(text, settingsPath, specs, commandFor, timeoutScale);
+      const hooks = await ownHookStates(paths, text, settingsPath, specs, commandFor, timeoutScale);
       const installed = await fs.readText(scriptPath);
       const source = await fs.readText(options.hookSource);
       const script =

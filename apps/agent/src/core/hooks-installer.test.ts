@@ -23,7 +23,7 @@ import {
 
 const posixOnly = process.platform === 'win32' ? it.skip : it;
 const NOW = Date.UTC(2026, 9, 12, 10, 30, 0);
-const EXEC = '/usr/local/bin/node';
+const EXEC = process.execPath;
 
 /** The owner's real-world shape: a usage monitor and an agenthropic feed hook. */
 const FIXTURE = `{
@@ -86,7 +86,7 @@ describe('hooks installer', () => {
     await rm(base, { recursive: true, force: true });
   });
 
-  const installer = (holdSeconds = 1800, now = NOW) =>
+  const installer = (holdSeconds = 1800, now = NOW, execPath = EXEC) =>
     createHooksInstaller({
       fs: createNodeFileSystem(systemRandom),
       paths: nodePaths,
@@ -94,7 +94,7 @@ describe('hooks installer', () => {
       settingsDir,
       dataDir,
       hookSource,
-      execPath: EXEC,
+      execPath,
       holdSeconds,
     });
 
@@ -302,6 +302,23 @@ describe('hooks installer', () => {
     await rm(hookSource);
     await expect(installer().install()).rejects.toThrow(/hook script not found/);
     await expect(stat(settingsPath)).rejects.toThrow();
+  });
+
+  it('status reports node_missing when the hook execPath does not exist', async () => {
+    const oldNode = join(base, 'old Node', 'node');
+    const old = installer(1800, NOW, oldNode);
+    await old.install();
+    for (const current of [old, installer()]) {
+      expect((await current.status()).hooks.map((hook) => hook.state)).toEqual([
+        'node_missing',
+        'node_missing',
+        ...FEED_EVENTS.map(() => 'node_missing'),
+      ]);
+    }
+    await installer().install();
+    expect((await installer().status()).hooks.every((hook) => hook.state === 'installed')).toBe(
+      true,
+    );
   });
 
   it('reports installed, outdated and missing hooks and the script state', async () => {

@@ -231,6 +231,13 @@ describePosix('remotectl install / uninstall / status (launchd)', () => {
     expect(launchctl.calls.filter((call) => call.startsWith('bootout'))).toHaveLength(1);
   });
 
+  it('warns without blocking install for version-managed Node', async () => {
+    const execPath = '/home/me/.nvm/versions/node/v24/bin/node';
+    expect(await run(['install', '--dry-run'], container({ execPath }))).toBe(EXIT_OK);
+    expect(stderr).toContain('stable Node');
+    expect(stdout).toContain(execPath);
+  });
+
   it('resolves a bin symlink to the real package file', async () => {
     const bin = join(base, 'bin');
     await mkdir(bin);

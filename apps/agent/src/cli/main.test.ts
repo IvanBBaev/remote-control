@@ -98,7 +98,7 @@ describe('runCli', () => {
       output: { stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) },
       clock: { now: () => 1_760_000_000_000 },
       hookSource,
-      execPath: '/usr/local/bin/node',
+      execPath: process.execPath,
       systemctl: notInstalledSystemctl,
       registry: { distTags: () => Promise.reject(new Error('no registry in this test')) },
     });
@@ -535,7 +535,7 @@ describe('runCli', () => {
       expect(installed.hooks['PermissionRequest']).toEqual([
         {
           hooks: [
-            { type: 'command', command: `"/usr/local/bin/node" "${script}" 1800`, timeout: 1800 },
+            { type: 'command', command: `"${process.execPath}" "${script}" 1800`, timeout: 1800 },
           ],
         },
       ]);
@@ -568,7 +568,7 @@ describe('runCli', () => {
       };
       const script = join(h.c.paths.data, 'hook.cjs');
       expect(installed.hooks['PermissionRequest']?.[0]?.hooks[0]?.command).toBe(
-        `"/usr/local/bin/node" "${script}" 1800 --adapter codex`,
+        `"${process.execPath}" "${script}" 1800 --adapter codex`,
       );
       expect(installed.hooks['SessionEnd']?.[0]?.hooks[0]?.timeout).toBe(3);
       expect(installed.hooks['Notification']).toBeUndefined();
@@ -600,7 +600,7 @@ describe('runCli', () => {
       const [gate] = installed.hooks['BeforeTool'] ?? [];
       expect(gate?.matcher).toBe('^(run_shell_command|write_file|replace)$');
       expect(gate?.hooks[0]?.command).toBe(
-        `"/usr/local/bin/node" "${script}" 1800 --adapter gemini`,
+        `"${process.execPath}" "${script}" 1800 --adapter gemini`,
       );
       expect(gate?.hooks[0]?.timeout).toBe(1_800_000);
       // The Claude Code settings stay untouched.

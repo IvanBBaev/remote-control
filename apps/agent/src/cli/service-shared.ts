@@ -1,7 +1,7 @@
 // Pieces shared by the launchd, systemd and Task Scheduler installers (D22, 06 §5.4).
 import { posix } from 'node:path';
 
-import { installLocationProblem } from '../core/install-location-problem.js';
+import { installLocationProblem, nodeLocationWarning } from '../core/install-location-problem.js';
 import type { Container } from '../container.js';
 import type { ProcessResult } from '../ports/process-result.js';
 
@@ -53,6 +53,8 @@ export async function resolveScript(c: Container): Promise<ResolvedScript> {
         '  npm install -g remotectl\n  remotectl install',
     };
   }
+  const warning = nodeLocationWarning(c.service.execPath);
+  if (warning !== undefined) c.output.stderr(`Warning: ${warning}\n`);
   return { ok: true, scriptPath: real };
 }
 

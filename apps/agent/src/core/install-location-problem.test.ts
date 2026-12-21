@@ -14,6 +14,21 @@ describe('installLocationProblem', () => {
     expect(installLocationProblem(path, tmp)).toBeUndefined();
   });
 
+  it('warns for an nvm execPath', () => {
+    expect(
+      installLocationProblem('/opt/cli.js', tmp, '/Users/me/.nvm/versions/node/v24/bin/node'),
+    ).toMatch(/stable Node/);
+  });
+
+  it.each([
+    '/opt/fnm/node-versions/v24/bin/node',
+    '/home/me/.asdf/installs/nodejs/24/bin/node',
+    '/home/me/.local/share/mise/installs/node/24/bin/node',
+    'C:\\Users\\me\\fnm\\node-versions\\v24\\node.exe',
+  ])('warns for managed Node at %s', (execPath) => {
+    expect(installLocationProblem('/opt/cli.js', tmp, execPath)).toMatch(/stable Node/);
+  });
+
   it('refuses the npx cache', () => {
     expect(
       installLocationProblem('/Users/me/.npm/_npx/1a2b3c/node_modules/remotectl/dist/cli.mjs', tmp),
