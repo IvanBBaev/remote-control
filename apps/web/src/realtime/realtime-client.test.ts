@@ -47,9 +47,22 @@ const ASSERTION = {
   signature: 'sig',
 };
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-};
+// Pairing starts outside the frame queue. Wait for the actual outbound message
+// before responding, replacing the attempt or advancing the simulated deadline.
+async function pairingFrames(socket: FakeSocket, count: number): Promise<void> {
+  await expect
+    .poll(() =>
+      socket
+        .of('data')
+        .filter(
+          (frame) =>
+            frame.to === AGENT &&
+            frame.cls === 'control' &&
+            fromBase64(frame.payload)[0] === HANDSHAKE_TAG.pairing,
+        ),
+    )
+    .toHaveLength(count);
+}
 
 function approval(id: string): ApprovalRequest {
   return {
@@ -162,7 +175,7 @@ async function setup(options: { visible?: () => boolean; state?: () => Promise<R
   const connect = async (socket?: FakeSocket): Promise<FakeSocket> => {
     const current = await beginHandshake(socket);
     await agent.acceptKk(current);
-    await settle();
+    await client.framesProcessed();
     return current;
   };
   return {
@@ -208,7 +221,7 @@ describe('realtime client', () => {
       { deviceId: AGENT, kind: 'agent', name: 'Mac', online: true, lastSeen: 7 },
       { deviceId: OTHER, kind: 'agent', name: 'Unpaired', online: true, lastSeen: 1 },
     ]);
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState()).toMatchObject({
       connection: 'open',
       relayOffset: 500,
@@ -223,12 +236,12 @@ describe('realtime client', () => {
     expect(socket.of('data').map((frame) => frame.to)).toEqual([AGENT]);
 
     await t.agent.acceptKk(socket);
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]?.session).toBe('open');
 
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 }, 'request');
     await t.agent.send(socket, { t: 'snapshot', machine: MACHINE, sessions: [], pending: [RID] });
-    await settle();
+    await t.client.framesProcessed();
     const state = t.store.getState();
     expect(state.machines[AGENT]).toMatchObject({ name: 'Studio Mac', machine: MACHINE });
     expect(pendingRequests(state)).toEqual([
@@ -251,7 +264,7 @@ describe('realtime client', () => {
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
     await t.agent.send(socket, { t: 'request', request: approval(RID2), ttlMs: 60_000 });
     await t.agent.send(socket, { t: 'snapshot', machine: MACHINE, sessions: [], pending: [RID2] });
-    await settle();
+    await t.client.framesProcessed();
     expect(Object.keys(t.store.getState().requests)).toEqual([RID2]);
     expect(t.store.getState().machines[AGENT]?.history).toBeNull();
 
@@ -267,12 +280,12 @@ describe('realtime client', () => {
       },
     ];
     await t.agent.send(socket, { t: 'history', projects: history });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]?.history).toEqual(history);
 
     await t.agent.send(socket, { t: 'decision_result', requestId: RID2, result: 'accepted' });
     await t.agent.send(socket, { t: 'resolved', requestId: RID2, outcome: 'allow' });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests[RID2]).toMatchObject({
       status: 'resolved',
       outcome: 'allow',
@@ -283,7 +296,7 @@ describe('realtime client', () => {
     await t.agent.send(socket, { t: 'expired', requestId: RID });
     // Updates for a request the phone never saw change nothing.
     await t.agent.send(socket, { t: 'expired', requestId: '7a1b2c3d-4e5f-4a6b-8c7d-0000000000ff' });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests[RID]?.status).toBe('expired');
     expect(Object.keys(t.store.getState().requests)).toHaveLength(2);
   });
@@ -300,7 +313,7 @@ describe('realtime client', () => {
       questions: [{ text: 'Which?', options: [{ label: 'A' }, { label: 'B' }], multi: false }],
     };
     await t.agent.send(socket, { t: 'question', question, ttlMs: 30_000 });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests[RID]).toEqual({
       machineId: AGENT,
       kind: 'question',
@@ -309,7 +322,7 @@ describe('realtime client', () => {
       status: 'pending',
     });
     await t.agent.send(socket, { t: 'resolved', requestId: RID, outcome: 'answer' });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests[RID]).toMatchObject({
       kind: 'question',
       status: 'resolved',
@@ -323,7 +336,7 @@ describe('realtime client', () => {
     const socket = t.sockets.last;
     socket.open();
     socket.helloOk(PHONE, t.timer.now(), []);
-    await settle();
+    await t.client.framesProcessed();
     socket.receive(t.agent.envelope('request', new Uint8Array(0)));
     // Ciphertext before any session, a KK reply nobody asked for, an unknown tag.
     socket.receive(t.agent.envelope('event', new Uint8Array([1, 2, 3])));
@@ -332,7 +345,7 @@ describe('realtime client', () => {
     socket.receive(t.agent.envelope('control', new Uint8Array([0x7f])));
     socket.receive({ ...t.agent.envelope('event', new Uint8Array([1])), from: OTHER });
     socket.receive({ v: 1, kind: 'presence', deviceId: OTHER, online: true, at: t.timer.now() });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests).toEqual({});
     expect(t.store.getState().machines[AGENT]?.session).toBe('none');
     expect(t.errors).toEqual([]);
@@ -345,7 +358,7 @@ describe('realtime client', () => {
     const kkBefore = socket.of('data').length;
     const bad = t.agent.envelope('event', new Uint8Array(64));
     socket.receive(bad);
-    await settle();
+    await t.client.framesProcessed();
     expect(t.errors).toHaveLength(1);
     expect(t.store.getState().machines[AGENT]?.session).toBe('handshaking');
     expect(socket.of('data').length).toBe(kkBefore + 1);
@@ -359,7 +372,7 @@ describe('realtime client', () => {
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
     await t.agent.send(socket, { t: 'request', request: approval(RID2), ttlMs: 60_000 });
     await t.agent.send(socket, { t: 'resolved', requestId: RID, outcome: 'allow' });
-    await settle();
+    await t.client.framesProcessed();
     t.timer.advance(3_599_999);
     expect(t.store.getState().requests[RID]?.status).toBe('resolved');
     t.timer.advance(1);
@@ -372,7 +385,7 @@ describe('realtime client', () => {
     const socket = await t.connect();
     const at = t.timer.now() + 900;
     socket.receive({ v: 1, kind: 'presence', deviceId: AGENT, online: false, at });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]).toMatchObject({
       online: false,
       lastSeen: at,
@@ -381,10 +394,10 @@ describe('realtime client', () => {
     expect(t.store.getState().confirmedAt).toBe(at);
 
     socket.receive({ v: 1, kind: 'presence', deviceId: AGENT, online: true, at: at + 1 });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]?.session).toBe('handshaking');
     await t.agent.acceptKk(socket);
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]?.session).toBe('open');
   });
 
@@ -393,7 +406,7 @@ describe('realtime client', () => {
     await t.client.start();
     const socket = await t.connect();
     socket.receive({ v: 1, kind: 'pong', t: t.timer.now(), relayTs: t.timer.now() - 2_000 });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState()).toMatchObject({
       relayOffset: -2_000,
       confirmedAt: t.timer.now() - 2_000,
@@ -406,7 +419,7 @@ describe('realtime client', () => {
     const socket = await t.connect();
     const before = t.store.getState();
     socket.receive({ v: 1, kind: 'ping', t: t.timer.now() });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState()).toEqual(before);
   });
 
@@ -418,7 +431,7 @@ describe('realtime client', () => {
       t.client.decide(AGENT, made);
       const socket = await t.beginHandshake();
       t.timer.advance(9_999);
-      await settle();
+      await t.client.framesProcessed();
       expect(socket.of('data')).toHaveLength(1);
       t.timer.advance(1);
       await vi.waitFor(() => expect(socket.of('data')).toHaveLength(2));
@@ -431,7 +444,7 @@ describe('realtime client', () => {
         decision: made,
       });
       t.timer.advance(10_000);
-      await settle();
+      await t.client.framesProcessed();
       expect(socket.of('data')).toHaveLength(3);
       expect(t.store.getState().machines[AGENT]?.session).toBe('open');
     });
@@ -443,11 +456,11 @@ describe('realtime client', () => {
       t.timer.advance(10_000);
       await vi.waitFor(() => expect(socket.of('data')).toHaveLength(2));
       t.timer.advance(10_000);
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]?.session).toBe('none');
       socket.receive({ v: 1, kind: 'presence', deviceId: AGENT, online: false, at: t.timer.now() });
       t.timer.advance(BACKOFF_MIN_MS);
-      await settle();
+      await t.client.framesProcessed();
       expect(socket.of('data')).toHaveLength(2);
       expect(t.errors).toEqual([]);
     });
@@ -468,7 +481,7 @@ describe('realtime client', () => {
         };
         t.client.decide(AGENT, expired);
         t.client.decide(AGENT, fresh);
-        await settle();
+        await t.client.framesProcessed();
         const commands = socket.of('data').filter((frame) => frame.cls === 'command');
         expect(commands).toHaveLength(1);
         await expect(t.agent.read(commands[0]!)).resolves.toMatchObject({ decision: fresh });
@@ -480,7 +493,7 @@ describe('realtime client', () => {
       await t.client.start();
       const made = decision(t.timer.now());
       t.client.decide(AGENT, made, { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       const socket = await t.connect();
       const commands = socket.of('data').filter((frame) => frame.cls === 'command');
       expect(commands).toHaveLength(1);
@@ -494,7 +507,7 @@ describe('realtime client', () => {
       const socket = await t.connect();
       const made = decision(t.timer.now());
       t.client.decide(AGENT, made, { decisionHash: HASH, assertion: ASSERTION });
-      await settle();
+      await t.client.framesProcessed();
       const [sent] = socket.of('data').filter((frame) => frame.cls === 'command');
       expect(sent).toMatchObject({ decisionHash: HASH });
       await expect(t.agent.read(sent!)).resolves.toEqual({
@@ -510,7 +523,7 @@ describe('realtime client', () => {
       const socket = await t.connect();
       const made = decision(t.timer.now());
       t.client.decide(AGENT, made, { deviceSignature: 'MEUC' });
-      await settle();
+      await t.client.framesProcessed();
       const [sent] = socket.of('data').filter((frame) => frame.cls === 'command');
       expect(sent).not.toHaveProperty('decisionHash');
       await expect(t.agent.read(sent!)).resolves.toEqual({
@@ -525,7 +538,7 @@ describe('realtime client', () => {
       await t.client.start();
       const first = await t.connect();
       t.client.decide(AGENT, decision(t.timer.now(), 'deny'));
-      await settle();
+      await t.client.framesProcessed();
       const sent = first.of('data').filter((frame) => frame.cls === 'command');
       expect(sent).toHaveLength(1);
       expect(sent[0]).not.toHaveProperty('decisionHash');
@@ -541,7 +554,7 @@ describe('realtime client', () => {
 
       // The agent's ack retires it: a third session sends nothing.
       second.receive({ v: 1, kind: 'ack', ids: [resent[0]!.id] });
-      await settle();
+      await t.client.framesProcessed();
       second.onclose?.({});
       t.timer.advance(FIRST_RETRY_MAX_MS);
       const third = await t.connect(t.sockets.last);
@@ -553,26 +566,26 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
-      await settle();
+      await t.client.framesProcessed();
 
       t.client.decide(AGENT, decision(t.timer.now()), { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       const [command] = socket.of('data').filter((frame) => frame.cls === 'command');
       socket.receive({ v: 1, kind: 'ack', ids: ['01a0f4c2-c400-7fff-bfff-ffffffffffff'] });
       socket.receive({ v: 1, kind: 'error', code: 'unverified', ref: command!.id, message: 'no' });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().requests[RID]?.relayError).toBe('unverified');
 
       // An answered decision is not re-sent.
       t.client.decide(AGENT, decision(t.timer.now()), { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       await t.agent.send(socket, {
         t: 'decision_result',
         requestId: RID,
         result: 'rejected',
         reason: 'too_late',
       });
-      await settle();
+      await t.client.framesProcessed();
       socket.onclose?.({});
       t.timer.advance(FIRST_RETRY_MAX_MS);
       let next = await t.connect(t.sockets.last);
@@ -580,7 +593,7 @@ describe('realtime client', () => {
 
       // One past its `expires_at` is dropped instead of sent.
       t.client.decide(AGENT, decision(t.timer.now() - (DECISION_TTL_SECONDS + 1) * 1000));
-      await settle();
+      await t.client.framesProcessed();
       next.onclose?.({});
       t.timer.advance(FIRST_RETRY_MAX_MS);
       next = await t.connect(t.sockets.last);
@@ -596,16 +609,16 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
-      await settle();
+      await t.client.framesProcessed();
 
       // `resolved` goes to the other phones only: the acceptance ends it here.
       t.client.decide(AGENT, decision(t.timer.now(), kind), { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       // The relay's ack comes first and empties the outbox.
       const [command] = socket.of('data').filter((frame) => frame.cls === 'command');
       socket.receive({ v: 1, kind: 'ack', ids: [command!.id] });
       await t.agent.send(socket, { t: 'decision_result', requestId: RID, result: 'accepted' });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().requests[RID]).toMatchObject({ status: 'resolved', outcome });
     });
 
@@ -615,10 +628,10 @@ describe('realtime client', () => {
       const socket = await t.connect();
       await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
       await t.agent.send(socket, { t: 'request', request: approval(RID2), ttlMs: 60_000 });
-      await settle();
+      await t.client.framesProcessed();
 
       t.client.decide(AGENT, decision(t.timer.now()), { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       await t.agent.send(socket, {
         t: 'decision_result',
         requestId: RID,
@@ -627,7 +640,7 @@ describe('realtime client', () => {
       });
       // Not this phone's decision (sent before a reload): nothing to infer.
       await t.agent.send(socket, { t: 'decision_result', requestId: RID2, result: 'accepted' });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().requests[RID]?.status).toBe('pending');
       expect(t.store.getState().requests[RID2]?.status).toBe('pending');
     });
@@ -651,13 +664,13 @@ describe('realtime client', () => {
       socket.helloOk(PHONE, t.timer.now(), [
         { deviceId: AGENT, kind: 'agent', name: 'Mac', online: true, lastSeen: 1 },
       ]);
-      await settle();
+      await t.client.framesProcessed();
       // Messages ahead of the flush cannot exist: msg2 flushes. So retire them first.
       await t.agent.acceptKk(socket);
-      await settle();
+      await t.client.framesProcessed();
       await t.agent.send(socket, { t: 'resolved', requestId: RID, outcome: 'withdrawn' });
       await t.agent.send(socket, { t: 'expired', requestId: RID2 });
-      await settle();
+      await t.client.framesProcessed();
       expect(socket.of('data').filter((frame) => frame.cls === 'command')).toHaveLength(2);
       socket.onclose?.({});
       t.timer.advance(FIRST_RETRY_MAX_MS);
@@ -674,7 +687,7 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       await t.agent.send(socket, { t: 'snapshot', machine: MACHINE, sessions: [], pending: [] });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]?.repositories).toEqual([]);
 
       await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
@@ -689,7 +702,7 @@ describe('realtime client', () => {
       await t.agent.send(socket, snapshot);
       // A re-sent snapshot (reconnect, resync) drops nothing still pending.
       await t.agent.send(socket, snapshot);
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]?.repositories).toEqual([REPO]);
       expect(Object.keys(t.store.getState().requests).sort()).toEqual([RID, RID2]);
       expect(pendingRequests(t.store.getState())).toHaveLength(2);
@@ -700,7 +713,7 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       await t.agent.send(socket, { t: 'snapshot', machine: MACHINE, sessions: [], pending: [] });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]).toMatchObject({ devices: [] });
       expect(t.store.getState().machines[AGENT]?.hooksInstalled).toBeUndefined();
 
@@ -714,7 +727,7 @@ describe('realtime client', () => {
         devices,
         hooksInstalled: true,
       });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]).toMatchObject({
         devices,
         hooksInstalled: true,
@@ -732,7 +745,7 @@ describe('realtime client', () => {
         decision: { ...decision(t.timer.now(), 'start'), payload: REPO.id },
       } as const;
       t.client.command(AGENT, message, { decisionHash: HASH });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().commands[RID]).toEqual({
         machineId: AGENT,
         kind: 'start',
@@ -749,7 +762,7 @@ describe('realtime client', () => {
         result: 'accepted',
         sessionId: 's-new',
       });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().commands[RID]?.result).toEqual({
         t: 'decision_result',
         requestId: RID,
@@ -770,7 +783,7 @@ describe('realtime client', () => {
         }) as const;
       t.client.command(AGENT, instruct(RID));
       t.client.command(AGENT, instruct(RID2));
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().commands[RID]).toMatchObject({ kind: 'instruct', target: 's-1' });
       await t.agent.send(socket, {
         t: 'decision_result',
@@ -784,7 +797,7 @@ describe('realtime client', () => {
         .filter((frame) => frame.cls === 'command')
         .at(-1)!;
       socket.receive({ v: 1, kind: 'error', code: 'rate_limited', ref: second.id, message: 'no' });
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().commands[RID]?.result).toMatchObject({
         result: 'rejected',
         reason: 'follow_up_unsupported',
@@ -860,7 +873,7 @@ describe('realtime client', () => {
         seq: 9,
         event: { kind: 'compact' },
       });
-      await settle();
+      await t.client.framesProcessed();
       expect(sessions()[0]).toMatchObject({
         steps: ['Run a command: ls'],
         lastAnswer: 'Done',
@@ -883,7 +896,7 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       t.client.requestDiff(AGENT, 's1', '/a.ts');
-      await settle();
+      await t.client.framesProcessed();
       const [sent] = socket.of('data').filter((frame) => frame.cls === 'command');
       expect(sent).toMatchObject({ to: AGENT });
       expect(sent).not.toHaveProperty('decisionHash');
@@ -895,7 +908,7 @@ describe('realtime client', () => {
       const answer = { t: 'diff', sessionId: 's1', file: '/a.ts', truncated: true } as const;
       await t.agent.send(socket, { ...answer, requestId: RID, patch: 'stale' }, 'reply');
       await t.agent.send(socket, { ...answer, requestId, patch: '@@ -1 +1 @@\n+b' }, 'reply');
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().diffs[KEY]).toEqual({
         requestId,
         status: 'ready',
@@ -916,24 +929,24 @@ describe('realtime client', () => {
       await t.client.start();
       const socket = await t.connect();
       t.client.requestDiff(AGENT, 's1', '/a.ts');
-      await settle();
+      await t.client.framesProcessed();
       const { requestId } = t.store.getState().diffs[KEY]!;
       await t.agent.send(
         socket,
         { t: 'diff', requestId, sessionId: 's1', file: '/a.ts', patch: null, truncated: false },
         'reply',
       );
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().diffs[KEY]?.status).toBe('unavailable');
 
       t.client.requestDiff(AGENT, 's1', '/a.ts');
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().diffs[KEY]?.status).toBe('loading');
       t.timer.advance(DIFF_TIMEOUT_MS);
       expect(t.store.getState().diffs[KEY]?.status).toBe('unavailable');
 
       t.client.requestDiff(OTHER, 's1', '/a.ts');
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().diffs[diffKey(OTHER, 's1', '/a.ts')]?.status).toBe('unavailable');
     });
   });
@@ -948,7 +961,7 @@ describe('realtime client', () => {
       t.timer.advance(FIRST_RETRY_MAX_MS);
       t.sockets.last.onclose?.({});
       expect(t.store.getState()).toMatchObject({ failures: 2, polling: true });
-      await settle();
+      await expect.poll(() => t.store.getState().machines[AGENT]?.lastSeen).toBe(42);
       expect(t.state).toHaveBeenCalledTimes(1);
       expect(t.store.getState()).toMatchObject({
         relayOffset: 1_000,
@@ -959,24 +972,24 @@ describe('realtime client', () => {
 
       visible = false;
       t.timer.advance(POLL_INTERVAL_MS);
-      await settle();
+
       expect(t.state).toHaveBeenCalledTimes(1);
       visible = true;
       t.timer.advance(POLL_INTERVAL_MS);
-      await settle();
+      await expect.poll(() => t.state.mock.settledResults[1]?.type).toBe('fulfilled');
       expect(t.state).toHaveBeenCalledTimes(2);
 
       // wake polls at once; a socket that opens ends polling.
       t.client.wake();
-      await settle();
+      await expect.poll(() => t.state.mock.settledResults[2]?.type).toBe('fulfilled');
       expect(t.state).toHaveBeenCalledTimes(3);
       const socket = t.sockets.last;
       socket.open();
       socket.helloOk(PHONE, t.timer.now(), []);
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().polling).toBe(false);
       t.timer.advance(POLL_INTERVAL_MS);
-      await settle();
+
       expect(t.state).toHaveBeenCalledTimes(3);
     });
 
@@ -1008,11 +1021,11 @@ describe('realtime client', () => {
       t.sockets.last.onclose?.({});
       t.timer.advance(FIRST_RETRY_MAX_MS);
       t.sockets.last.onclose?.({});
-      await settle();
+      await expect.poll(() => t.errors).toHaveLength(1);
       expect(t.errors).toEqual([new Error('offline')]);
       fail = false;
       t.timer.advance(POLL_INTERVAL_MS);
-      await settle();
+      await expect.poll(() => t.store.getState().confirmedAt).toBe(5);
       expect(t.store.getState().machines[AGENT]).toMatchObject({ online: false, lastSeen: 3 });
       t.client.stop();
       expect(t.store.getState()).toMatchObject({ polling: false, connection: 'stopped' });
@@ -1027,14 +1040,14 @@ describe('realtime client', () => {
       const socket = t.sockets.last;
       socket.open();
       socket.helloOk(PHONE, t.timer.now(), []);
-      await settle();
+      await t.client.framesProcessed();
       const psk = webCryptoRandom.bytes(32);
       const hello = {
         name: 'Pixel',
         passkeys: [{ id: 'cred', publicKey: 'spki', rpId: 'rc.test' }],
       };
       const result = t.client.pair(AGENT, psk, hello);
-      await settle();
+      await pairingFrames(socket, 1);
       const [phoneSide, agentSide] = await Promise.all([
         result,
         t.agent.acceptPairing(socket, psk, 'Studio Mac'),
@@ -1049,10 +1062,10 @@ describe('realtime client', () => {
         { deviceId: AGENT, name: 'Studio Mac', publicKey: phoneSide.publicKey, pairedAt: 2 },
       ]);
       await t.client.reloadMachines();
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]?.session).toBe('handshaking');
       await t.agent.acceptKk(socket);
-      await settle();
+      await t.client.framesProcessed();
       expect(t.store.getState().machines[AGENT]?.session).toBe('open');
     });
 
@@ -1065,13 +1078,13 @@ describe('realtime client', () => {
       const socket = t.sockets.last;
       socket.open();
       socket.helloOk(PHONE, t.timer.now(), []);
-      await settle();
+      await t.client.framesProcessed();
 
       const replaced = t.client.pair(AGENT, psk, { name: 'Pixel' });
-      await settle();
+      await pairingFrames(socket, 1);
       const timedOut = t.client.pair(AGENT, psk, { name: 'Pixel' });
       await expect(replaced).rejects.toThrow('replaced');
-      await settle();
+      await pairingFrames(socket, 2);
       // A wrong code fails on the agent, which then never answers.
       await expect(
         t.agent.acceptPairing(socket, webCryptoRandom.bytes(32), 'Mac'),
@@ -1083,9 +1096,9 @@ describe('realtime client', () => {
       t.client.wake();
       t.sockets.last.open();
       t.sockets.last.helloOk(PHONE, t.timer.now(), []);
-      await settle();
+      await t.client.framesProcessed();
       const stopped = t.client.pair(AGENT, psk, { name: 'Pixel' });
-      await settle();
+      await pairingFrames(t.sockets.last, 1);
       t.client.stop();
       await expect(stopped).rejects.toThrow('stopped');
       // A late timer for a finished pairing does nothing.
@@ -1099,10 +1112,10 @@ describe('realtime client', () => {
       const socket = t.sockets.last;
       socket.open();
       socket.helloOk(PHONE, t.timer.now(), []);
-      await settle();
+      await t.client.framesProcessed();
       const psk = webCryptoRandom.bytes(32);
       const result = t.client.pair(AGENT, psk, { name: 'Pixel' });
-      await settle();
+      await pairingFrames(socket, 1);
       // msg2 arrives, then the socket refuses msg3.
       const send = socket.send.bind(socket);
       vi.spyOn(socket, 'send').mockImplementation((data) => {
@@ -1120,14 +1133,14 @@ describe('realtime client', () => {
     await t.client.start();
     const socket = await t.connect();
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
-    await settle();
+    await t.client.framesProcessed();
     t.setPaired([]);
     await t.client.reloadMachines();
     expect(t.store.getState().machines).toEqual({});
     expect(t.store.getState().requests).toEqual({});
     // Its frames are ignored from now on.
     await t.agent.send(socket, { t: 'request', request: approval(RID2), ttlMs: 60_000 });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState().requests).toEqual({});
   });
 
@@ -1136,10 +1149,10 @@ describe('realtime client', () => {
     await t.client.start();
     const socket = await t.connect();
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 });
-    await settle();
+    await t.client.framesProcessed();
     const polls = t.state.mock.calls.length;
     socket.onclose?.({ code: REVOKED_CLOSE_CODE, reason: 'account_deleted' });
-    await settle();
+    await t.client.framesProcessed();
     expect(t.store.getState()).toMatchObject({
       connection: 'stopped',
       revoked: 'account_deleted',
@@ -1149,7 +1162,7 @@ describe('realtime client', () => {
     expect(t.paired()).toEqual([]);
     // No reconnect and no polling after it.
     t.timer.advance(60_000);
-    await settle();
+    await t.client.framesProcessed();
     expect(t.sockets.all).toHaveLength(1);
     expect(t.state).toHaveBeenCalledTimes(polls);
   });
@@ -1164,7 +1177,7 @@ describe('realtime client', () => {
     socket.helloOk(PHONE, t.timer.now(), [
       { deviceId: AGENT, kind: 'agent', name: 'Mac', online: true, lastSeen: 1 },
     ]);
-    await settle();
+    await t.client.framesProcessed();
     const [kk] = socket.of('data');
     expect(fromBase64(kk!.payload)[0]).toBe(0x01);
   });

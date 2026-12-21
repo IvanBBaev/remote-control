@@ -100,6 +100,8 @@ export interface PairingResult {
 }
 
 export interface RealtimeClient {
+  /** Completes after the currently queued frames and outgoing flushes have been processed. */
+  framesProcessed(): Promise<void>;
   /** Loads the paired machines and connects. */
   start(): Promise<void>;
   stop(): void;
@@ -787,6 +789,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   }
 
   return {
+    framesProcessed: () => chain,
     async start() {
       if (running) return;
       running = true;
