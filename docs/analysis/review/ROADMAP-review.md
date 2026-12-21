@@ -97,7 +97,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-UX-10 | Privacy policy page on the production domain | 09 | — | S | Q2, Q-UX-5 | todo |
 | RV-MOB-01 | Wake realtime on foreground; retry a failed connect | 04 | — | S | — | done 506239e |
 | RV-MOB-02 | Intent TTL follows request expiry; tell the user when Allow/Deny was not sent | 04 | — | S | RV-MOB-01 | done 2589f45 |
-| RV-MOB-03 | Detect an invalidated device key (Face ID change), delete, re-key on re-pair | 04 | — | M | — | doing — review/rv-mob-03 |
+| RV-MOB-03 | Detect an invalidated device key (Face ID change), delete, re-key on re-pair | 04 | — | M | — | done 7816220 |
 | RV-MOB-04 | "Disconnect" becomes "Sign out": wipe identity, pairings, NSE keys, device key, APNs token | 04 | — | M | RV-MOB-03 | todo |
 | RV-MOB-06 | Generic push uses a review-only category; NSE upgrades to `rc.pending` after decryption | 04 | sec-cards | S | Q-MOB-2 | todo |
 | RV-MOB-07 | APNs environment follows the build profile, not `__DEV__` | 04 | — | S | Q-MOB-6 | todo |
