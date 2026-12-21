@@ -105,7 +105,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-RLY-05 | Push budget spent only on a final result; one bounded retry | 02 | — | S | RV-RLY-03 | todo |
 | RV-MOB-08 | ADR 0017 amendment: Live Activity buttons under D23; M4-06 prerequisites | 04 | — | S | Q-MOB-4; before M4-06 | todo |
 | RV-MOB-09 | macOS CI job: prebuild, compile all targets, Swift tests on shared TS↔Swift vectors | 04 | sec-cards | L | — | todo |
-| RV-MOB-10 | Correct the native verification record; physical-device checklist for M4-08 | 04 | — | S | — | todo |
+| RV-MOB-10 | Correct the native verification record; physical-device checklist for M4-08 | 04 | — | S | — | doing — review/rv-mob-10 |
 | RV-MOB-11 | Honesty fixes: time-sensitive entitlement, iOS floor, live Face ID row, key-less pairing | 04 | — | S | Q-MOB-5 | todo |
 | RV-SEC-07 | Noise vectors, handshake, pairing, push-summary tests on both backends | 01 F5 | — | S | — | done 674b462 |
 | RV-SEC-08 | Lock the crypto backend after selection | 01 | — | S | — | done aa1dd95 |
