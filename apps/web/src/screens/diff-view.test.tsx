@@ -121,6 +121,22 @@ describe('diff view (M2-02)', () => {
     expect(text()).not.toContain('left out');
   });
 
+  it('keeps unchanged text nodes and replaces changed content without parsing markup', async () => {
+    const { answer } = await openFile();
+    const patch = '@@ first @@\n+<em>literal</em> & text';
+    answer({ status: 'ready', patch });
+    await settle();
+    const [added] = all('pre.diff .add');
+    expect(added!.textContent).toBe('+<em>literal</em> & text\n');
+    expect(added!.childElementCount).toBe(0);
+    answer({ status: 'ready', patch });
+    await settle();
+    expect(all('pre.diff .add')[0]).toBe(added);
+    answer({ status: 'ready', patch: '@@ first @@\n-removed' });
+    await settle();
+    expect(all('pre.diff span').map((line) => line.textContent)).toEqual(['-removed\n']);
+  });
+
   it('AC: collapses and expands a hunk', async () => {
     const { answer } = await openFile();
     answer({ status: 'ready', patch: FIXTURE_PATCH, truncated: false });
@@ -155,7 +171,7 @@ describe('diff view (M2-02)', () => {
     }
     expect(best).toBeLessThan(200);
     const shown = all('pre.diff span').map((span) => span.textContent);
-    expect(shown.join('').split('\n')).toHaveLength(MAX_DIFF_LINES + 1);
+    expect(shown.join('')).toBe(lines.slice(0, MAX_DIFF_LINES).join('\n') + '\n');
     expect(text()).toContain('600 more lines not shown.');
     expect(text()).toContain('Only the latest changes are shown');
   });

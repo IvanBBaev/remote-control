@@ -1,5 +1,5 @@
 import { MAX_DIFF_LINES } from '@remote-control/protocol';
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
@@ -29,16 +29,27 @@ function lineClass(line: string): string {
   return 'ctx';
 }
 
-/** Consecutive lines of one kind as one text block: far fewer nodes to render. */
-function runsOf(lines: readonly string[]): { kind: string; text: string }[] {
-  const runs: { kind: string; lines: string[] }[] = [];
-  for (const line of lines) {
-    const kind = lineClass(line);
-    const last = runs.at(-1);
-    if (last?.kind === kind) last.lines.push(line);
-    else runs.push({ kind, lines: [line] });
-  }
-  return runs.map((run) => ({ kind: run.kind, text: `${run.lines.join('\n')}\n` }));
+/** React owns the pre. Its read-only content needs no per-line reconciliation. */
+function DiffLines({ lines }: { readonly lines: readonly string[] }) {
+  const render = useCallback(
+    (pre: HTMLPreElement | null) => {
+      if (!pre) return;
+      pre.replaceChildren();
+      // Batch consecutive lines of one kind and treat every patch as plain text.
+      for (let start = 0; start < lines.length;) {
+        const kind = lineClass(lines[start]!);
+        let end = start + 1;
+        while (end < lines.length && lineClass(lines[end]!) === kind) end++;
+        const span = pre.ownerDocument.createElement('span');
+        span.className = kind;
+        span.textContent = lines.slice(start, end).join('\n') + '\n';
+        pre.appendChild(span);
+        start = end;
+      }
+    },
+    [lines],
+  );
+  return <pre className="diff" ref={render} />;
 }
 
 function Hunk({ hunk, lines }: { readonly hunk: DiffHunk; readonly lines: readonly string[] }) {
@@ -53,15 +64,7 @@ function Hunk({ hunk, lines }: { readonly hunk: DiffHunk; readonly lines: readon
       >
         {hunk.header}
       </button>
-      {open && (
-        <pre className="diff">
-          {runsOf(lines).map((run, index) => (
-            <span key={index} className={run.kind}>
-              {run.text}
-            </span>
-          ))}
-        </pre>
-      )}
+      {open && <DiffLines lines={lines} />}
     </div>
   );
 }
@@ -87,7 +90,18 @@ export function DiffView(props: {
   if (view.status === 'unavailable' || view.patch === undefined) {
     return <p className="meta diff-status">The diff is not available.</p>;
   }
-  const hunks = parseHunks(view.patch);
+  return <Patch patch={view.patch} truncated={view.truncated === true} />;
+}
+
+// Session updates must not rebuild a large patch or disturb the reader's selection.
+const Patch = memo(function Patch({
+  patch,
+  truncated,
+}: {
+  readonly patch: string;
+  readonly truncated: boolean;
+}) {
+  const hunks = parseHunks(patch);
   if (hunks.length === 0) return <p className="meta diff-status">No changes to show.</p>;
   let budget = MAX_DIFF_LINES;
   let hidden = 0;
@@ -99,7 +113,7 @@ export function DiffView(props: {
   });
   return (
     <div className="diff-view">
-      {view.truncated === true && (
+      {truncated && (
         <p className="meta">Only the latest changes are shown; older ones were left out.</p>
       )}
       {hunks.map((hunk, index) => (
@@ -108,4 +122,4 @@ export function DiffView(props: {
       {hidden > 0 && <p className="meta">{hidden} more lines not shown.</p>}
     </div>
   );
-}
+});
