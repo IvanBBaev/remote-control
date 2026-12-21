@@ -79,7 +79,7 @@ what a stranger or the first production deploy would hit.
 | RV-UX-11 | `pair` uses the enrolment name; `screens.md` and help drift | 09 | — | S | — | todo |
 | RV-QA-05 | `fixtures:compare` drift check against a real CLI recording | 07 F3 | — | M | useful once M0-23b records | todo |
 | RV-QA-06 | Condition-based waits, `crypto-noble` timeout, shared time scale (absorbs the web `testTimeout` part of RV-WEB-13) | 07 F4 | — | M | — | todo |
-| RV-QA-07 | Fix the write that survives `runCli` abort; fail on unhandled errors | 07 | — | S | — | todo |
+| RV-QA-07 | Fix the write that survives `runCli` abort; fail on unhandled errors | 07 | — | S | — | doing — review/rv-qa-07 |
 | RV-QA-08 | Encoding-aware leak search, HTTP/WS egress sources; J11 joins the gate | 07 F5 | — | M | — | done 3e0eadb |
 | RV-QA-09 | One invariant map + a test that keeps it honest (absorbs RV-RLY-10, RV-AGT-11) | 07, 02, 03 | — | S | — | todo |
 | RV-QA-11 | WebKit smoke sends a Deny and a question answer | 07 | — | S | — | todo |
