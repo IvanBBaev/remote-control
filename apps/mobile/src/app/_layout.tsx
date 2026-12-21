@@ -6,8 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { loadDevConnection } from '../adapters/dev-connection';
-import { useInbox } from '../state/store';
+import { startLifecycle } from '../state/lifecycle';
 import { startPendingLinkWatch } from '../state/pending-link';
 import { startPushSync } from '../state/push';
 import { startWidgetSync } from '../state/widget-sync';
@@ -27,13 +26,7 @@ const theme = {
 };
 
 export default function RootLayout() {
-  const connect = useInbox((state) => state.connect);
-  useEffect(() => {
-    // Reconnects to the developer relay saved last time (M4-03).
-    void loadDevConnection().then((saved) => {
-      if (saved !== undefined) void connect(saved);
-    });
-  }, [connect]);
+  useEffect(() => startLifecycle(), []);
   // Home-screen, Lock Screen and Control Center widgets read the App Group (M4-07).
   useEffect(() => startWidgetSync(), []);
   // The Control Center control opens the app and leaves the deep link to follow (M4-07).
