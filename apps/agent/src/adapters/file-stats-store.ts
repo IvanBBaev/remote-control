@@ -11,6 +11,8 @@ export const STATS_FILE = 'stats.json';
 export interface StatsStore {
   /** The counters; an unreadable or missing file reads as empty. */
   read(): Promise<StatsFile>;
+  /** Wait for all records queued before shutdown, including their warning handlers. */
+  flush(): Promise<void>;
   /**
    * Adds `delta` to `project`, active now. Never rejects: a counter that cannot be written
    * is reported through `onWarning` and must not disturb a hook (I2).
@@ -49,6 +51,7 @@ export function createFileStatsStore(options: FileStatsStoreOptions): StatsStore
 
   return {
     read,
+    flush: () => queue,
     record(project, delta) {
       const run = queue.then(() => write(project, delta));
       queue = run.catch((error: unknown) => {

@@ -71,6 +71,14 @@ describe('createFileStatsStore', () => {
     });
   });
 
+  it('flushes queued counters before a new reader opens the file', async () => {
+    const stats = store();
+    void stats.record('api', { approvals: 1 });
+    void stats.record('api', { denials: 1 });
+    await stats.flush();
+    expect((await store().read()).projects['api']).toMatchObject({ approvals: 1, denials: 1 });
+  });
+
   it('upgrades a version 1 file and keeps its counts', async () => {
     await store().record('other', { toolCalls: 1 });
     await writeFile(

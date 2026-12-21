@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createCanaries } from '../canaries.js';
@@ -28,6 +29,14 @@ describe('J2 — PermissionRequest allowed with a user-verifying passkey (M0-22)
     async () => {
       running = await scenario({ canaries: createCanaries('CANARY') });
       const { phone, agent, relay, clock, canaries } = running;
+      const { fs, paths, pathPort } = agent.container;
+      const statsPath = pathPort.join(paths.data, 'stats.json');
+      const write = fs.writeTextAtomic.bind(fs);
+      // Model a slow atomic rename on Windows without delaying other files.
+      vi.spyOn(fs, 'writeTextAtomic').mockImplementation(async (path, text, mode) => {
+        if (path === statsPath) await delay(150);
+        await write(path, text, mode);
+      });
       const input = permissionRequest(canaries);
 
       const hook = agent.fire(input);
@@ -70,6 +79,10 @@ describe('J2 — PermissionRequest allowed with a user-verifying passkey (M0-22)
         hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
       });
 
+      // Shutdown must finish the decision write before the temporary home is removed.
+      await agent.stop();
+      const stats = await fs.readText(statsPath);
+      expect(stats).toMatch(/"approvals":\s*1\b/u);
       await running.assertNoLeaks();
     },
   );

@@ -522,6 +522,7 @@ async function runCommand(
     // Held hooks get `{}` (handoff) instead of a dropped connection.
     store.releaseAll('shutdown');
     await receiver?.close();
+    await stats.flush();
     await updates.stop();
     await log.close();
   }
