@@ -96,7 +96,7 @@ export function createClaudeCli(options: ClaudeCliOptions): ClaudeCli {
         env,
         ...(permissionMode === undefined ? {} : { permissionMode }),
       }),
-    resume: (repository, sessionId, prompt) =>
-      resumeBackgroundSession({ command, repository, sessionId, prompt, env }),
+    resume: (repository, sessionId, prompt, permissionMode = 'default') =>
+      resumeBackgroundSession({ command, repository, sessionId, prompt, permissionMode, env }),
   };
 }

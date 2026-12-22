@@ -17,7 +17,6 @@ import {
   resumeSessionArgv,
   spawnBackgroundSession,
   startSessionArgv,
-  startSessionInModeArgv,
   versionArgv,
 } from './spawn.js';
 
@@ -33,6 +32,8 @@ describe('startSessionArgv', () => {
   it('builds the literal start argv', () => {
     expect(startSessionArgv('fix-tests_1.2', 'Fix the failing tests')).toEqual([
       '--bg',
+      '--permission-mode',
+      'default',
       '--name',
       'fix-tests_1.2',
       'Fix the failing tests',
@@ -49,32 +50,32 @@ describe('startSessionArgv', () => {
     for (const prompt of ['', '-p', '--dangerously-skip-permissions', 'a\0b', 'x'.repeat(32_769)]) {
       expect(() => startSessionArgv('name', prompt)).toThrow(SpawnArgumentError);
     }
-    expect(startSessionArgv('name', 'x'.repeat(32_768))).toHaveLength(4);
+    expect(startSessionArgv('name', 'x'.repeat(32_768))).toHaveLength(6);
   });
 });
 
-describe('startSessionInModeArgv (M2-09)', () => {
-  it('builds the literal start argv with the mode right after --bg', () => {
-    expect(startSessionInModeArgv('acceptEdits', 'rc-app-1', 'Fix it')).toEqual([
+describe('explicit permission modes (ADR 0006)', () => {
+  it.each(['plan', 'acceptEdits', 'default'])('pins %s on both calls', (mode) => {
+    expect(startSessionArgv('rc-app-1', 'Fix it', mode)).toEqual([
       '--bg',
       '--permission-mode',
-      'acceptEdits',
+      mode,
       '--name',
       'rc-app-1',
       'Fix it',
     ]);
-    expect(startSessionInModeArgv('plan', 'rc-app-1', 'Plan it')[2]).toBe('plan');
+    expect(resumeSessionArgv(SESSION, 'Next', mode)).toEqual([
+      '--resume',
+      SESSION,
+      '--bg',
+      '--permission-mode',
+      mode,
+      'Next',
+    ]);
   });
-
-  it('refuses every mode but plan and acceptEdits', () => {
-    for (const mode of ['default', 'bypassPermissions', 'dontAsk', 'auto', '', '--bg']) {
-      expect(() => startSessionInModeArgv(mode, 'name', 'ok')).toThrow(SpawnArgumentError);
-    }
-  });
-
-  it('checks the name and the prompt like the plain start argv', () => {
-    expect(() => startSessionInModeArgv('plan', 'a b', 'ok')).toThrow(SpawnArgumentError);
-    expect(() => startSessionInModeArgv('plan', 'name', '-p')).toThrow(SpawnArgumentError);
+  it.each(['bypassPermissions', 'dontAsk', 'auto', '', '--bg'])('rejects %s', (mode) => {
+    expect(() => startSessionArgv('name', 'ok', mode)).toThrow(SpawnArgumentError);
+    expect(() => resumeSessionArgv(SESSION, 'ok', mode)).toThrow(SpawnArgumentError);
   });
 });
 
@@ -194,6 +195,8 @@ describe('resumeSessionArgv, agentsArgv, versionArgv', () => {
       '--resume',
       SESSION,
       '--bg',
+      '--permission-mode',
+      'default',
       'Run the tests',
     ]);
     expect(agentsArgv()).toEqual(['agents', '--json', '--all']);

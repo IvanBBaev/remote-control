@@ -68,6 +68,8 @@ describe.skipIf(process.platform === 'win32')(
             cwd: root,
             argv: [
               '--bg',
+              '--permission-mode',
+              'default',
               '--name',
               expect.stringMatching(/^rc-app-[0-9a-f]{8}$/) as unknown,
               prompt,

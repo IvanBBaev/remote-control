@@ -194,10 +194,10 @@ describe('createSdkClaudeCli', () => {
     expect(calls[0]!.closed).toBe(true);
   });
 
-  it('leaves the permission mode out when none is named', async () => {
+  it('pins the default permission mode when none is named', async () => {
     const { cli, calls } = setup();
     await cli.start(REPO, 'a', 'Go');
-    expect('permissionMode' in calls[0]!.options).toBe(false);
+    expect(calls[0]!.options.permissionMode).toBe('default');
     cli.close();
   });
 
@@ -260,6 +260,14 @@ describe('createSdkClaudeCli', () => {
     const { cli, log } = setup({}, sdk);
     expect(await cli.start(REPO, 'a', 'Go')).toBe(1);
     expect(log).toHaveBeenCalledWith('sdk_session_failed', { session_id: null });
+  });
+
+  it('refuses to feed a live query in a different mode', async () => {
+    const { cli, calls } = setup();
+    await cli.start(REPO, 'a', 'First', 'acceptEdits');
+    expect(await cli.resume(REPO, 'sdk-1', 'Second', 'plan')).toBe(1);
+    expect(calls[0]!.prompts).toEqual(['First']);
+    cli.close();
   });
 
   it('sends a follow-up into the live query', async () => {

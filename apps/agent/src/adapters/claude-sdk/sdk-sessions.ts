@@ -297,7 +297,7 @@ export function createSdkClaudeCli(options: SdkSessionsOptions): SdkClaudeCli {
       prompt: session.input,
       options: {
         cwd: repository.realPath,
-        ...(permissionMode === undefined ? {} : { permissionMode }),
+        permissionMode: permissionMode ?? 'default',
         canUseTool: canUseTool(session),
         hooks,
         settingSources: ['project', 'local'],
@@ -339,7 +339,7 @@ export function createSdkClaudeCli(options: SdkSessionsOptions): SdkClaudeCli {
     },
     start: (repository, name, prompt, permissionMode) =>
       run(repository, name, prompt, permissionMode, undefined),
-    async resume(repository, sessionId, prompt) {
+    async resume(repository, sessionId, prompt, permissionMode) {
       // A follow-up sent while the session is being resumed goes into that query.
       for (let pending = resuming.get(sessionId); pending !== undefined;) {
         await pending.catch(() => 1);
@@ -347,11 +347,19 @@ export function createSdkClaudeCli(options: SdkSessionsOptions): SdkClaudeCli {
       }
       const known = sessions.get(sessionId);
       if (known?.query !== undefined && known.cwd === repository.realPath) {
+        if (permissionMode !== undefined && permissionMode !== (known.permissionMode ?? 'default'))
+          return 1;
         known.input.push(userMessage(prompt, sessionId));
         known.status = 'busy';
         return 0;
       }
-      const resumed = run(repository, known?.name, prompt, known?.permissionMode, sessionId);
+      const resumed = run(
+        repository,
+        known?.name,
+        prompt,
+        permissionMode ?? (known?.cwd === repository.realPath ? known.permissionMode : undefined),
+        sessionId,
+      );
       resuming.set(sessionId, resumed);
       try {
         return await resumed;

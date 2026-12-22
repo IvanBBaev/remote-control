@@ -45,7 +45,7 @@ export interface SessionLauncher {
   sessions(): Promise<readonly SessionView[]>;
   /** Whether `sessionId` takes a follow-up now (background, known UUID, allowed folder). */
   canFollowUp(sessionId: string): Promise<boolean>;
-  /** `permissionMode` left out: the CLI's default mode. */
+  /** `permissionMode` left out: explicit default mode. */
   start(
     repositoryId: string,
     prompt: string,
@@ -116,6 +116,7 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
   const { cli, registry, paths } = options;
   const log: LauncherLog = options.log ?? (() => undefined);
   const roots = options.repositories.map((entry) => entry.path);
+  const starts = new Map<string, { cwd: string; mode: PermissionMode }>();
   let catalog: Promise<readonly RepositoryView[]> | undefined;
 
   function repositories(): Promise<readonly RepositoryView[]> {
@@ -139,6 +140,22 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
     return null;
   }
 
+  // Recheck all matching roots so a broader parent cannot override a nested bound.
+  async function withinBounds(cwd: string, mode: PermissionMode, followUp: boolean) {
+    let matched = false;
+    for (const root of options.repositories) {
+      const real = await paths.realpath(root.path);
+      if (real === undefined || !paths.contains(real, cwd)) continue;
+      matched = true;
+      if (
+        (followUp && root.maxPermissionMode === 'plan') ||
+        !permissionModeWithin(mode, root.maxPermissionMode)
+      )
+        return false;
+    }
+    return matched;
+  }
+
   /** The session's folder when it is still on the allow-list. */
   async function followUpTarget(sessionId: string) {
     const session = registry.get(sessionId);
@@ -153,7 +170,13 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
     }
     if (!SESSION_UUID.test(sessionId)) return undefined;
     const resolved = await resolveRepository(roots, session.cwd, paths);
-    return resolved.allowed ? resolved : undefined;
+    if (!resolved.allowed) return undefined;
+    const start = starts.get(sessionId);
+    // A restart or a different cwd loses the original authorization. Use the
+    // least privileged mode for sessions whose start we cannot establish.
+    const mode = start?.cwd === resolved.realPath ? start.mode : 'plan';
+    if (!(await withinBounds(resolved.realPath, mode, true))) return undefined;
+    return { repository: resolved, mode };
   }
 
   return {
@@ -191,7 +214,10 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
       }
       // The bound is the agent's, never the phone's (M2-09): checked before any spawn. No
       // mode is the default mode, which a `plan`-bound folder refuses too.
-      if (!permissionModeWithin(permissionMode ?? 'default', repository.maxPermissionMode)) {
+      if (
+        !permissionModeWithin(permissionMode ?? 'default', repository.maxPermissionMode) ||
+        !(await withinBounds(resolved.realPath, permissionMode ?? 'default', false))
+      ) {
         log('launch_refused', { repository_id: id, reason: 'permission_mode_above_bound' });
         return { ok: false, reason: 'not_allowed' };
       }
@@ -220,6 +246,11 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
       }
       const roster = await registry.refresh();
       const entry = roster?.find((row) => row.name === name && row.cwd === resolved.realPath);
+      for (const id of starts.keys()) {
+        if (registry.get(id) === undefined) starts.delete(id);
+      }
+      if (entry !== undefined)
+        starts.set(entry.sessionId, { cwd: resolved.realPath, mode: permissionMode ?? 'default' });
       log('launch_started', { repository_id: id, session_id: entry?.sessionId ?? null });
       return entry === undefined ? { ok: true } : { ok: true, sessionId: entry.sessionId };
     },
@@ -231,7 +262,7 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
       }
       let code: number;
       try {
-        code = await cli.resume(target, sessionId, text);
+        code = await cli.resume(target.repository, sessionId, text, target.mode);
       } catch (error) {
         if (error instanceof LaunchTimeoutError) {
           log('launch_timeout', { session_id: sessionId, operation: 'resume' });

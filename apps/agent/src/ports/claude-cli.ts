@@ -29,16 +29,18 @@ export interface ClaudeCli {
   version(): Promise<string | undefined>;
   /** The session roster; `undefined` when the CLI failed or printed something else. */
   agents(): Promise<readonly RosterEntry[] | undefined>;
-  /**
-   * `claude --bg --name <name> <prompt>` in `repository`, naming the permission mode when
-   * it is not the default (M2-09); resolves with the exit code.
-   */
+  /** Start with an explicit bounded permission mode (ADR 0006). */
   start(
     repository: AllowedRepository,
     name: string,
     prompt: string,
     permissionMode?: PermissionMode,
   ): Promise<number>;
-  /** `claude --resume <uuid> --bg <prompt>` in `repository`; resolves with the exit code. */
-  resume(repository: AllowedRepository, sessionId: string, prompt: string): Promise<number>;
+  /** Resume with the mode established by the launcher. */
+  resume(
+    repository: AllowedRepository,
+    sessionId: string,
+    prompt: string,
+    permissionMode?: PermissionMode,
+  ): Promise<number>;
 }

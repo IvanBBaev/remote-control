@@ -32,16 +32,19 @@ narrow exception to both.
   spawn. A missing mode counts as `default`, so a `plan`-bound folder refuses it too.
   A refusal is the existing `not_allowed` rejection; the audit log says
   `permission_mode_above_bound`.
-- **The argv.** `default` keeps the M1-04 argv unchanged. `plan` and `acceptEdits` use
-  `startSessionInModeArgv`:
-  `["--bg", "--permission-mode", mode, "--name", name, prompt]`. The builder checks the
-  mode again and refuses anything except those two.
-- **The gate exception.** `--permission-mode` may appear in exactly one place: once, as
-  a string literal element of the array an `...Argv` builder in
-  `adapters/claude-code/spawn.ts` returns. A second occurrence anywhere in that file,
-  even in a comment, fails the gate, and so does any occurrence in another module.
-  `spawnBackgroundSession` may pick between two `...Argv` builders with a conditional;
-  both branches must be builder calls.
+
+### Amendment RV-AGT-05 (Q-RV-12)
+
+- Both background starts and resumes explicitly pass `--permission-mode`,
+  including `default`, so project settings cannot select a more permissive mode.
+  The signed phone request stays unchanged.
+- The launcher remembers the start mode by session ID and canonical folder.
+  A follow-up rechecks the local bounds, including overlapping roots. Any
+  plan-only root disables follow-ups. A session with no matching start in
+  memory (including after restart) falls back to `plan`.
+- The argv gate requires one literal mode flag in each of `startSessionArgv`
+  and `resumeSessionArgv`, followed by a checked value. All other occurrences
+  remain forbidden. The SDK adapter also supplies an explicit mode.
 
 ## Consequences
 

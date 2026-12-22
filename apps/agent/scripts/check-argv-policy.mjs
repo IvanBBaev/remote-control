@@ -10,8 +10,7 @@
 //      module must also name every executable as one of its allowed literal paths;
 //   3. any agent source contains a forbidden permission token. `--permission-mode` (M2-09)
 //      is the one exception, and only in `adapters/claude-code/spawn.ts`: there it must
-//      appear exactly once, as a string literal inside the array an `...Argv` builder
-//      returns, and nowhere else in that file (not even in a comment);
+//      appear once in each start and resume array, followed by a checked mode;
 //   4. `updatedInput` (D11, M1-01) appears outside `adapters/claude-code/decide.ts` — in
 //      code, comments or strings, test files included except that module's own test and
 //      this gate's test — or, inside it, other than as one object property named once,
@@ -110,38 +109,37 @@ function isArgvCall(node) {
   );
 }
 
-/**
- * Rule 3's exception in the spawn module: the line of the one `--permission-mode` literal
- * that is an element of the array an `...Argv` builder returns, or `undefined` (with the
- * misplaced or repeated literals reported).
- */
-function permissionModeFlagLine(source, report) {
-  const literals = [];
+// ADR 0006 permits one checked mode in each of these two literal arrays.
+function permissionModeFlagLines(source, report) {
+  const lines = new Set();
+  const required = new Set(['startSessionArgv', 'resumeSessionArgv']);
   const visit = (node) => {
-    if (ts.isStringLiteralLike(node) && node.text === PERMISSION_MODE_FLAG) literals.push(node);
+    if (ts.isStringLiteralLike(node) && node.text === PERMISSION_MODE_FLAG) {
+      const array = node.parent;
+      const returned = ts.isArrayLiteralExpression(array) ? array.parent : undefined;
+      const builder =
+        returned && ts.isReturnStatement(returned) ? returned.parent?.parent : undefined;
+      const name = builder && ts.isFunctionDeclaration(builder) ? builder.name?.text : undefined;
+      if (!ts.isStringLiteral(node) || !required.delete(name)) {
+        report(line(source, node), 'unexpected or repeated permission mode flag');
+        return;
+      }
+      const value = array.elements[array.elements.indexOf(node) + 1];
+      if (
+        !value ||
+        !ts.isCallExpression(value) ||
+        value.getText(source) !== 'checkPermissionMode(mode)'
+      ) {
+        report(line(source, node), 'permission mode must be checked');
+        return;
+      }
+      lines.add(line(source, node));
+    }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  if (literals.length === 0) return undefined;
-  if (literals.length > 1) {
-    for (const literal of literals.slice(1)) {
-      report(line(source, literal), `${PERMISSION_MODE_FLAG} more than once in ${SPAWN_MODULE}`);
-    }
-  }
-  const [first] = literals;
-  const array = first.parent;
-  const returned = array && ts.isArrayLiteralExpression(array) ? array.parent : undefined;
-  const builder = returned && ts.isReturnStatement(returned) ? returned.parent?.parent : undefined;
-  if (
-    !ts.isStringLiteral(first) ||
-    !builder ||
-    !ts.isFunctionDeclaration(builder) ||
-    !builder.name?.text.endsWith('Argv')
-  ) {
-    report(line(source, first), `${PERMISSION_MODE_FLAG} outside an ...Argv builder's array`);
-    return undefined;
-  }
-  return line(source, first);
+  for (const name of required) report(1, name + ' must pin the permission mode');
+  return lines;
 }
 
 function checkSpawnModule(source, report, rule) {
@@ -311,12 +309,12 @@ export function checkArgvPolicy(sourceDir) {
     if (processRule !== undefined) checkSpawnModule(source, report, processRule);
     if (rel === DECIDE_MODULE) checkDecideModule(source, report);
     else checkUpdatedInputText(text, report);
-    const flagLine = rel === SPAWN_MODULE ? permissionModeFlagLine(source, report) : undefined;
+    const flagLines = rel === SPAWN_MODULE ? permissionModeFlagLines(source, report) : undefined;
     text.split('\n').forEach((content, index) => {
       for (const token of FORBIDDEN_TOKENS) {
         const allowed =
           token === PERMISSION_MODE_FLAG &&
-          index + 1 === flagLine &&
+          flagLines?.has(index + 1) &&
           content.split(token).length === 2;
         if (content.includes(token) && !allowed) report(index + 1, `forbidden token ${token}`);
       }

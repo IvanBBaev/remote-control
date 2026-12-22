@@ -271,8 +271,65 @@ describe('createLauncher', () => {
       { allowed: true, root: '/work/app', realPath: '/work/app' },
       SESSION,
       'now the tests',
+      'default',
     );
     expect(log).toHaveBeenLastCalledWith('instruct_sent', { session_id: SESSION });
+    registry.close();
+  });
+
+  it.each(['plan', 'acceptEdits'] as const)('keeps the original %s on follow-up', async (mode) => {
+    const { launcher, cli, registry } = harness();
+    await launcher.start(await repositoryId('/work/app'), 'go', mode);
+    await launcher.instruct(SESSION, 'next');
+    expect(cli.resume.mock.calls[0]?.[3]).toBe(mode);
+    registry.close();
+  });
+
+  it('refuses follow-ups in plan-bound folders even under a broader root', async () => {
+    const { launcher, cli, registry } = harness({
+      repositories: [
+        { path: '/work/app', maxPermissionMode: 'default' },
+        { path: '/work/app/sub', maxPermissionMode: 'plan' },
+      ],
+    });
+    await launcher.start(await repositoryId('/work/app/sub'), 'go', 'plan');
+    expect(await launcher.canFollowUp(SESSION)).toBe(false);
+    expect(await launcher.instruct(SESSION, 'next')).toEqual({
+      ok: false,
+      reason: 'follow_up_unsupported',
+    });
+    expect(cli.resume).not.toHaveBeenCalled();
+    registry.close();
+  });
+
+  it('uses plan for an untracked background session after restart', async () => {
+    const { launcher, cli, registry, rows } = harness();
+    rows.push({
+      sessionId: SESSION,
+      cwd: '/work/app',
+      kind: 'background',
+      state: 'working',
+      status: 'idle',
+      name: undefined,
+    });
+    await registry.refresh();
+    expect(await launcher.instruct(SESSION, 'next')).toMatchObject({ ok: true });
+    expect(cli.resume.mock.calls[0]?.[3]).toBe('plan');
+    registry.close();
+  });
+
+  it('limits starts to the strictest overlapping bound', async () => {
+    const { launcher, cli, registry } = harness({
+      repositories: [
+        { path: '/work/app', maxPermissionMode: 'plan' },
+        { path: '/work/app/sub', maxPermissionMode: 'acceptEdits' },
+      ],
+    });
+    expect(await launcher.start(await repositoryId('/work/app/sub'), 'go', 'acceptEdits')).toEqual({
+      ok: false,
+      reason: 'not_allowed',
+    });
+    expect(cli.start).not.toHaveBeenCalled();
     registry.close();
   });
 

@@ -23,7 +23,7 @@ describe.skipIf(process.platform === 'win32')(
     });
 
     it(
-      'sends `claude --resume <uuid> --bg <text>` in the session folder and refuses an unknown session',
+      'sends `claude --resume <uuid> --bg --permission-mode plan <text>` in the session folder and refuses an unknown session',
       JOURNEY,
       async () => {
         running = await scenario({
@@ -79,7 +79,9 @@ describe.skipIf(process.platform === 'win32')(
           sessionId: SESSION_ID,
         });
         const resumes = (await agent.claudeRuns()).filter((run) => run.argv[0] === '--resume');
-        expect(resumes).toEqual([{ cwd: root, argv: ['--resume', SESSION_ID, '--bg', text] }]);
+        expect(resumes).toEqual([
+          { cwd: root, argv: ['--resume', SESSION_ID, '--bg', '--permission-mode', 'plan', text] },
+        ]);
 
         // A session the agent does not know takes no follow-up, and nothing runs.
         const refused = await phone.instruct(UNKNOWN_SESSION_ID, 'hello');
