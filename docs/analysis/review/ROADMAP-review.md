@@ -75,7 +75,7 @@ what a stranger or the first production deploy would hit.
 | RV-UX-03 | Phone shows the full login command with relay origin + Copy/Share | 09 | — | S | RV-UX-01, RV-UX-02 | todo |
 | RV-UX-04 | Login success lists hooks, install, pair and self-test | 09 | — | S | RV-UX-02 | todo |
 | RV-UX-05 | Quick start uses `login --relay`; status note covers the app | 09 | evidence | S | RV-UX-02 | todo |
-| RV-UX-09 | Vocabulary alignment: computer / phone / session | 09 | — | S | Q-UX-3 | doing — review/rv-ux-09 |
+| RV-UX-09 | Vocabulary alignment: computer / phone / session | 09 | — | S | Q-UX-3 | done 9bed510 |
 | RV-UX-11 | `pair` uses the enrolment name; `screens.md` and help drift | 09 | — | S | — | todo |
 | RV-QA-05 | `fixtures:compare` drift check against a real CLI recording | 07 F3 | — | M | useful once M0-23b records | done bd85726 |
 | RV-QA-06 | Condition-based waits, `crypto-noble` timeout, shared time scale (absorbs the web `testTimeout` part of RV-WEB-13) | 07 F4 | — | M | — | done 9327d3c |
