@@ -62,6 +62,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-A10 | On-device dictation | 04 §7 | AB | S | todo |
 | V3-C14 | Watch Deny verification | 03 §7 | AB | S | todo |
 | V3-C15 | Desktop PWA install + badge | 03 §7 | AB | S | todo |
+| V3-C15a | Desktop installation page and verification steps for the existing manifest and badge | 03 §7 | AB | S | doing clients |
 | V3-A11 | Spike: Copilot CLI / Cursor CLI | 04 §7 | AB | S | todo |
 | V3-A12 | Copilot CLI adapter | 04 §7 | AB | M | gated:V3-A11 go |
 | V3-C05…C10 | Native Android (build, Keystore key, FCM, actions, passkeys, Play closed test) | 03 §7 | AB | L+ (+14 d) | gated:owner Q-V3-7 named demand |
