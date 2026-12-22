@@ -77,7 +77,7 @@ what a stranger or the first production deploy would hit.
 | RV-UX-05 | Quick start uses `login --relay`; status note covers the app | 09 | evidence | S | RV-UX-02 | todo |
 | RV-UX-09 | Vocabulary alignment: computer / phone / session | 09 | — | S | Q-UX-3 | todo |
 | RV-UX-11 | `pair` uses the enrolment name; `screens.md` and help drift | 09 | — | S | — | todo |
-| RV-QA-05 | `fixtures:compare` drift check against a real CLI recording | 07 F3 | — | M | useful once M0-23b records | todo |
+| RV-QA-05 | `fixtures:compare` drift check against a real CLI recording | 07 F3 | — | M | useful once M0-23b records | doing — review/rv-qa-05 |
 | RV-QA-06 | Condition-based waits, `crypto-noble` timeout, shared time scale (absorbs the web `testTimeout` part of RV-WEB-13) | 07 F4 | — | M | — | done 9327d3c |
 | RV-QA-07 | Fix the write that survives `runCli` abort; fail on unhandled errors | 07 | — | S | — | done bfdbb00 |
 | RV-QA-08 | Encoding-aware leak search, HTTP/WS egress sources; J11 joins the gate | 07 F5 | — | M | — | done 3e0eadb |
