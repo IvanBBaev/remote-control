@@ -136,7 +136,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-10 | test-harness phone reuses phone-core pairing and uuid | 08 | — | M | RV-ARC-09 | todo |
 | RV-ARC-13 | `seededRandom` and one fake clock into test-harness | 08 | — | M | RV-ARC-10 | todo |
 | RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | todo |
-| RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | todo |
+| RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | doing — review/rv-agt-04 |
 | RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | todo |
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
