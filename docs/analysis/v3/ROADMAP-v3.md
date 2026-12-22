@@ -46,7 +46,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-S05 | Local approval socket (per-client tokens, deadline, decide-once) | 02 §7 | AB | M | after V3-A04 (same verifier); gated:v2 V2-AG-03 |
 | V3-A05 | `--hook claude` / `--hook copilot` translators | 04 §7 | AB | S | after V3-A04 |
 | V3-A06 | Claude Code `Elicitation` forwarding | 04 §7 | AB | S | todo |
-| V3-A06a | Agent-side Elicitation form validation, response and cancellation deadline | 04 §7 | AB | S | doing claude-surface |
+| V3-A06a | Agent-side Elicitation form validation, response and cancellation deadline | 04 §7 | AB | S | done b65e4af |
 | V3-C11 | `mobile-release.yml` (EAS → TestFlight/Play internal) | 03 §7 | AB | M | gated:M4-08 |
 
 ## Phase D — 3.0 features
