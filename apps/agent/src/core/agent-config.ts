@@ -3,12 +3,17 @@ import { z } from 'zod';
 
 /** Default hold for a blocking hook (D10, Q3): 30 minutes, then handoff to the terminal. */
 export const DEFAULT_HOLD_SECONDS = 1800;
+/** Gemini can only deny a tool call before handing it back to the terminal. */
+export const DEFAULT_GEMINI_HOLD_SECONDS = 120;
 /** Lower bound: the pending store answers at `T − 10 s`, so a hold must leave room for it. */
 export const MIN_HOLD_SECONDS = 30;
 /** Upper bound: one day. Claude Code documents no maximum; this keeps typos sane. */
 export const MAX_HOLD_SECONDS = 86_400;
 /** Loopback port of the hook receiver (D11, ROADMAP §5); agenthropic uses 4317. */
 export const DEFAULT_HOOK_PORT = 4327;
+
+const holdSeconds = z.int().min(MIN_HOLD_SECONDS).max(MAX_HOLD_SECONDS);
+const geminiDefaults = { holdSeconds: DEFAULT_GEMINI_HOLD_SECONDS };
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -72,11 +77,10 @@ export const AgentConfig = z
       .default([]),
     hooks: z
       .object({
-        holdSeconds: z
-          .int()
-          .min(MIN_HOLD_SECONDS)
-          .max(MAX_HOLD_SECONDS)
-          .default(DEFAULT_HOLD_SECONDS),
+        holdSeconds: holdSeconds.default(DEFAULT_HOLD_SECONDS),
+        gemini: z
+          .strictObject({ holdSeconds: holdSeconds.default(DEFAULT_GEMINI_HOLD_SECONDS) })
+          .default(geminiDefaults),
         /**
          * Loopback port of the hook receiver. `hook.js` reads the bound port from
          * `agent.json`, so any free port works; 0 picks one (tests).
@@ -84,7 +88,11 @@ export const AgentConfig = z
         port: z.int().min(0).max(65_535).default(DEFAULT_HOOK_PORT),
       })
       .strict()
-      .default({ holdSeconds: DEFAULT_HOLD_SECONDS, port: DEFAULT_HOOK_PORT }),
+      .default({
+        holdSeconds: DEFAULT_HOLD_SECONDS,
+        gemini: geminiDefaults,
+        port: DEFAULT_HOOK_PORT,
+      }),
     agent: z
       .object({
         /** What a pending request does at its deadline (D10): `handoff` (default) or `deny`. */

@@ -226,8 +226,8 @@ describe('hooks installer', () => {
         hooks: [
           {
             type: 'command',
-            command: `"${EXEC}" "${script}" 1800 --adapter gemini`,
-            timeout: 1_800_000,
+            command: `"${EXEC}" "${script}" 120 --adapter gemini`,
+            timeout: 120_000,
           },
         ],
       },

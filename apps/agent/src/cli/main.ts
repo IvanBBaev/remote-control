@@ -436,13 +436,9 @@ async function runCommand(
       capabilities: [
         { ...CLAUDE_CODE_CAPABILITIES, startSession: true, instructions: followUps },
         // Codex approvals only, offered once its hooks are installed (M2-01).
-        ...((await hooksComplete(c, config.hooks.holdSeconds, 'codex')) === true
-          ? [CODEX_CAPABILITIES]
-          : []),
+        ...((await hooksComplete(c, config.hooks, 'codex')) === true ? [CODEX_CAPABILITIES] : []),
         // Gemini observe and deny only, offered once its hooks are installed (04 W14).
-        ...((await hooksComplete(c, config.hooks.holdSeconds, 'gemini')) === true
-          ? [GEMINI_CAPABILITIES]
-          : []),
+        ...((await hooksComplete(c, config.hooks, 'gemini')) === true ? [GEMINI_CAPABILITIES] : []),
       ],
       launcher,
       feed: (sessionId) => feed.get(sessionId),
@@ -452,7 +448,7 @@ async function runCommand(
       history: async () => statsHistory(await stats.read()),
       setup: async () => ({
         hookSeen: await hookSeen.seen(),
-        hooksInstalled: await hooksComplete(c, config.hooks.holdSeconds),
+        hooksInstalled: await hooksComplete(c, config.hooks),
       }),
       url: endpoints.ws,
       token: credentials.token,
@@ -613,7 +609,7 @@ async function setupChecks(
   return {
     agent: await c.agentAlive(),
     relay,
-    hooks: await hooksComplete(c, config?.hooks.holdSeconds ?? DEFAULT_HOLD_SECONDS),
+    hooks: await hooksComplete(c, config?.hooks),
     trust: roots.length === 0 ? undefined : roots.every((root) => Object.hasOwn(seen, root)),
   };
 }
@@ -716,9 +712,11 @@ async function agentHooksStatusText(
   loaded: LoadConfigResult,
   agent: 'codex' | 'gemini',
 ): Promise<string> {
-  const holdSeconds =
-    loaded.status === 'ok' ? loaded.config.hooks.holdSeconds : DEFAULT_HOLD_SECONDS;
-  const installed = await hooksComplete(c, holdSeconds, agent);
+  const installed = await hooksComplete(
+    c,
+    loaded.status === 'ok' ? loaded.config.hooks : undefined,
+    agent,
+  );
   const name = agent === 'codex' ? 'Codex' : 'Gemini';
   if (installed === undefined) {
     return agent === 'codex' ? 'hooks.json unreadable' : 'settings.json unreadable';
@@ -1015,7 +1013,11 @@ function describeHook(entry: HookStateEntry): string {
   return `  ${name.padEnd(34)}${entry.state}`;
 }
 
-function hooksInstaller(c: Container, holdSeconds: number, agent: HooksAgent = 'claude-code') {
+function hooksInstaller(
+  c: Container,
+  hooks: AgentConfig['hooks'] | undefined,
+  agent: HooksAgent = 'claude-code',
+) {
   return createHooksInstaller({
     fs: c.fs,
     paths: c.pathPort,
@@ -1024,7 +1026,8 @@ function hooksInstaller(c: Container, holdSeconds: number, agent: HooksAgent = '
     dataDir: c.paths.data,
     hookSource: c.hookSource,
     execPath: c.execPath,
-    holdSeconds,
+    holdSeconds: hooks?.holdSeconds ?? DEFAULT_HOLD_SECONDS,
+    geminiHoldSeconds: hooks?.gemini.holdSeconds,
     agent,
   });
 }
@@ -1036,11 +1039,11 @@ function installComplete(status: Awaited<ReturnType<ReturnType<typeof hooksInsta
 /** Whether the current hooks are installed; `undefined` when the settings cannot be read. */
 async function hooksComplete(
   c: Container,
-  holdSeconds: number,
+  hooks: AgentConfig['hooks'] | undefined,
   agent: HooksAgent = 'claude-code',
 ): Promise<boolean | undefined> {
   try {
-    return installComplete(await hooksInstaller(c, holdSeconds, agent).status());
+    return installComplete(await hooksInstaller(c, hooks, agent).status());
   } catch {
     return undefined;
   }
@@ -1065,7 +1068,7 @@ async function hooksCommand(args: readonly string[], c: Container): Promise<numb
   }
   const installer = hooksInstaller(
     c,
-    loaded.status === 'ok' ? loaded.config.hooks.holdSeconds : DEFAULT_HOLD_SECONDS,
+    loaded.status === 'ok' ? loaded.config.hooks : undefined,
     agent,
   );
   const out = (line: string): void => c.output.stdout(`${line}\n`);

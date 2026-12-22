@@ -134,11 +134,15 @@ Optional settings in `config.json`:
 | ------------------------------------------- | ------------- | --------------------------------------------------------------------------------------- |
 | `repositories[].maxPermissionMode`          | `"default"`   | Highest mode the phone may start a session in: `plan`, `default` or `acceptEdits`       |
 | `always.destinations`                       | `["session"]` | Add `localSettings` / `projectSettings` to let "Always" write to Claude Code's settings |
-| `hooks.holdSeconds`                         | `1800`        | How long a request waits for the phone before the terminal takes over                   |
+| `hooks.holdSeconds`                         | `1800`        | Seconds to wait for a phone decision in Claude Code and Codex                           |
+| `hooks.gemini.holdSeconds`                  | `120`         | Seconds to wait for a phone denial in Gemini. The phone cannot approve Gemini calls.    |
 | `agent.onExpire`                            | `"handoff"`   | At that deadline: hand back to the terminal, or `"deny"`                                |
 | `agent.sessions`                            | `"cli"`       | `"sdk"`: run phone-started sessions through the Agent SDK (API-key users, see below)    |
 | `notifications.turnFinished` / `needsInput` | `false`       | Also push when a turn ends / the agent waits for input                                  |
 | `transcripts.backfill`                      | `false`       | Rebuild a session's view from its Claude Code transcript when the agent first sees it   |
+
+Run `remotectl hooks install --agent gemini` to apply the shorter window to existing
+Gemini hooks or after changing the setting.
 
 A folder is written as a plain path or as `{ "path": "…", "maxPermissionMode": "plan" }`.
 

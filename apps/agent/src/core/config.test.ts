@@ -23,7 +23,7 @@ describe('parseConfig', () => {
       ok: true,
       config: {
         repositories: [],
-        hooks: { holdSeconds: DEFAULT_HOLD_SECONDS, port: 4327 },
+        hooks: { holdSeconds: DEFAULT_HOLD_SECONDS, port: 4327, gemini: { holdSeconds: 120 } },
         agent: { onExpire: 'handoff', sessions: 'cli' },
         always: { destinations: ['session'] },
         notifications: { turnFinished: false, needsInput: false },
@@ -54,7 +54,7 @@ describe('parseConfig', () => {
       ok: true,
       config: {
         repositories: [{ path: '/srv/repo', maxPermissionMode: 'default' }],
-        hooks: { holdSeconds: 60, port: 4327 },
+        hooks: { holdSeconds: 60, port: 4327, gemini: { holdSeconds: 120 } },
         agent: { onExpire: 'deny', sessions: 'sdk' },
         always: { destinations: ['session', 'localSettings'] },
         notifications: { turnFinished: true, needsInput: false },
@@ -69,6 +69,15 @@ describe('parseConfig', () => {
     for (const url of ['ws://relay.example.com', 'https://relay.example.com', 'not a url']) {
       expect(errorsOf(JSON.stringify({ relay: { url } }))[0]).toMatch(/^relay\.url: /);
     }
+  });
+
+  it('validates the independent Gemini deny window', () => {
+    for (const holdSeconds of [29, 86_401, 60.5, '120']) {
+      expect(errorsOf(JSON.stringify({ hooks: { gemini: { holdSeconds } } }))).toEqual([
+        expect.stringMatching(/^hooks\.gemini\.holdSeconds: /),
+      ]);
+    }
+    expect(errorsOf('{"hooks":{"gemini":{"typo":1}}}')).toHaveLength(1);
   });
 
   it('reports malformed JSON', () => {

@@ -601,9 +601,9 @@ describe('runCli', () => {
       const [gate] = installed.hooks['BeforeTool'] ?? [];
       expect(gate?.matcher).toBe('^(run_shell_command|write_file|replace)$');
       expect(gate?.hooks[0]?.command).toBe(
-        `"${process.execPath}" "${script}" 1800 --adapter gemini`,
+        `"${process.execPath}" "${script}" 120 --adapter gemini`,
       );
-      expect(gate?.hooks[0]?.timeout).toBe(1_800_000);
+      expect(gate?.hooks[0]?.timeout).toBe(120_000);
       // The Claude Code settings stay untouched.
       await expect(readFile(settingsPath(), 'utf8')).rejects.toThrow();
 
@@ -616,6 +616,22 @@ describe('runCli', () => {
       expect(h.out()).toContain(
         'gemini hooks:    not installed (`remotectl hooks install --agent gemini`)',
       );
+    });
+
+    it('reinstalls only the Gemini gate when its deny window changes', async () => {
+      await writeConfig({ hooks: { holdSeconds: 600, gemini: { holdSeconds: 1800 } } });
+      const install = ['hooks', 'install', '--agent', 'gemini'];
+      expect(await h.run(install)).toBe(EXIT_OK);
+      await writeConfig({ hooks: { holdSeconds: 600, gemini: { holdSeconds: 90 } } });
+      expect(await h.run(['hooks', 'status', '--agent', 'gemini'])).toBe(EXIT_OK);
+      expect(h.out()).toContain('outdated');
+      expect(await h.run(install)).toBe(EXIT_OK);
+      const text = await readFile(join(base, 'home', '.gemini', 'settings.json'), 'utf8');
+      expect(text).toContain('90 --adapter gemini');
+      expect(text).not.toContain('1800 --adapter gemini');
+      expect(await h.run(['status'])).toBe(EXIT_OK);
+      expect(h.out()).toContain('gemini hooks:    installed; no Gemini hook yet');
+      expect(h.out()).toContain('hold seconds:    600');
     });
 
     it('refuses an unknown --agent', async () => {

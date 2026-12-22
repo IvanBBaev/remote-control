@@ -1,6 +1,7 @@
 import type { Clock } from '../ports/clock.js';
 import type { FileSystem } from '../ports/file-system.js';
 import type { PathPort } from '../ports/path-port.js';
+import { DEFAULT_GEMINI_HOLD_SECONDS } from './agent-config.js';
 import {
   type JsonArrayNode,
   type JsonNode,
@@ -100,7 +101,7 @@ export function codexHookSpecs(holdSeconds: number): readonly HookSpec[] {
  * The Gemini hook set (04 §5.9): the `BeforeTool` gate with `holdSeconds`, four feed hooks.
  * Timeouts are in seconds here; the installer writes them as milliseconds.
  */
-export function geminiHookSpecs(holdSeconds: number): readonly HookSpec[] {
+export function geminiHookSpecs(holdSeconds = DEFAULT_GEMINI_HOLD_SECONDS): readonly HookSpec[] {
   return [
     { event: 'BeforeTool', matcher: GEMINI_GATE_MATCHER, timeout: holdSeconds },
     ...GEMINI_FEED_EVENTS.map((event) => ({ event, timeout: FEED_TIMEOUT_SECONDS })),
@@ -352,6 +353,7 @@ export interface HooksInstallerOptions {
   /** Absolute path of the Node binary for the hook command. */
   readonly execPath: string;
   readonly holdSeconds: number;
+  readonly geminiHoldSeconds?: number | undefined;
 }
 
 export interface HooksChange {
@@ -386,7 +388,7 @@ export function createHooksInstaller(options: HooksInstallerOptions) {
     agent === 'codex'
       ? codexHookSpecs(options.holdSeconds)
       : agent === 'gemini'
-        ? geminiHookSpecs(options.holdSeconds)
+        ? geminiHookSpecs(options.geminiHoldSeconds)
         : hookSpecs(options.holdSeconds);
   const timeoutScale = agent === 'gemini' ? GEMINI_TIMEOUT_SCALE : 1;
   const commandFor = (spec: HookSpec): string =>
