@@ -20,11 +20,56 @@ const eslint = new ESLint({
 
 async function ruleIdsFor(fixture: string, asPath: string): Promise<string[]> {
   const code = await readFile(new URL(`./lint-fixtures/${fixture}`, import.meta.url), 'utf8');
+  return lintCode(code, asPath);
+}
+
+async function lintCode(code: string, asPath: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath: `${root}${asPath}` });
   return (result?.messages ?? []).map((m) => m.ruleId ?? `parse-error: ${m.message}`);
 }
 
 describe('lint guard rules', () => {
+  it('core may not import adapters', async () => {
+    const path = 'apps/agent/src/core/flow.ts';
+    for (const dep of [
+      '../adapters/clock.js',
+      '../../cli/run.js',
+      '../http/client.js',
+      '../ws/socket.js',
+      'node:fs/promises',
+      'fastify',
+      'pg',
+      'ws',
+      'drizzle-orm/pg-core',
+      'react',
+    ]) {
+      expect(await lintCode(`import '${dep}';`, path), dep).toContain('no-restricted-imports');
+    }
+    expect(await lintCode("export type { Clock } from '../adapters/clock.js';", path)).toEqual([]);
+    expect(await lintCode("import '../ports/clock.js';", path)).toEqual([]);
+    expect(await lintCode("import 'node:fs';", 'apps/agent/src/adapters/files.ts')).toEqual([]);
+  });
+
+  it('apps may not import other apps', async () => {
+    for (const [app, dep] of [
+      ['agent', '@remote-control/relay'],
+      ['relay', 'remotectl'],
+      ['web', '@remote-control/mobile/subpath'],
+      ['mobile', '@remote-control/web'],
+      ['agent', '../../../web/src/index.js'],
+      ['agent', '@remote-control/test-harness'],
+      ['agent', '@remote-control/fake-claude-code/index'],
+    ]) {
+      const code = `import '${dep}';`;
+      for (const file of ['index.ts', 'core/flow.ts', 'view.tsx']) {
+        expect(await lintCode(code, `apps/${app}/src/${file}`), dep).toContain(
+          'no-restricted-imports',
+        );
+      }
+      expect(await lintCode(code, `apps/${app}/src/core/flow.test.ts`)).toEqual([]);
+    }
+  });
+
   it('rejects Date.now() and Math.random() in a test file', async () => {
     const ids = await ruleIdsFor('direct-clock.ts', 'packages/protocol/src/direct-clock.test.ts');
     expect(ids.filter((id) => id === 'no-restricted-properties')).toHaveLength(2);

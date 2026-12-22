@@ -28,6 +28,58 @@ const nodeCryptoRule = [
   },
 ];
 
+const apps = {
+  agent: 'remotectl',
+  mobile: '@remote-control/mobile',
+  relay: '@remote-control/relay',
+  web: '@remote-control/web',
+};
+
+// Flat config replaces the entire rule at each override. Keep the crypto
+// restrictions in both layers and the app boundary inside core.
+const appBoundaries = Object.keys(apps).flatMap((app) => {
+  const others = Object.entries(apps).filter(([name]) => name !== app);
+  const crossApp = {
+    group: [
+      ...others.flatMap(([name, pkg]) => [pkg, pkg + '/**', '**/' + name + '/src/**']),
+      '@remote-control/test-harness',
+      '@remote-control/test-harness/**',
+      '@remote-control/fake-claude-code',
+      '@remote-control/fake-claude-code/**',
+    ],
+    message: 'Share code through packages. App and harness imports belong in tests.',
+  };
+  const core = {
+    group: [
+      '**/adapters/**',
+      '**/cli/**',
+      '**/http/**',
+      '**/ws/**',
+      'node:*',
+      ...['fastify', 'ws', 'pg', 'drizzle-orm', 'react'].flatMap((pkg) => [pkg, pkg + '/**']),
+    ],
+    allowTypeImports: true,
+    message: 'Core must use ports for runtime dependencies.',
+  };
+  return ['src', 'src/core'].map((dir) => ({
+    files: [`apps/${app}/${dir}/**/*.{ts,tsx}`],
+    ignores: ['**/*.{test,spec}.{ts,tsx}', '**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: nodeCryptoRule[1].paths,
+          patterns: [
+            ...nodeCryptoRule[1].patterns,
+            crossApp,
+            ...(dir === 'src/core' ? [core] : []),
+          ],
+        },
+      ],
+    },
+  }));
+});
+
 export default tseslint.config(
   {
     ignores: [
@@ -70,6 +122,7 @@ export default tseslint.config(
       'no-restricted-imports': nodeCryptoRule,
     },
   },
+  ...appBoundaries,
   {
     // The only places allowed to touch the real clock, RNG and crypto primitives.
     files: ['**/src/adapters/system-clock.ts', '**/src/adapters/system-random.ts'],
