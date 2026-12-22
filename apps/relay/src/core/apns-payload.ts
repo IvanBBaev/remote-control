@@ -3,8 +3,8 @@ import type { PendingPushPayload } from './push-payload.js';
 /** APNs rejects an alert body above 4 KB. */
 export const MAX_APNS_PAYLOAD_BYTES = 4096;
 
-/** Category of a pending-request notification; the app registers its actions (ADR 0017). */
-export const APNS_PENDING_CATEGORY = 'rc.pending';
+/** Generic alerts offer Review and Deny until the extension opens the sealed summary. */
+export const APNS_REVIEW_CATEGORY = 'rc.review-only';
 
 /**
  * The APNs body of a pending request (M4-05, D5). The visible alert is generic — the
@@ -24,7 +24,7 @@ export function encodeApnsAlert(pendingPayload: string, thread: string): string 
         body: 'Tap to review.',
       },
       sound: 'default',
-      category: APNS_PENDING_CATEGORY,
+      category: APNS_REVIEW_CATEGORY,
       'mutable-content': 1,
       'interruption-level': 'time-sensitive',
       'thread-id': thread,

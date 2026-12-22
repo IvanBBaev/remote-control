@@ -237,7 +237,7 @@ describe('PushNotifier with APNs subscriptions (M4-05, D5)', () => {
       aps: {
         alert: { title: 'Approval needed on mac-studio', body: 'Tap to review.' },
         sound: 'default',
-        category: 'rc.pending',
+        category: 'rc.review-only',
         'mutable-content': 1,
         'interruption-level': 'time-sensitive',
         'thread-id': AGENT,

@@ -1,5 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import { NOTIFICATION_CATEGORIES, ALLOW_ACTION } from '../core/notifications';
+import {
+  NOTIFICATION_CATEGORIES,
+  ALLOW_ACTION,
+  PENDING_CATEGORY,
+  REVIEW_CATEGORY,
+  REPLY_ACTION,
+  NOTICE_CATEGORY,
+} from '../core/notifications';
 import {
   installNotificationHandler,
   registerNotificationCategories,
@@ -68,11 +75,12 @@ it('requests permission only on iOS when needed and normalizes native tokens', a
   expect(api.requestPermissionsAsync).toHaveBeenCalledTimes(2);
 });
 it('consumes launch and subsequent remote actions and ignores malformed or local triggers', () => {
-  const response = (trigger: unknown) => ({
-    notification: { request: { trigger } },
+  const response = (trigger: unknown, categoryIdentifier = PENDING_CATEGORY) => ({
+    notification: { request: { trigger, content: { categoryIdentifier } } },
     actionIdentifier: ALLOW_ACTION,
   });
-  const valid = response({ type: 'push', payload: { rc: { rid: 'r' } } });
+  const remote = { type: 'push', payload: { rc: { rid: 'e' }, body: { request: 'r' } } };
+  const valid = response(remote);
   const listener = vi.fn();
   const remove = vi.fn();
   api.addNotificationResponseReceivedListener.mockReturnValue({ remove });
@@ -85,7 +93,12 @@ it('consumes launch and subsequent remote actions and ignores malformed or local
   expect(remove).toHaveBeenCalledTimes(3);
   const receive = api.addNotificationResponseReceivedListener.mock.calls[2]![0];
   for (const trigger of [null, 'bad', { type: 'local' }]) receive(response(trigger));
+  receive(response(remote, REVIEW_CATEGORY));
+  receive(response(remote, NOTICE_CATEGORY));
+  receive({ ...response(remote, REVIEW_CATEGORY), actionIdentifier: REPLY_ACTION, userText: 'no' });
   receive(valid);
   expect(listener).toHaveBeenCalledTimes(2);
-  expect(api.clearLastNotificationResponse).toHaveBeenCalledTimes(6);
+  receive({ ...response(remote, NOTICE_CATEGORY), actionIdentifier: REPLY_ACTION, userText: 'ok' });
+  expect(listener).toHaveBeenLastCalledWith({ action: 'reply', requestId: 'r', text: 'ok' });
+  expect(api.clearLastNotificationResponse).toHaveBeenCalledTimes(10);
 });

@@ -4,6 +4,8 @@ import { Platform } from 'react-native';
 
 import {
   NOTIFICATION_CATEGORIES,
+  PENDING_CATEGORY,
+  NOTICE_CATEGORY,
   notificationIntent,
   type NotificationIntent,
   type SharedNotificationKey,
@@ -83,7 +85,16 @@ function remotePayload(response: Notifications.NotificationResponse): unknown {
 }
 
 function intentOf(response: Notifications.NotificationResponse): NotificationIntent | undefined {
-  return notificationIntent(response.actionIdentifier, remotePayload(response), response.userText);
+  const intent = notificationIntent(
+    response.actionIdentifier,
+    remotePayload(response),
+    response.userText,
+  );
+  const category = response.notification.request.content?.categoryIdentifier;
+  if (intent?.action === 'allow' && category !== PENDING_CATEGORY) return undefined;
+  if (intent?.action === 'reply' && category !== PENDING_CATEGORY && category !== NOTICE_CATEGORY)
+    return undefined;
+  return intent;
 }
 
 /**

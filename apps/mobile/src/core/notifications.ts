@@ -3,7 +3,9 @@ import { hkdfSha256, NOTIFICATION_KEY_INFO, utf8, x25519 } from '@remote-control
 import type { DecisionInput } from './inbox';
 import type { AgentSession } from './model';
 
-/** A pending request: the relay sends it, the Notification Service Extension keeps it. */
+/** The relay sends only this category, including when a sealed summary is attached. */
+export const REVIEW_CATEGORY = 'rc.review-only';
+/** The extension assigns this category only after opening a pending request. */
 export const PENDING_CATEGORY = 'rc.pending';
 /** A turn notice (summary `k`): nothing to decide, only a reply to the session. */
 export const NOTICE_CATEGORY = 'rc.notice';
@@ -46,6 +48,17 @@ const reply: CategoryAction = {
   options: { ...LOCKED, isDestructive: false },
 };
 
+const review: CategoryAction = {
+  identifier: REVIEW_ACTION,
+  buttonTitle: 'Review',
+  options: { opensAppToForeground: true, isAuthenticationRequired: false, isDestructive: false },
+};
+const deny: CategoryAction = {
+  identifier: DENY_ACTION,
+  buttonTitle: 'Deny',
+  options: { ...LOCKED, isDestructive: true },
+};
+
 /** The categories the app registers on start (M4-05). */
 export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
   {
@@ -56,19 +69,12 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
         buttonTitle: 'Allow',
         options: { ...LOCKED, isDestructive: false },
       },
-      {
-        identifier: REVIEW_ACTION,
-        buttonTitle: 'Review',
-        options: {
-          opensAppToForeground: true,
-          isAuthenticationRequired: false,
-          isDestructive: false,
-        },
-      },
-      { identifier: DENY_ACTION, buttonTitle: 'Deny', options: { ...LOCKED, isDestructive: true } },
+      review,
+      deny,
       reply,
     ],
   },
+  { identifier: REVIEW_CATEGORY, actions: [review, deny] },
   { identifier: NOTICE_CATEGORY, actions: [reply] },
 ];
 
@@ -121,6 +127,12 @@ export function notificationIntent(
   const action = ACTIONS[actionIdentifier];
   const requestId = notificationRequestId(payload);
   if (action === undefined || requestId === undefined) return undefined;
+  // Older relays sent rc.pending even when the extension never opened the summary.
+  if (
+    (action === 'allow' || action === 'reply') &&
+    !nonEmpty(record(record(payload)?.body)?.request)
+  )
+    return undefined;
   const exp = record(record(payload)?.rc)?.exp;
   const intent: NotificationIntent = {
     requestId,

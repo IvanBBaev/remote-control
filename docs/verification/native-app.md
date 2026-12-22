@@ -184,14 +184,14 @@ invalidates the key. Both need a device.
 Relay (`apps/relay`): the APNs sender signs an ES256 provider token from the `.p8` in the
 environment and posts to the sandbox or production host the token was registered for
 (`push_subscriptions.kind`, migration 0004). Unit tests check the payload shape: a
-generic alert, `category: rc.pending`, `mutable-content: 1` and the metadata-only `rc`
+generic alert, `category: rc.review-only`, `mutable-content: 1` and the metadata-only `rc`
 object (D5). They also check that config never echoes the `.p8` key (D19) and that a gone token
 (410) is deleted.
 
 App (`apps/mobile`): the app registers the APNs token with the relay when it goes live,
 shares each pairing's notification key with the Notification Service Extension through
-the App Group Keychain, and registers the categories. Pending requests get Allow, Review,
-Deny and Reply. Turn notices get Reply only. Every action that decides needs an unlocked
+the App Group Keychain, and registers the categories. Generic alerts offer Review and Deny.
+Only decrypted pending requests get Allow, Review, Deny and Reply (`rc.pending`). Turn notices get Reply only. Every action that decides needs an unlocked
 phone. The extension (`targets/notification-service`) opens `rc.sum` with AES-GCM, using
 the AAD `rc/v1/push` + rid, and replaces the title, body and category. When the summary is
 missing or cannot be opened, it keeps the generic alert.
@@ -203,7 +203,7 @@ xcrun simctl push booted docs/verification/native-app/apns-pending.json
 ```
 
 [apns-pending.json](native-app/apns-pending.json) carries no `rc.sum`, so it shows the
-generic alert with the action buttons. To see a decrypted summary, the push must come
+generic alert with only Review and Deny. To see a decrypted summary, the push must come
 from a paired agent, because the summary is sealed with that pairing's key.
 
 **Not verified:**

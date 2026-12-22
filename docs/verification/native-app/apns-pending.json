@@ -3,7 +3,7 @@
   "aps": {
     "alert": { "title": "Approval needed on MacBook", "body": "Tap to review." },
     "sound": "default",
-    "category": "rc.pending",
+    "category": "rc.review-only",
     "mutable-content": 1,
     "interruption-level": "time-sensitive",
     "thread-id": "fixture"

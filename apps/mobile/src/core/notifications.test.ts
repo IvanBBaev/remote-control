@@ -25,6 +25,7 @@ import {
   REPLY_ACTION,
   resolveIntent,
   REVIEW_ACTION,
+  REVIEW_CATEGORY,
 } from './notifications';
 
 const { sessions } = fixtureInbox(0);
@@ -36,6 +37,15 @@ const random: Random = {
 };
 
 describe('notification categories (M4-05, ADR 0017)', () => {
+  it('review category has no allow action', () => {
+    const review = NOTIFICATION_CATEGORIES.find((c) => c.identifier === REVIEW_CATEGORY);
+    expect(REVIEW_CATEGORY).toBe('rc.review-only');
+    expect(review?.actions.map((action) => action.identifier)).toEqual([
+      REVIEW_ACTION,
+      DENY_ACTION,
+    ]);
+  });
+
   it('offers Allow, Review, Deny and Reply on a pending request', () => {
     const pending = NOTIFICATION_CATEGORIES.find((c) => c.identifier === PENDING_CATEGORY);
     expect(pending?.actions.map((action) => action.buttonTitle)).toEqual([
@@ -111,8 +121,16 @@ describe('notificationIntent', () => {
     });
   });
 
+  it('rejects stale Allow and Reply actions on generic alerts from older relays', () => {
+    for (const body of [undefined, {}, { request: '' }]) {
+      const payload = { ...push('r'), aps: { category: PENDING_CATEGORY }, body };
+      expect(notificationIntent(ALLOW_ACTION, payload)).toBeUndefined();
+      expect(notificationIntent(REPLY_ACTION, payload, 'yes')).toBeUndefined();
+    }
+  });
+
   it('maps the buttons and a tap', () => {
-    expect(notificationIntent(ALLOW_ACTION, push('r'))).toEqual({
+    expect(notificationIntent(ALLOW_ACTION, { body: { request: 'r' } })).toEqual({
       requestId: 'r',
       action: 'allow',
     });
@@ -122,13 +140,13 @@ describe('notificationIntent', () => {
   });
 
   it('keeps the trimmed reply text and drops an empty reply', () => {
-    expect(notificationIntent(REPLY_ACTION, push('r'), '  yes  ')).toEqual({
+    expect(notificationIntent(REPLY_ACTION, { body: { request: 'r' } }, '  yes  ')).toEqual({
       requestId: 'r',
       action: 'reply',
       text: 'yes',
     });
-    expect(notificationIntent(REPLY_ACTION, push('r'), '   ')).toBeUndefined();
-    expect(notificationIntent(REPLY_ACTION, push('r'))).toBeUndefined();
+    expect(notificationIntent(REPLY_ACTION, { body: { request: 'r' } }, '   ')).toBeUndefined();
+    expect(notificationIntent(REPLY_ACTION, { body: { request: 'r' } })).toBeUndefined();
   });
 
   it('ignores unknown actions and pushes without a request', () => {

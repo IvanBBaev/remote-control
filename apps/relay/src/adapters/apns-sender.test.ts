@@ -78,13 +78,24 @@ function decodeJwt(token: string) {
 }
 
 describe('encodeApnsAlert (M4-05, D5)', () => {
+  it('generic APNs alert has no Allow category', () => {
+    for (const sum of [undefined, SUMMARY]) {
+      const payload = JSON.stringify({ t: 'pending', rid: RID, dev: '', exp: null, sum });
+      const { aps } = JSON.parse(encodeApnsAlert(payload, 'agent-1')) as {
+        aps: { category: string };
+      };
+      expect(aps.category).toBe('rc.review-only');
+      expect(aps.category).not.toBe('rc.pending');
+    }
+  });
+
   it('shows a generic alert and carries only the metadata payload', () => {
     const body = JSON.parse(message.payload) as Record<string, unknown>;
     expect(body).toEqual({
       aps: {
         alert: { title: 'Approval needed on mac-studio', body: 'Tap to review.' },
         sound: 'default',
-        category: 'rc.pending',
+        category: 'rc.review-only',
         'mutable-content': 1,
         'interruption-level': 'time-sensitive',
         'thread-id': 'agent-1',

@@ -19,7 +19,9 @@ final class NotificationService: UNNotificationServiceExtension {
       contentHandler(request.content)
       return
     }
-    fallback = content
+    // Older relays may still send rc.pending. Keep timeout delivery review-only.
+    content.categoryIdentifier = PushSummaryReader.reviewCategory
+    fallback = content.mutableCopy() as? UNMutableNotificationContent
     PushSummaryReader.apply(to: content)
     contentHandler(content)
   }
@@ -47,7 +49,8 @@ struct SharedNotificationKey: Decodable {
 }
 
 enum PushSummaryReader {
-  /// Mirrors `PENDING_CATEGORY` / `NOTICE_CATEGORY`.
+  /// Mirrors the categories registered by the app.
+  static let reviewCategory = "rc.review-only"
   static let pendingCategory = "rc.pending"
   static let noticeCategory = "rc.notice"
   /// Mirrors `summaryAad` in `packages/crypto/src/push-summary.ts`.
