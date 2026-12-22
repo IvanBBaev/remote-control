@@ -83,7 +83,7 @@ export interface FakeRelay {
  * An in-process relay for agent tests: the M0-06/M0-09/M0-10 routing rules on fake
  * sockets, without HTTP or timers. Delivery is asynchronous (microtasks), like a network.
  */
-export function createFakeRelay(clock: Clock): FakeRelay {
+export function createFakeRelay(clock: Clock, enrolledName?: string): FakeRelay {
   let next = 0;
   const byToken = new Map<string, FakeDevice>();
   const sockets = new Map<string, Socket>();
@@ -99,7 +99,7 @@ export function createFakeRelay(clock: Clock): FakeRelay {
     return created;
   }
 
-  const agent = device('agent', 'agent');
+  const agent = device('agent', enrolledName ?? 'agent');
 
   function later(run: () => void): void {
     queueMicrotask(run);
@@ -291,7 +291,7 @@ export function createFakeRelay(clock: Clock): FakeRelay {
       next += 1;
       const token = `token-rotated-${next}`;
       byToken.set(token, caller);
-      return Promise.resolve(json(200, { token, userId: FAKE_USER_ID }));
+      return Promise.resolve(json(200, { token, userId: FAKE_USER_ID, name: enrolledName }));
     }
     if (method === 'POST' && path === '/api/pairings/join') {
       const { codeHash } = body as { codeHash: string };

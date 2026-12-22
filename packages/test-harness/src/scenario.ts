@@ -8,8 +8,10 @@ import { assertNoLeaks, type LeakSource } from './privacy-gate.js';
 import { startRelay, type HarnessRelay } from './relay.js';
 
 export interface ScenarioOptions {
-  /** The agent's machine name, sent only inside the E2E session (default `harness-mac`). */
+  /** Local hostname, used for legacy credentials (default `harness-mac`). */
   readonly agentName?: string;
+  /** Exercise the private hostname fallback by reproducing a pre-name credentials file. */
+  readonly legacyCredentials?: boolean;
   /** The name the phone enrols the agent under at the relay (default `harness-agent`). */
   readonly enrolName?: string;
   /** The phone's device name (default `harness-phone`). */
@@ -113,6 +115,13 @@ export async function scenario(options: ScenarioOptions = {}): Promise<Scenario>
     await phone.connect();
     const enrolled = await phone.enrollAgent(options.enrolName ?? 'harness-agent');
     await agent.login(enrolled.enrollToken, phone.userId);
+
+    if (options.legacyCredentials) {
+      const keys = agent.container.keyStore;
+      const stored = await keys.readRelayCredentials();
+      if (!stored) throw new Error('Missing relay credentials after login');
+      await keys.writeRelayCredentials({ token: stored.token, userId: stored.userId });
+    }
 
     const pairing = agent.pair();
     const paired = await phone.pair(await pairing.code);

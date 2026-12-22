@@ -94,9 +94,12 @@ Commands:
   devices                  List paired phones
   devices revoke <id>      Unpair a phone: forget its key here and revoke it at the
                            relay (its sessions end, it must pair again)
-  hooks install            Install the Claude Code approval hooks
-  hooks remove             Remove the Claude Code approval hooks
-  hooks status             Show whether the hooks are installed
+  hooks install [--agent <agent>]
+                           Install hooks for claude-code (default), codex or gemini
+  hooks remove [--agent <agent>]
+                           Remove the selected agent's hooks
+  hooks status [--agent <agent>]
+                           Show whether the selected agent's hooks are installed
   logs [-f] [-n <lines>]   Print the agent log (-f follows it)
   update                   Check npm for a newer remotectl (never installs it)
   pause [--for <duration>] Hand every request straight back to the terminal; nothing
@@ -426,7 +429,7 @@ async function runCommand(
         return adapterFor(request.agent).decide(request, decision);
       },
       machine: {
-        name: c.hostname,
+        name: credentials.name ?? c.hostname,
         platform: snapshotPlatform(c.platform),
         agentVersion: c.version,
       },
@@ -833,14 +836,14 @@ async function loginCommand(args: readonly string[], c: Container): Promise<numb
     c.output.stderr(`remotectl login: the relay refused the token (${rotated.error})\n`);
     return EXIT_ERROR;
   }
-  const { token: agentToken, userId } = rotated.value;
+  const { token: agentToken, userId, name } = rotated.value;
   if (expected !== undefined && expected !== userId) {
     c.output.stderr(
       `remotectl login: the token belongs to account ${userId}, not ${expected}; nothing stored, ask for a new enrolment token\n`,
     );
     return EXIT_ERROR;
   }
-  await c.keyStore.writeRelayCredentials({ token: agentToken, userId });
+  await c.keyStore.writeRelayCredentials({ token: agentToken, userId, name });
   c.output.stdout('Logged in; relay credentials stored. Run `remotectl pair` next.\n');
   return EXIT_OK;
 }
@@ -887,7 +890,7 @@ async function pairCommand(
       timer: c.timer,
       userId: credentials.userId,
       deviceKey: key.keyPair,
-      agentName: c.hostname,
+      agentName: credentials.name ?? c.hostname,
       relayHost: endpoints.host,
       wsUrl: endpoints.ws,
       token: credentials.token,

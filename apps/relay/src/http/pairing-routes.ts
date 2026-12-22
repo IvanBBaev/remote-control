@@ -146,9 +146,9 @@ export function registerPairingRoutes(app: FastifyInstance, deps: PairingRouteDe
       scope.post('/agents/token', post, async (request, reply) => {
         const agent = await auth.agent(request, reply, limit('rotate', limits.rotateToken));
         if (agent === undefined) return reply;
-        const token = await pairing.rotateToken(agent.identity, agent.token);
+        const rotated = await pairing.rotateToken(agent.identity, agent.token);
         // Only a concurrent rotation of the same token lands here.
-        if (token === null) {
+        if (rotated === null) {
           return reply.code(401).send({ error: 'unauthenticated' });
         }
         request.log.info(
@@ -156,7 +156,7 @@ export function registerPairingRoutes(app: FastifyInstance, deps: PairingRouteDe
           'agent token rotated',
         );
         // The agent needs its account id for the pairing and session prologues (D3, D6).
-        return { token, userId: agent.identity.userId };
+        return { token: rotated.token, userId: agent.identity.userId, name: rotated.name };
       });
 
       scope.post('/pairings', post, async (request, reply) => {

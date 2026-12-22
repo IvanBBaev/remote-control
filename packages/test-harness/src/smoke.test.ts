@@ -26,7 +26,7 @@ describe('harness smoke (M0-17)', () => {
       const canaries = createCanaries();
       // The machine name travels only inside the pairing and session handshakes.
       const machine = canaries.mint('machine');
-      running = await scenario({ agentName: machine, canaries });
+      running = await scenario({ legacyCredentials: true, agentName: machine, canaries });
       const { phone } = running;
 
       expect(phone.of('snapshot')[0]?.machine.name).toBe(machine);

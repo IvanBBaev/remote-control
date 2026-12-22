@@ -96,7 +96,10 @@ export class PairingService {
   }
 
   /** Replaces the agent's bearer token; the presented one stops working at once. */
-  async rotateToken(agent: DeviceIdentity, presented: string): Promise<string | null> {
+  async rotateToken(
+    agent: DeviceIdentity,
+    presented: string,
+  ): Promise<{ token: string; name: string } | null> {
     const token = this.#newToken();
     const rotated = await this.deps.registry.rotateAgentToken({
       userId: agent.userId,
@@ -105,7 +108,7 @@ export class PairingService {
       newTokenHash: await agentTokenHash(token),
       now: this.deps.clock.now(),
     });
-    return rotated ? token : null;
+    return rotated === null ? null : { token, name: rotated.name };
   }
 
   /** Opens the agent's single slot (replacing any earlier one) for `SLOT_TTL_MS`. */

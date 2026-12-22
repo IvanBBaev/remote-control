@@ -47,14 +47,14 @@ export interface DeviceRegistry {
     readonly cap: number;
     readonly now: number;
   }): Promise<{ readonly deviceId: string } | null>;
-  /** Revokes the live token `oldTokenHash` of the agent and stores `newTokenHash`; `false` if it was not live. */
+  /** Revokes the live token `oldTokenHash` of the agent and stores `newTokenHash`. Returns the enrolled name or `null` for a stale token. */
   rotateAgentToken(input: {
     readonly userId: string;
     readonly agentDeviceId: string;
     readonly oldTokenHash: Uint8Array;
     readonly newTokenHash: Uint8Array;
     readonly now: number;
-  }): Promise<boolean>;
+  }): Promise<{ readonly name: string } | null>;
   /**
    * Opens a slot for the agent: deletes every other slot of that agent and every expired
    * slot, then inserts this one. `null` when a live slot already holds `codeHash`.

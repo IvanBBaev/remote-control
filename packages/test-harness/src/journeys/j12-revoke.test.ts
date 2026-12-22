@@ -9,7 +9,7 @@ import { JOURNEY, nextRequest, permissionRequest, userVerified } from './fixture
 /** A scenario whose machine name is a canary, so every journey has one to scan for. */
 async function start(): Promise<Scenario> {
   const canaries = createCanaries('CANARY');
-  return scenario({ agentName: canaries.mint('MACHINE'), canaries });
+  return scenario({ legacyCredentials: true, agentName: canaries.mint('MACHINE'), canaries });
 }
 
 const event = (lines: readonly string[], name: string) =>

@@ -64,6 +64,8 @@ export interface HookEndpoint {
 
 /** The agent's relay credentials, as stored in `relay.json`. */
 export interface RelayCredentials {
+  /** Computer name when supplied by the relay at enrolment. */
+  readonly name?: string | undefined;
   /** Bearer token for the relay's agent endpoints and WebSocket. */
   readonly token: string;
   /** The account's user id, lower-case canonical UUID (bound into the Noise prologues). */

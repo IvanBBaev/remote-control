@@ -294,7 +294,7 @@ screens through their accessible names, which are part of the screen contract:
   its own, as on a phone.
 - On an open approval card <kbd>A</kbd> allows and <kbd>D</kbd> denies (`aria-keyshortcuts`
   on the buttons). Keys take the same path as a tap: the passkey still asks (UV), the
-  700 ms tap guard applies, and Allow stays off for a truncated request. Keys held down,
+  600 ms tap guard applies, and Allow stays off for a truncated request. Keys held down,
   with Ctrl/Alt/Cmd, or typed into a field are ignored; the listener goes once the card
   is answered. On a wide screen the card shows "Keyboard: A allows, D denies. Your
   passkey still confirms."

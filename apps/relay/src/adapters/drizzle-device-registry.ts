@@ -154,7 +154,18 @@ export function createDrizzleDeviceRegistry(orm: RelayDatabase): DeviceRegistry 
             ),
           )
           .returning({ id: agentTokens.id });
-        if (revoked.length === 0) return false;
+        if (revoked.length === 0) return null;
+        const [agent] = await tx
+          .select({ name: devices.name })
+          .from(devices)
+          .where(
+            and(
+              eq(devices.id, input.agentDeviceId),
+              eq(devices.userId, input.userId),
+              eq(devices.kind, 'agent'),
+            ),
+          );
+        if (agent === undefined) throw new Error('Missing enrolled agent during rotation');
         await tx.insert(agentTokens).values({
           userId: input.userId,
           agentDeviceId: input.agentDeviceId,
@@ -162,7 +173,7 @@ export function createDrizzleDeviceRegistry(orm: RelayDatabase): DeviceRegistry 
           createdAt: date(input.now),
         });
         await audit(tx, input.userId, input.agentDeviceId, 'agent_token_rotated', input.now);
-        return true;
+        return agent;
       });
     },
 

@@ -36,7 +36,7 @@ describe('privacy gate meta-test — a planted leak fails the run (M0-22)', () =
   it('catches a canary the relay legitimately stores and pushes', JOURNEY, async () => {
     const canaries = createCanaries('CANARY');
     // The enrol name is metadata the relay keeps and puts in the push (`dev`): planting a
-    // canary there is a leak by construction, in the database row and in the push.
+    // canary there exercises the database row, token rotation response and push.
     const planted = canaries.mint('PLANTED');
     running = await scenario({ enrolName: planted, canaries });
     const { phone, agent, relay, clock } = running;
@@ -58,7 +58,18 @@ describe('privacy gate meta-test — a planted leak fails the run (M0-22)', () =
     expect(error).toBeInstanceOf(PrivacyLeakError);
     const leaks = (error as PrivacyLeakError).leaks;
     expect(new Set(leaks.map((leak) => leak.canary))).toEqual(new Set([planted]));
-    expect(new Set(leaks.map((leak) => leak.source))).toEqual(new Set(['pglite', 'push']));
+    expect(new Set(leaks.map((leak) => leak.source))).toEqual(
+      new Set(['pglite', 'relay-http', 'push']),
+    );
+
+    // Only the rotation response may echo the name over HTTP. Never print the bearer.
+    const echoes = sources
+      .filter((source) => source.name === 'relay-http')
+      .flatMap((source) => source.lines.filter((line) => line.includes(planted)));
+    expect(echoes.length).toBe(1);
+    const rotation = JSON.parse(echoes[0]!) as Record<string, unknown>;
+    expect(Object.keys(rotation).sort()).toEqual(['name', 'token', 'userId']);
+    expect(rotation['name']).toBe(planted);
 
     // Let the hold end so `close` does not race an open hook call.
     await phone.decide('deny', (await nextRequest(phone)).request);

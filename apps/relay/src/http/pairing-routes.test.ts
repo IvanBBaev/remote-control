@@ -358,6 +358,7 @@ describe('agent enrolment and token rotation (02 §5.5)', () => {
 
     const rotated = await s.agent('POST', '/api/agents/token');
     expect(rotated.statusCode).toBe(200);
+    expect(rotated.json()).toMatchObject({ name: 'mac' });
     const { token, userId } = rotated.json<{ token: string; userId: string }>();
     expect(userId).toBe(s.userId);
     expect(token).not.toBe(s.agentToken);

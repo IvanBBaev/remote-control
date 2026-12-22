@@ -2,7 +2,7 @@ import { expect, onboard, pair, test, title } from '../support/fixtures.js';
 
 test('P3 — pair a computer: login command, pairing code, fingerprint', async ({ page, agents }) => {
   await onboard(page);
-  const agent = await agents('Studio Mac');
+  const agent = await agents('private-host.local');
   await pair(page, agent, 'Studio Mac');
 
   await expect(title(page)).toHaveText('Computers');

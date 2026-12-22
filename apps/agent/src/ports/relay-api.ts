@@ -25,6 +25,8 @@ export interface SlotStatus {
 }
 
 export interface RotatedToken {
+  /** Computer name when supplied by the relay at enrolment. */
+  readonly name?: string | undefined;
   readonly token: string;
   /** Lower-case account UUID, used in the D3/D6 prologues. */
   readonly userId: string;

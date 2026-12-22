@@ -12,6 +12,17 @@ describe('J1 — register, passkey and pair (M0-22)', () => {
     running = undefined;
   });
 
+  it('uses the enrolled computer name without disclosing the local hostname', JOURNEY, async () => {
+    const canaries = createCanaries('CANARY');
+    running = await scenario({
+      agentName: canaries.mint('MACHINE'),
+      enrolName: 'Work laptop',
+      canaries,
+    });
+    expect(running.phone.of('snapshot')[0]?.machine.name).toBe('Work laptop');
+    await running.assertNoLeaks();
+  });
+
   it(
     "pairs phone and agent on each other's static keys; the relay keeps only ids",
     JOURNEY,
@@ -19,7 +30,7 @@ describe('J1 — register, passkey and pair (M0-22)', () => {
       const canaries = createCanaries('CANARY');
       // The machine name travels only inside the pairing and session handshakes.
       const machine = canaries.mint('MACHINE');
-      running = await scenario({ agentName: machine, canaries });
+      running = await scenario({ legacyCredentials: true, agentName: machine, canaries });
       const { phone, agent, relay } = running;
 
       expect(phone.authenticator.credentialCount).toBe(1);

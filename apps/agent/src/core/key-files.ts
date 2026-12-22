@@ -79,6 +79,7 @@ export const RelayCredentialsFile = z
     version: z.literal(1),
     token: z.string().min(1).max(512),
     userId: DeviceId,
+    name: z.string().trim().min(1).max(64).optional(),
   })
   .strict();
 export type RelayCredentialsFile = z.infer<typeof RelayCredentialsFile>;

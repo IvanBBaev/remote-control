@@ -43,7 +43,12 @@ describe('two relay replicas (M3, ADR 0012)', () => {
     async () => {
       const canaries = createCanaries();
       const machine = canaries.mint('machine');
-      running = await scenario({ agentName: machine, canaries, replicas: 2 });
+      running = await scenario({
+        legacyCredentials: true,
+        agentName: machine,
+        canaries,
+        replicas: 2,
+      });
       const { phone, relay, replica, agentDeviceId } = running;
 
       // Pairing, the session handshake and the snapshot all crossed replicas.

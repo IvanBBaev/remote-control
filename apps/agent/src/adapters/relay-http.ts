@@ -8,6 +8,7 @@ const TIMEOUT_MS = 10_000;
 
 const SlotIdSchema = z.uuid();
 const TokenBody = z.object({
+  name: z.string().trim().min(1).max(64).optional().catch(undefined),
   token: z.string().min(1).max(512),
   userId: z.uuid().regex(/^[0-9a-f-]+$/),
 });

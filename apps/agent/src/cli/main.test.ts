@@ -188,6 +188,7 @@ describe('runCli', () => {
       expect(await h.run(['help'])).toBe(EXIT_OK);
       expect(await h.run(['status', '-h'])).toBe(EXIT_OK);
       expect(h.out()).toBe(HELP_TEXT.repeat(3));
+      expect(HELP_TEXT).toContain('--agent');
     });
 
     it('prints the version', async () => {
@@ -214,10 +215,10 @@ describe('runCli', () => {
   describe('relay: login, pair and run (fake relay, fake phone)', () => {
     const RELAY_URL = 'ws://127.0.0.1:8787';
 
-    function relayHarness(answer = true) {
+    function relayHarness(answer = true, enrolledName?: string) {
       const time = manualTime();
       const random = seededRandom(3);
-      const relay = createFakeRelay(time.clock);
+      const relay = createFakeRelay(time.clock, enrolledName);
       const questions: string[] = [];
       const c: Container = {
         ...h.c,
@@ -297,13 +298,13 @@ describe('runCli', () => {
     });
 
     it('pairs a phone, then `run` gives that phone a KK session with the snapshot', async () => {
-      const r = relayHarness();
+      const r = relayHarness(true, 'Work laptop');
       await writeConfig({ relay: { url: RELAY_URL } });
       expect(await r.login()).toBe(EXIT_OK);
       const phone = await createFakePhone(r.relay, 'Pixel', r.time.clock, r.random);
       await phone.connect();
       const pairing = r.run(['pair', '--allow-relay-trust']);
-      await phone.pair(await r.code());
+      expect((await phone.pair(await r.code())).name).toBe('Work laptop');
       expect(await pairing).toBe(EXIT_OK);
       expect(h.out()).toContain(`QR text:      rc1:127.0.0.1:8787:${r.relay.agent.id}:`);
       expect(h.out()).toContain(`Paired with "Pixel" (${phone.device.id}).`);
@@ -319,7 +320,7 @@ describe('runCli', () => {
       await phone.handshake(r.relay.agent.id, key.publicKey);
       expect(phone.of('snapshot')[0]!.machine).toMatchObject({
         id: r.relay.agent.id,
-        name: 'build-box',
+        name: 'Work laptop',
         platform: 'linux',
         agentVersion: AGENT_VERSION,
       });
@@ -394,7 +395,7 @@ describe('runCli', () => {
       const phone = await createFakePhone(r.relay, 'Pixel', r.time.clock, r.random);
       await phone.connect();
       const refused = r.run(['pair']);
-      await phone.pair(await r.code());
+      expect((await phone.pair(await r.code())).name).toBe('build-box');
       expect(await refused).toBe(EXIT_ERROR);
       expect(h.err()).toContain('remotectl pair: the phone handed over no passkey keys');
       expect(h.err()).toContain('--allow-relay-trust');
