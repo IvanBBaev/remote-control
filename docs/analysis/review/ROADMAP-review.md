@@ -137,7 +137,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-13 | `seededRandom` and one fake clock into test-harness | 08 | — | M | RV-ARC-10 | todo |
 | RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | todo |
 | RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | done 1ce8e9f |
-| RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | doing — review/rv-agt-09 |
+| RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | done 70999d1 |
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | done 94c13f0 |
