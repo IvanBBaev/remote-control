@@ -458,7 +458,7 @@ describe('runCli', () => {
       const { controller, running } = startDaemon((signal) => r.run(['run'], signal));
       await waitFor(() => r.relay.online(r.relay.agent.id));
       r.relay.deleteAccount();
-      await vi.waitFor(() => expect(h.err()).toContain('the relay revoked this machine'));
+      await vi.waitFor(() => expect(h.err()).toContain('the relay revoked this computer'));
       expect(h.err()).toContain('(account_deleted)');
       await vi.waitFor(async () => expect(await h.c.keyStore.listPeers()).toEqual([]));
       controller.abort();
@@ -937,7 +937,7 @@ describe('runCli', () => {
       expect(h.out()).toContain('(missing; `remotectl run` writes a default)');
       expect(h.out()).toContain(`data dir:        ${h.c.paths.data}`);
       expect(h.out()).toContain('device key:      (not created yet)');
-      expect(h.out()).toContain('paired devices:  0\n  hooks hand off at once: no paired phone\n');
+      expect(h.out()).toContain('paired phones:   0\n  hooks hand off at once: no paired phone\n');
       expect(h.out()).toContain('service:         not installed (`remotectl install`)\n');
       expect(h.out()).toContain('update:          check disabled\n');
       expect(h.out()).toContain('local counters:  (none yet)\n');
@@ -1166,7 +1166,7 @@ describe('runCli', () => {
   describe('devices', () => {
     it('lists paired phones', async () => {
       expect(await h.run(['devices'])).toBe(EXIT_OK);
-      expect(h.out()).toBe('No paired devices.\n');
+      expect(h.out()).toBe('No paired phones.\n');
       await h.c.keyStore.addPeer({
         deviceId: '00000000-0000-4000-8000-000000000001',
         name: 'Pixel',

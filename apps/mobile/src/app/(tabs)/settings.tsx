@@ -102,7 +102,7 @@ function PairMachine({ onAttempt }: { onAttempt: () => void }) {
     });
   });
 
-  if (phone === undefined) return <Row label="Pair a machine" value="Connect first" />;
+  if (phone === undefined) return <Row label="Pair a computer" value="Connect first" />;
 
   const confirm = (pending: PendingPairing) => {
     awaiting.current = pending;
@@ -112,7 +112,7 @@ function PairMachine({ onAttempt }: { onAttempt: () => void }) {
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Codes match',
+          text: 'The codes match',
           onPress: () => {
             awaiting.current = undefined;
             pending.confirm().then(
@@ -152,7 +152,7 @@ function PairMachine({ onAttempt }: { onAttempt: () => void }) {
         placeholder="From remotectl pair"
       />
       <Row
-        label={busy ? 'Pairing…' : 'Pair a machine'}
+        label={busy ? 'Pairing…' : 'Pair a computer'}
         tone={colors.brand}
         {...(!busy &&
           code.trim() !== '' && {
@@ -287,11 +287,10 @@ export default function SettingsScreen() {
   );
   const reset = useInbox((state) => state.reset);
   const machines = sample
-    ? [...new Set(sessions.map((session) => session.machine))].sort().map((name) => ({
-        key: name,
-        name,
-        value: `${sessions.filter((s) => s.machine === name).length} agents`,
-      }))
+    ? [...new Set(sessions.map((session) => session.machine))].sort().map((name) => {
+        const count = sessions.filter((s) => s.machine === name).length;
+        return { key: name, name, value: count === 1 ? '1 session' : `${count} sessions` };
+      })
     : paired.map((machine) => ({
         key: machine.deviceId,
         name: machine.name,
@@ -300,7 +299,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen title="Settings">
-      <Section title="Machines">
+      <Section title="Computers">
         {machines.map((machine, index) => (
           <Row key={machine.key} first={index === 0} label={machine.name} value={machine.value} />
         ))}
@@ -316,7 +315,7 @@ export default function SettingsScreen() {
       </Section>
       {sample && (
         <Section title="Sample data">
-          <Row first label="Reset sample agents" tone={colors.brand} onPress={reset} />
+          <Row first label="Reset sample sessions" tone={colors.brand} onPress={reset} />
         </Section>
       )}
       <View style={styles.about}>

@@ -68,7 +68,7 @@ describe('J12 — revocation and account deletion (M1-10)', () => {
         () => event(agent.logs(), 'relay_revoked').length > 0,
         'the agent did not learn it was revoked',
       );
-      expect(agent.stderr()).toContain('the relay revoked this machine (revoked)');
+      expect(agent.stderr()).toContain('the relay revoked this computer (revoked)');
       // It forgets its phones in the background once it learns it.
       for (let round = 0; (await agent.container.keyStore.listPeers()).length > 0; round++) {
         if (round > 200) throw new Error('the agent kept its phones');

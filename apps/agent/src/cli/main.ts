@@ -470,7 +470,7 @@ async function runCommand(
         // The phones belonged to a revoked machine or a deleted account (M1-10).
         void dropAllPeers(c).catch(() => log.logger.warn({ event: 'peer_forget_failed' }));
         c.output.stderr(
-          `remotectl run: the relay revoked this machine (${reason}); requests stay in the ` +
+          `remotectl run: the relay revoked this computer (${reason}); requests stay in the ` +
             'terminal. Run `remotectl login` with a new enrolment token to use the phone again.\n',
         );
       },
@@ -566,7 +566,7 @@ async function statusCommand(args: readonly string[], c: Container): Promise<num
     `device key:      ${key === undefined ? '(not created yet)' : toBase64Url(key.keyPair.publicKey)}`,
   );
   const peers = await c.keyStore.listPeers();
-  out(`paired devices:  ${peers.length}`);
+  out(`paired phones:   ${peers.length}`);
   if (peers.length === 0) out('  hooks hand off at once: no paired phone');
   for (const peer of peers.filter(isRelayTrusted)) {
     out(
@@ -925,11 +925,10 @@ const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 async function revokeDevice(args: readonly string[], c: Container): Promise<number> {
   const [deviceId, ...rest] = args;
   if (deviceId === undefined || rest.length > 0) {
-    throw new UsageError('expects exactly one device id: remotectl devices revoke <id>');
+    throw new UsageError('expects exactly one phone ID: remotectl devices revoke <id>');
   }
   const id = deviceId.toLowerCase();
-  if (!DEVICE_ID.test(id))
-    throw new UsageError('the device id is a UUID (see `remotectl devices`)');
+  if (!DEVICE_ID.test(id)) throw new UsageError('the phone ID is a UUID (see `remotectl devices`)');
   const forgotten = await c.keyStore.removePeer(id);
   const url = await relayUrl(c);
   const credentials = await c.keyStore.readRelayCredentials();
@@ -937,24 +936,24 @@ async function revokeDevice(args: readonly string[], c: Container): Promise<numb
     if (credentials === undefined) {
       c.output.stderr('remotectl devices revoke: not logged in; the relay was not told\n');
     }
-    if (forgotten) c.output.stdout(`Forgot ${id} on this machine.\n`);
+    if (forgotten) c.output.stdout(`Forgot ${id} on this computer.\n`);
     return EXIT_ERROR;
   }
   const result = await c.relayApi(relayEndpoints(url).http, credentials.token).revokeDevice(id);
   if (result.ok) {
-    c.output.stdout(`Revoked ${id}: it must pair again to reach this machine.\n`);
+    c.output.stdout(`Revoked ${id}: it must pair again to reach this computer.\n`);
     return EXIT_OK;
   }
   if (result.status === 404 && forgotten) {
     // Already revoked (for example from another phone): only the local key was left.
-    c.output.stdout(`Forgot ${id} on this machine; the relay no longer knew it.\n`);
+    c.output.stdout(`Forgot ${id} on this computer; the relay no longer knew it.\n`);
     return EXIT_OK;
   }
   if (result.status === 404) {
     c.output.stderr(`remotectl devices revoke: no phone ${id} on this account\n`);
     return EXIT_ERROR;
   }
-  if (forgotten) c.output.stdout(`Forgot ${id} on this machine.\n`);
+  if (forgotten) c.output.stdout(`Forgot ${id} on this computer.\n`);
   c.output.stderr(
     `remotectl devices revoke: the relay did not revoke it (${result.error}); run it again\n`,
   );
@@ -966,7 +965,7 @@ async function devicesCommand(args: readonly string[], c: Container): Promise<nu
   noArguments(args);
   const peers = await c.keyStore.listPeers();
   if (peers.length === 0) {
-    c.output.stdout('No paired devices.\n');
+    c.output.stdout('No paired phones.\n');
     return EXIT_OK;
   }
   for (const peer of peers) {

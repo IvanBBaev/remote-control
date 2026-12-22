@@ -35,7 +35,7 @@ function SampleBanner() {
   if (!sample) return null;
   return (
     <View style={styles.banner}>
-      <Text style={styles.bannerText}>Sample data — pair a machine to see your agents.</Text>
+      <Text style={styles.bannerText}>Sample data — pair a computer to see your sessions.</Text>
     </View>
   );
 }
