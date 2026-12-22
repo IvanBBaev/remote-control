@@ -61,6 +61,7 @@ interface Relay {
 const running: Relay[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(running.splice(0).map((relay) => relay.app.close()));
 });
 
@@ -273,6 +274,61 @@ describe('GET /ws upgrade authentication (D15, D8)', () => {
     const again = await WsPeer.open(relay.url, agents[0]!.headers);
     await again.hello('agent');
     expect(await peers[0]!.closed).toEqual({ code: 4000, reason: 'superseded' });
+  });
+});
+
+describe('minimum software versions', () => {
+  it.each(['phone', 'agent'] as const)(
+    'rejects an outdated %s before presence and ignores pipelined frames',
+    async (kind) => {
+      vi.stubEnv('MIN_APP_VERSION', '2.0.0');
+      vi.stubEnv('MIN_AGENT_VERSION', '1.1.0');
+      const relay = await startRelay();
+      const user = await addUser();
+      const now = relay.time.clock.now();
+      const device = kind === 'phone' ? await addPhone(user, now) : await addAgent(user, now);
+      const hello = { v: 1, kind: 'hello', protocol: { min: 1, max: 1 } };
+      const current = await WsPeer.open(relay.url, device.headers);
+      current.send({ ...hello, client: { kind, version: kind === 'phone' ? '2.0.0' : '1.1.0' } });
+      expect(await current.next('hello_ok')).toMatchObject({ deviceId: device.deviceId });
+      // A stale reconnect must not evict the current socket for this device.
+      const peer = await WsPeer.open(relay.url, device.headers);
+      peer.send({ ...hello, client: { kind, version: '1.0.0' } });
+      peer.send({ ...hello, client: { kind, version: '3.0.0' } });
+      expect(await peer.closed).toEqual({ code: 4426, reason: 'upgrade_required' });
+      expect(peer.frames).toEqual([
+        {
+          v: 1,
+          kind: 'upgrade_required',
+          minimum: kind === 'phone' ? '2.0.0' : '1.1.0',
+          hint: kind === 'phone' ? 'store' : 'npx',
+        },
+      ]);
+      await current.sync();
+    },
+  );
+
+  it('keeps identity and protocol errors ahead of the version floor', async () => {
+    vi.stubEnv('MIN_AGENT_VERSION', '3.0.0');
+    vi.stubEnv('MIN_APP_VERSION', '');
+    const relay = await startRelay();
+    const user = await addUser();
+    const now = relay.time.clock.now();
+    const agent = await addAgent(user, now);
+    const wrong = await WsPeer.open(relay.url, agent.headers);
+    void wrong.hello('phone');
+    expect((await wrong.closed).code).toBe(1008);
+    const next = await WsPeer.open(relay.url, agent.headers);
+    next.send({
+      v: 1,
+      kind: 'hello',
+      protocol: { min: 2, max: 2 },
+      client: { kind: 'agent', version: '1.0.0' },
+    });
+    expect((await next.closed).code).toBe(4001);
+    const phone = await addPhone(user, now);
+    const peer = await WsPeer.open(relay.url, phone.headers);
+    await peer.hello('phone');
   });
 });
 

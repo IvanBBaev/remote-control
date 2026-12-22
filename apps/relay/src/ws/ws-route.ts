@@ -1,6 +1,12 @@
 import websocket from '@fastify/websocket';
 import { sha256, utf8 } from '@remote-control/crypto';
-import type { Clock } from '@remote-control/protocol';
+import {
+  type Clock,
+  MinimumVersions,
+  negotiateVersion,
+  parseFrame,
+  requiredUpgrade,
+} from '@remote-control/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
 
@@ -55,6 +61,11 @@ const STATUS: Record<Rejection, number> = {
  * WebSocket cannot send `X-RC-Client`, `SameSite=Strict` and the Origin check stand in).
  */
 export async function registerWsRoute(app: FastifyInstance, deps: WsRouteDeps): Promise<void> {
+  // Read once at registration. Empty deployment variables mean "unset".
+  const limits = MinimumVersions.parse({
+    MIN_APP_VERSION: process.env['MIN_APP_VERSION'] || undefined,
+    MIN_AGENT_VERSION: process.env['MIN_AGENT_VERSION'] || undefined,
+  });
   await app.register(websocket, {
     options: {
       maxPayload: MAX_FRAME_BYTES,
@@ -120,8 +131,31 @@ export async function registerWsRoute(app: FastifyInstance, deps: WsRouteDeps): 
         { event: 'ws_open', device_id: identity.deviceId, kind: identity.kind },
         'device connected',
       );
+      let checkFirstFrame =
+        (identity.kind === 'phone' ? limits.MIN_APP_VERSION : limits.MIN_AGENT_VERSION) !==
+        undefined;
       socket.on('message', (data, isBinary) => {
-        events.message(isBinary ? null : rawText(data));
+        if (socket.readyState !== socket.OPEN) return;
+        const text = isBinary ? null : rawText(data);
+        if (checkFirstFrame && text !== null) {
+          checkFirstFrame = false;
+          // Preserve the session's normal errors for malformed or incompatible hellos.
+          const parsed = parseFrame(text);
+          if (
+            parsed.ok &&
+            parsed.frame.kind === 'hello' &&
+            parsed.frame.client.kind === identity.kind &&
+            negotiateVersion(parsed.frame.protocol) !== null
+          ) {
+            const upgrade = requiredUpgrade(parsed.frame.client, limits);
+            if (upgrade !== null) {
+              socket.send(JSON.stringify(upgrade));
+              socket.close(4426, 'upgrade_required');
+              return;
+            }
+          }
+        }
+        events.message(text);
       });
       socket.on('pong', () => events.pong());
       socket.on('close', (code) => {
