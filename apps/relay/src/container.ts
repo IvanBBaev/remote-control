@@ -149,7 +149,13 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
   const audit = auditLog && new AuditRecorder({ clock, store: auditLog, logger });
   const pushStore =
     db && (config.push || config.apns) ? createDrizzlePushSubscriptionStore(db.orm) : undefined;
-  const apns = pushStore && config.apns && createApnsSender(config.apns);
+  const apns =
+    pushStore &&
+    config.apns &&
+    createApnsSender(config.apns, {
+      onRejected: (reason, environment) =>
+        logger.warn({ event: 'apns_rejected', reason, environment }, 'APNs rejected alert'),
+    });
   const push = directory &&
     pushStore && {
       notifier: new PushNotifier({

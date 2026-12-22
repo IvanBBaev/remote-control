@@ -5,7 +5,8 @@
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import http2 from 'node:http2';
 
-import type { ApnsEnvironment, ApnsPort, PushResult } from '../ports/push.js';
+import type { DeliveryResult } from '../core/push-notifier.js';
+import type { ApnsEnvironment, ApnsPort } from '../ports/push.js';
 import { systemClock } from './system-clock.js';
 
 /** Token-based provider auth (ADR 0017): the `.p8` signing key from the environment. */
@@ -21,6 +22,7 @@ export interface ApnsConfig {
 }
 
 export interface ApnsSenderOptions {
+  readonly onRejected?: (reason: string, environment: ApnsEnvironment) => void;
   /** Abort a request after this long; default 10 s. */
   readonly timeoutMs?: number;
   /** Server origins; tests point them at a local h2c server. */
@@ -50,6 +52,27 @@ const GONE_REASONS = new Set(['BadDeviceToken', 'DeviceTokenNotForTopic', 'Unreg
 
 /** 403 reasons that mean the cached provider token must be re-signed. */
 const STALE_TOKEN_REASONS = new Set(['ExpiredProviderToken', 'InvalidProviderToken']);
+
+// Never forward an arbitrary provider response to logs (D19).
+const LOGGABLE_REASONS = new Set([
+  ...GONE_REASONS,
+  ...STALE_TOKEN_REASONS,
+  'PayloadTooLarge',
+  'TooManyRequests',
+  'InternalServerError',
+  'ServiceUnavailable',
+  'Shutdown',
+  'BadTopic',
+  'TopicDisallowed',
+  'BadPriority',
+  'BadExpirationDate',
+  'MissingTopic',
+  'BadPushType',
+  'Forbidden',
+  'TooManyProviderTokenUpdates',
+  'MissingProviderToken',
+  'PayloadEmpty',
+]);
 
 const base64url = (input: Buffer | string) => Buffer.from(input).toString('base64url');
 
@@ -154,7 +177,7 @@ export function createApnsSender(config: ApnsConfig, options: ApnsSenderOptions 
     });
 
   return {
-    async send(target, message): Promise<PushResult> {
+    async send(target, message): Promise<DeliveryResult> {
       if (!DEVICE_TOKEN.test(target.token)) return { kind: 'gone' };
       let authorization: string;
       try {
@@ -162,21 +185,38 @@ export function createApnsSender(config: ApnsConfig, options: ApnsSenderOptions 
       } catch {
         return { kind: 'failed', status: null };
       }
-      const { status, reason } = await post(
-        origins[target.environment],
-        {
-          ':method': 'POST',
-          ':path': `/3/device/${target.token}`,
-          authorization,
-          'apns-topic': config.topic,
-          'apns-push-type': 'alert',
-          'apns-priority': '10',
-          'apns-expiration': String(message.expiration),
-          'apns-collapse-id': message.collapseId,
-          'content-type': 'application/json',
-        },
-        message.payload,
-      );
+      const attempt = async (environment: ApnsEnvironment) => {
+        const response = await post(
+          origins[environment],
+          {
+            ':method': 'POST',
+            ':path': `/3/device/${target.token}`,
+            authorization,
+            'apns-topic': config.topic,
+            'apns-push-type': 'alert',
+            'apns-priority': '10',
+            'apns-expiration': String(message.expiration),
+            'apns-collapse-id': message.collapseId,
+            'content-type': 'application/json',
+          },
+          message.payload,
+        );
+        if (response.status !== null && response.status !== 200) {
+          const reason = response.reason;
+          options.onRejected?.(
+            reason !== undefined && LOGGABLE_REASONS.has(reason) ? reason : 'Unknown',
+            environment,
+          );
+        }
+        return response;
+      };
+      let response = await attempt(target.environment);
+      if (response.status === 400 && response.reason === 'BadDeviceToken') {
+        const alternate = target.environment === 'sandbox' ? 'production' : 'sandbox';
+        response = await attempt(alternate);
+        if (response.status === 200) return { kind: 'sent', correctedEnvironment: alternate };
+      }
+      const { status, reason } = response;
       if (status === 200) return { kind: 'sent' };
       if (status === 410) return { kind: 'gone' };
       if (status === 400 && reason !== undefined && GONE_REASONS.has(reason)) {

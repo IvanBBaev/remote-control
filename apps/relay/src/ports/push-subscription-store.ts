@@ -59,4 +59,9 @@ export interface PushSubscriptionStore {
   /** Deletes a subscription the push service reported gone. */
   remove(id: string): Promise<void>;
   markFailure(id: string, now: number): Promise<void>;
+  /** Ignore late APNs results if the phone has already refreshed its registration. */
+  correctApnsEnvironment(
+    subscription: ApnsSubscription & StoredFields,
+    environment: ApnsEnvironment,
+  ): Promise<void>;
 }

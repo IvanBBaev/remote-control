@@ -195,6 +195,62 @@ describe('createApnsSender against a local HTTP/2 server (M4-05)', () => {
     expect(received[1]?.headers.authorization).not.toBe(received[0]?.headers.authorization);
   });
 
+  it('sandbox token registered as production is retried on sandbox and the stored environment is updated', async () => {
+    const production = http2.createServer();
+    let attempts = 0;
+    production.on('stream', (stream) => {
+      attempts += 1;
+      stream.resume();
+      stream.respond({ ':status': 400 });
+      stream.end(JSON.stringify({ reason: 'BadDeviceToken' }));
+    });
+    await new Promise<void>((resolve) => production.listen(0, '127.0.0.1', resolve));
+    const productionOrigin = `http://127.0.0.1:${String((production.address() as AddressInfo).port)}`;
+    const reasons: string[] = [];
+    const apns = createApnsSender(config, {
+      origins: { sandbox: origin, production: productionOrigin },
+      onRejected: (reason) => reasons.push(reason),
+    });
+    try {
+      const wrong = { ...target, environment: 'production' } as const;
+      expect(await apns.send(wrong, message)).toEqual({
+        kind: 'sent',
+        correctedEnvironment: 'sandbox',
+      });
+      expect(attempts).toBe(1);
+      expect(received).toHaveLength(1);
+      expect(received[0]?.body).toBe(message.payload);
+      expect(reasons).toEqual(['BadDeviceToken']);
+      reply = { status: 503, reason: 'ServiceUnavailable' };
+      expect(await apns.send(wrong, message)).toEqual({ kind: 'failed', status: 503 });
+      expect(attempts).toBe(2);
+      expect(received).toHaveLength(2);
+    } finally {
+      apns.close();
+      await new Promise<void>((resolve) => production.close(() => resolve()));
+    }
+  });
+
+  it('BadDeviceToken on both environments → gone with reason logged', async () => {
+    const reasons: string[] = [];
+    const apns = createApnsSender(config, {
+      origins: { sandbox: origin, production: origin },
+      onRejected: (reason, environment) => reasons.push(`${environment}:${reason}`),
+    });
+    try {
+      reply = { status: 400, reason: 'BadDeviceToken' };
+      expect(await apns.send(target, message)).toEqual({ kind: 'gone' });
+      expect(received).toHaveLength(2);
+      expect(reasons).toEqual(['sandbox:BadDeviceToken', 'production:BadDeviceToken']);
+      reply = { status: 400, reason: target.token };
+      expect(await apns.send(target, message)).toEqual({ kind: 'failed', status: 400 });
+      expect(reasons.at(-1)).toBe('sandbox:Unknown');
+      expect(received).toHaveLength(3);
+    } finally {
+      apns.close();
+    }
+  });
+
   it('maps 410 and dead-token reasons to gone and everything else to failed', async () => {
     const apns = sender();
     const cases: [typeof reply, unknown][] = [

@@ -2,7 +2,7 @@ import type { Clock } from '@remote-control/protocol';
 import type { Logger } from 'pino';
 
 import type { DeviceDirectory } from '../ports/device-directory.js';
-import type { ApnsPort, PushPort, PushResult } from '../ports/push.js';
+import type { ApnsEnvironment, ApnsPort, PushPort, PushResult } from '../ports/push.js';
 import type {
   PushSubscriptionRecord,
   PushSubscriptionStore,
@@ -12,6 +12,9 @@ import type { TrackedDelivery } from './ack-tracker.js';
 import { apnsExpiration, encodeApnsAlert } from './apns-payload.js';
 import { encodePendingPayload, pushTopic, pushTtlSeconds } from './push-payload.js';
 import { FixedWindowRateLimiter, type RateLimit } from './rate-limiter.js';
+
+/** A local APNs sender can report a corrected environment without changing the gateway port. */
+export type DeliveryResult = PushResult & { readonly correctedEnvironment?: ApnsEnvironment };
 
 export interface PushLimits {
   /** Pushes per phone device (the per-device rate cap). */
@@ -128,7 +131,7 @@ export class PushNotifier implements PendingRequestSink {
       request.expiresAt,
       request.pushBlob,
     );
-    const send = (subscription: PushSubscriptionRecord): Promise<PushResult> | undefined => {
+    const send = (subscription: PushSubscriptionRecord): Promise<DeliveryResult> | undefined => {
       if (subscription.kind === 'webpush') {
         return this.deps.push?.send(subscription, {
           payload,
@@ -165,6 +168,9 @@ export class PushNotifier implements PendingRequestSink {
         if (result.kind === 'sent') {
           sent = true;
           this.deps.logger.info(fields, 'push sent');
+          if (subscription.kind === 'apns' && result.correctedEnvironment !== undefined) {
+            await this.deps.store.correctApnsEnvironment(subscription, result.correctedEnvironment);
+          }
         } else if (result.kind === 'gone') {
           await this.deps.store.remove(subscription.id);
           this.deps.logger.info(fields, 'push subscription gone, deleted');

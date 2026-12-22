@@ -97,6 +97,21 @@ export function createDrizzlePushSubscriptionStore(orm: RelayDatabase): PushSubs
       await orm.delete(pushSubscriptions).where(eq(pushSubscriptions.id, id));
     },
 
+    async correctApnsEnvironment(subscription, environment) {
+      await orm
+        .update(pushSubscriptions)
+        .set({ apnsEnvironment: environment, lastFailureAt: null })
+        .where(
+          and(
+            eq(pushSubscriptions.id, subscription.id),
+            eq(pushSubscriptions.deviceId, subscription.deviceId),
+            eq(pushSubscriptions.kind, 'apns'),
+            eq(pushSubscriptions.apnsEnvironment, subscription.environment),
+            eq(pushSubscriptions.createdAt, new Date(subscription.createdAt)),
+          ),
+        );
+    },
+
     async markFailure(id, now) {
       await orm
         .update(pushSubscriptions)

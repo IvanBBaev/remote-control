@@ -149,7 +149,11 @@ function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?
   ];
   const remove = vi.fn<PushSubscriptionStore['remove']>(() => Promise.resolve());
   const markFailure = vi.fn<PushSubscriptionStore['markFailure']>(() => Promise.resolve());
+  const correctApnsEnvironment = vi.fn<PushSubscriptionStore['correctApnsEnvironment']>(() =>
+    Promise.resolve(),
+  );
   const store = {
+    correctApnsEnvironment,
     listForDevice: (id: string) =>
       Promise.resolve(subscriptions.filter((row) => row.deviceId === id)),
     remove,
@@ -186,6 +190,7 @@ function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?
     subscriptions,
     remove,
     markFailure,
+    correctApnsEnvironment,
     send,
     apnsSend,
     notifier,
@@ -221,6 +226,20 @@ describe('PushNotifier with APNs subscriptions (M4-05, D5)', () => {
     );
     return context;
   }
+
+  it('stores the corrected APNs environment only after successful delivery', async () => {
+    const { notifier, apnsSend, request, subscriptions, correctApnsEnvironment, remove } =
+      withApns();
+    const corrected = { kind: 'sent', correctedEnvironment: 'production' } as const;
+    apnsSend.mockResolvedValueOnce(corrected);
+    notifier.undelivered(request(1));
+    await notifier.idle();
+    expect(correctApnsEnvironment).toHaveBeenCalledExactlyOnceWith(
+      subscriptions.find((row) => row.kind === 'apns'),
+      'production',
+    );
+    expect(remove).not.toHaveBeenCalled();
+  });
 
   it('sends a metadata-only alert to the app token and Web Push to the PWA', async () => {
     const { notifier, send, apnsSend, request, logs, time } = withApns();

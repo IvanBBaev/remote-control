@@ -24,12 +24,12 @@ import { AuditRecorder } from '../core/audit-recorder.js';
 import { DrainState } from '../core/drain-state.js';
 import { DEVICE_CAP } from '../core/hub-limits.js';
 import { LocalHub } from '../core/local-hub.js';
-import { PushNotifier } from '../core/push-notifier.js';
+import { PushNotifier, type DeliveryResult } from '../core/push-notifier.js';
 import { RelayRouter } from '../core/relay-router.js';
 import { agentTokens, devices, sessions, users } from '../db/schema.js';
 import { MIGRATIONS_DIR } from '../package-paths.js';
 import type { Db } from '../ports/db.js';
-import type { ApnsMessage, ApnsTarget, PushResult, PushTarget } from '../ports/push.js';
+import type { ApnsMessage, ApnsTarget, PushTarget } from '../ports/push.js';
 import type { PushSubscriptionStore } from '../ports/push-subscription-store.js';
 import { FakePushService } from '../testing/fake-push-service.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
@@ -80,7 +80,7 @@ afterEach(async () => {
 /** A relay wired like `container.ts`: real router, notifier, web-push sender, audit log. */
 /** Every alert the fake APNs port received, and what it answers next. */
 const apnsSent: { target: ApnsTarget; message: ApnsMessage }[] = [];
-let apnsResult: PushResult = { kind: 'sent' };
+let apnsResult: DeliveryResult = { kind: 'sent' };
 afterEach(() => {
   apnsSent.length = 0;
   apnsResult = { kind: 'sent' };
@@ -786,6 +786,26 @@ describe('APNs token store and routes (M4-05, D19)', () => {
     });
   });
 
+  it('corrects the environment without overwriting a refreshed APNs registration', async () => {
+    const userId = await addUser();
+    const deviceId = await addDevice(userId, 'phone', 'A', 0);
+    const input = {
+      kind: 'apns',
+      userId,
+      deviceId,
+      endpoint: APNS_TOKEN(),
+      environment: 'production',
+    } as const;
+    await store.save(input, 1, 100);
+    const [row] = await store.listForDevice(deviceId);
+    if (row?.kind !== 'apns') throw new Error('Expected APNs registration');
+    await store.correctApnsEnvironment(row, 'sandbox');
+    expect(await store.listForDevice(deviceId)).toEqual([{ ...row, environment: 'sandbox' }]);
+    await store.save(input, 1, 200);
+    await store.correctApnsEnvironment(row, 'sandbox');
+    expect(await store.listForDevice(deviceId)).toEqual([{ ...row, createdAt: 200 }]);
+  });
+
   it('rejects rows that mix Web Push keys and APNs fields (check constraint)', async () => {
     const userId = await addUser();
     const phone = await addDevice(userId, 'phone', 'A', 0);
@@ -943,8 +963,9 @@ describe('APNs token store and routes (M4-05, D19)', () => {
       method: 'PUT',
       url: '/api/push/apns',
       headers: phone.headers,
-      payload: { token, environment: 'sandbox' },
+      payload: { token, environment: 'production' },
     });
+    apnsResult = { kind: 'sent', correctedEnvironment: 'sandbox' };
     const agentPeer = await WsPeer.open(relay.url, agent.headers);
     await agentPeer.hello('agent');
     const expiresAt = now + 90_000;
@@ -952,7 +973,8 @@ describe('APNs token store and routes (M4-05, D19)', () => {
     await vi.waitFor(() => expect(apnsSent).toHaveLength(1));
     await relay.notifier.idle();
     const [alert] = apnsSent;
-    expect(alert!.target).toEqual({ token, environment: 'sandbox' });
+    expect(alert!.target).toEqual({ token, environment: 'production' });
+    expect(await store.listForDevice(phone.deviceId)).toMatchObject([{ environment: 'sandbox' }]);
     expect(alert!.message.collapseId).toBe(envelopeId(50));
     expect(alert!.message.expiration).toBe(Math.floor(now / 1000) + 90);
     const body = JSON.parse(alert!.message.payload) as { aps: unknown; rc: unknown };
@@ -968,6 +990,7 @@ describe('APNs token store and routes (M4-05, D19)', () => {
     apnsResult = { kind: 'gone' };
     agentPeer.send(request(agent.deviceId, phone.deviceId, 51, expiresAt));
     await vi.waitFor(() => expect(apnsSent).toHaveLength(2));
+    expect(apnsSent[1]?.target).toEqual({ token, environment: 'sandbox' });
     await vi.waitFor(async () => expect(await store.listForDevice(phone.deviceId)).toEqual([]));
   });
 });
