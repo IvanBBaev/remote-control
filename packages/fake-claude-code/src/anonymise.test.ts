@@ -15,6 +15,7 @@ import {
   keySet,
 } from './anonymise.js';
 import { anonymiseDirectory, anonymiseMain } from './anonymise-dir.js';
+import { compareMain } from './compare.js';
 import { HOOK_EVENTS } from './events.js';
 import { DOCUMENTED_EXAMPLES } from './payloads.js';
 import { SCENARIOS, type Scenario } from './scenarios.js';
@@ -149,6 +150,7 @@ describe('fixture anonymiser (07 §5.4)', () => {
       stdout: (text: string) => lines.push(text),
       stderr: (text: string) => lines.push(text),
     };
+    expect(compareMain([raw], io)).toBe(0);
     expect(anonymiseMain([raw, out, '--claude-version', '2.1.300'], io)).toBe(0);
     for (const file of readdirSync(out)) {
       expect(readFileSync(join(out, file), 'utf8')).not.toMatch(FORBIDDEN_PATTERN);

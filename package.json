@@ -19,6 +19,7 @@
     "lint": "eslint . && node tools/check-cycles.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "fixtures:compare": "tsx packages/fake-claude-code/src/compare-cli.ts",
     "fixtures:anonymise": "tsx packages/fake-claude-code/src/anonymise-cli.ts",
     "test": "vitest run --coverage",
     "test:browser": "vitest run --config vitest.browser.config.ts",
