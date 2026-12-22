@@ -24,7 +24,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-P03 | V-G2 demand gate record (`v3/gates.md`) | 01 §7 | AB | S | todo |
 | V3-P06 | README positioning + dated comparison table | 01 §7 | AB | S | todo (Q-V3-5 answered 2026-10-30) |
 | V3-C12 | Version gate (`upgrade_required`, MIN_* versions) | 03 §7 | AB | S | todo |
-| V3-C12a | Evaluate per-device minimum versions from hello.client and validate upgrade_required replies | 03 §7 | AB | S | doing version-gate |
+| V3-C12a | Evaluate per-device minimum versions from hello.client and validate upgrade_required replies | 03 §7 | AB | S | done 4716af7 |
 | V3-C13 | Skew CI job against the last published `remotectl` | 03 §7 | AB | S | after V3-C12 |
 
 ## Phase B — decisions (ADRs)
