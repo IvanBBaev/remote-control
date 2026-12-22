@@ -532,6 +532,9 @@ async function statusCommand(args: readonly string[], c: Container): Promise<num
   const { values } = parse(args, { options: { 'self-test': { type: 'boolean' } } });
   const out = (line: string): void => c.output.stdout(`${line}\n`);
   out(`remotectl ${c.version}`);
+  if (c.claude.issue !== undefined) {
+    out(`Claude Code:     ${c.claude.issue} (use the native installer and put claude.exe on PATH)`);
+  }
   const loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
   let exitCode = EXIT_OK;
   if (loaded.status === 'missing') {

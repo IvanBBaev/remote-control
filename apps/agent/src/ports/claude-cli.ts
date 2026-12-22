@@ -25,6 +25,8 @@ export interface RosterEntry {
  * Every call spawns `claude` without a shell and with a literal argv (D13).
  */
 export interface ClaudeCli {
+  /** A known launch failure, available to status without running the CLI. */
+  readonly issue?: 'claude_not_spawnable';
   /** `claude --version`'s semantic version; `undefined` when it cannot be read. */
   version(): Promise<string | undefined>;
   /** The session roster; `undefined` when the CLI failed or printed something else. */

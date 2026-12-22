@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createLogger, createRollingDestination } from '@remote-control/log';
 
 import { createAgentProbe } from './adapters/agent-probe.js';
-import { createClaudeCli } from './adapters/claude-code/claude-cli.js';
+import { createClaudeCli, windowsClaudeCommand } from './adapters/claude-code/claude-cli.js';
 import { loadAgentSdk } from './adapters/claude-sdk/load-sdk.js';
 import { envPaths } from './adapters/env-paths.js';
 import { createFileKeyStore } from './adapters/file-key-store.js';
@@ -271,7 +271,7 @@ export function createContainer(options: ContainerOptions): Container {
     claude:
       options.claude ??
       createClaudeCli({
-        command: 'claude',
+        command: options.platform === 'win32' ? windowsClaudeCommand(options.env) : 'claude',
         env: { ...options.env, HOME: options.env['HOME'] ?? options.homedir },
       }),
     agentSdk:

@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs';
+import { win32 } from 'node:path';
+
 import type { ClaudeCli, RosterEntry } from '../../ports/claude-cli.js';
 import {
   claudeVersion,
@@ -61,15 +64,52 @@ export function parseRoster(stdout: string): RosterEntry[] | undefined {
   return parsed.map(rosterEntry).filter((entry) => entry !== undefined);
 }
 
+function regularFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve once before a repository can become the working directory. Never run a shell shim. */
+export function windowsClaudeCommand(env: ClaudeEnv, isFile = regularFile): string | undefined {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH');
+  const path = key === undefined ? undefined : env[key];
+  for (const entry of path?.split(';') ?? []) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    // Exclude relative and current-drive paths, including empty PATH entries.
+    if (!/^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/i.test(dir)) continue;
+    const candidate = win32.join(dir, 'claude.exe');
+    if (isFile(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 export interface ClaudeCliOptions {
   /** The `claude` executable, found on `PATH` by the operating system. */
-  readonly command: string;
+  readonly command: string | undefined;
   readonly env: ClaudeEnv;
 }
 
 /** The `ClaudeCli` port over the spawn module (D13: no shell, literal argv). */
 export function createClaudeCli(options: ClaudeCliOptions): ClaudeCli {
   const { command, env } = options;
+  if (command === undefined) {
+    const issue = 'claude_not_spawnable';
+    const unavailable = () => {
+      const error = new Error(issue);
+      error.name = issue;
+      return Promise.reject(error);
+    };
+    return {
+      issue,
+      version: () => Promise.resolve(undefined),
+      agents: () => Promise.resolve(undefined),
+      start: unavailable,
+      resume: unavailable,
+    };
+  }
   return {
     async version() {
       try {

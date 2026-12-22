@@ -5,7 +5,28 @@ import { join } from 'node:path';
 import { trustWorkspace, writeClaudeShim } from '@remote-control/fake-claude-code';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createClaudeCli, parseClaudeVersion, parseRoster } from './claude-cli.js';
+import {
+  createClaudeCli,
+  parseClaudeVersion,
+  parseRoster,
+  windowsClaudeCommand,
+} from './claude-cli.js';
+
+describe('windowsClaudeCommand', () => {
+  it('resolves only the first native executable from absolute PATH entries', () => {
+    const seen: string[] = [];
+    const result = windowsClaudeCommand(
+      { Path: ';.;bin;C:relative;\\root;C:\\shim;"D:\\Program Files\\Claude";E:\\later' },
+      (candidate) => {
+        seen.push(candidate);
+        return candidate === 'D:\\Program Files\\Claude\\claude.exe';
+      },
+    );
+    expect(result).toBe('D:\\Program Files\\Claude\\claude.exe');
+    expect(seen).toEqual(['C:\\shim\\claude.exe', result]);
+    expect(windowsClaudeCommand({})).toBeUndefined();
+  });
+});
 
 describe('parseClaudeVersion', () => {
   it('reads the semantic version and nothing else', () => {

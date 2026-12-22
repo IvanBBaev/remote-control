@@ -19,6 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HookReceiverBindError } from '../adapters/hook-receiver.js';
 import { createRelayHttp } from '../adapters/relay-http.js';
 import { createContainer, type Container } from '../container.js';
+import { createLauncher, repositoryId } from '../core/launcher.js';
+import { createSessionRegistry } from '../core/session-registry.js';
 import { createPairingLock } from '../core/pairing-lock.js';
 import { createFakePhone } from '../testing/fake-phone.js';
 import { createFakeRelay } from '../testing/fake-relay.js';
@@ -948,6 +950,46 @@ describe('runCli', () => {
   });
 
   describe('status', () => {
+    it('reports a Windows cmd-only install and refuses CLI launches without a shell', async () => {
+      await writeFile(join(base, 'claude.cmd'), '@exit /b 0');
+      const { claude } = createContainer({
+        platform: 'win32',
+        env: { Path: base },
+        homedir: join(base, 'home'),
+        tmpdir: join(base, 'tmp'),
+        output: h.c.output,
+        hookSource,
+      });
+      const c = { ...h.c, claude, platform: 'win32' as const };
+      expect(await runCli(['status'], c, { signal: new AbortController().signal })).toBe(EXIT_OK);
+      expect(h.out()).toContain('claude_not_spawnable');
+      expect(h.out()).toContain('native installer');
+      expect(await claude.version()).toBeUndefined();
+      expect(await claude.agents()).toBeUndefined();
+      const registry = createSessionRegistry({ clock: c.clock, timer: c.timer, cli: claude });
+      const log = vi.fn();
+      const launcher = createLauncher({
+        log,
+        repositories: [{ path: base, maxPermissionMode: 'default' }],
+        paths: c.pathPort,
+        cli: claude,
+        registry,
+        random: c.random,
+        followUps: false,
+      });
+      expect(await launcher.start(await repositoryId(base), 'go')).toEqual({
+        ok: false,
+        reason: 'start_failed',
+      });
+      expect(log).toHaveBeenLastCalledWith('launch_failed', {
+        repository_id: await repositoryId(base),
+        error: 'claude_not_spawnable',
+      });
+      await expect(
+        claude.resume({ allowed: true, root: base, realPath: base }, 'id', 'go'),
+      ).rejects.toThrow('claude_not_spawnable');
+    });
+
     it('reports a missing config and no key', async () => {
       expect(await h.run(['status'])).toBe(EXIT_OK);
       expect(h.out()).toContain(`remotectl ${AGENT_VERSION}`);
