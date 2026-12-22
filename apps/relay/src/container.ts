@@ -160,6 +160,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
     pushStore && {
       notifier: new PushNotifier({
         clock,
+        timer,
         directory,
         store: pushStore,
         ...(config.push && { push: createWebPushSender(config.push) }),

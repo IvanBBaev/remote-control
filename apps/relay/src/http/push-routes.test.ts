@@ -98,6 +98,7 @@ async function startRelay(
   const audit = new AuditRecorder({ clock: time.clock, store: auditLog, logger });
   const notifier = new PushNotifier({
     clock: time.clock,
+    timer: time.timer,
     directory,
     store,
     push: createWebPushSender(vapid),

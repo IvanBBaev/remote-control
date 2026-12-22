@@ -165,6 +165,7 @@ function setup(options: { limits?: PushLimits; result?: PushResult; withoutApns?
   );
   const notifier = new PushNotifier({
     clock: time.clock,
+    timer: time.timer,
     directory,
     store,
     push: { send },
@@ -226,6 +227,18 @@ describe('PushNotifier with APNs subscriptions (M4-05, D5)', () => {
     );
     return context;
   }
+
+  it('retries only the failed transport and audits a mixed delivery once', async () => {
+    const { notifier, send, apnsSend, request, time, pushSent } = withApns();
+    apnsSend.mockResolvedValueOnce({ kind: 'failed', status: 503 });
+    notifier.undelivered(request(1));
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(3000);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledOnce();
+    expect(apnsSend).toHaveBeenCalledTimes(2);
+    expect(pushSent).toHaveBeenCalledOnce();
+  });
 
   it('stores the corrected APNs environment only after successful delivery', async () => {
     const { notifier, apnsSend, request, subscriptions, correctApnsEnvironment, remove } =
@@ -308,6 +321,8 @@ describe('PushNotifier (M0-12, D4, D5)', () => {
 
     const failed = setup({ result: { kind: 'failed', status: 500 } });
     failed.notifier.undelivered(failed.request(1));
+    await vi.waitFor(() => expect(failed.time.pending).toBe(1));
+    failed.time.advance(3000);
     await failed.notifier.idle();
     expect(failed.pushSent).not.toHaveBeenCalled();
   });
@@ -408,6 +423,106 @@ describe('PushNotifier (M0-12, D4, D5)', () => {
     expect(message.ttlSeconds).toBe(3600);
   });
 
+  it('a failed 503 send retries once and the rid budget stays unspent until sent', async () => {
+    const { notifier, send, request, time, pushSent } = setup();
+    send.mockResolvedValueOnce({ kind: 'failed', status: 503 });
+    const envelope = request(1);
+    notifier.undelivered(envelope);
+    notifier.unacked({ ...envelope, watch: true });
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(2999);
+    notifier.undelivered(envelope);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(pushSent).not.toHaveBeenCalled();
+    time.advance(1);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]?.[1].ttlSeconds).toBe(117);
+    expect(pushSent).toHaveBeenCalledExactlyOnceWith(USER, PHONE);
+    notifier.undelivered(envelope);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('two retries never happen for one rid', async () => {
+    const { notifier, send, request, time, pushSent } = setup({
+      result: { kind: 'failed', status: null },
+    });
+    const envelope = request(1);
+    notifier.undelivered(envelope);
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(3000);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(time.pending).toBe(0);
+    // An explicit resend still has its delivery budget, but cannot create another timer.
+    notifier.undelivered(envelope);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(time.pending).toBe(0);
+    expect(pushSent).not.toHaveBeenCalled();
+    send.mockResolvedValueOnce({ kind: 'sent' });
+    notifier.undelivered(envelope);
+    await notifier.idle();
+    expect(pushSent).toHaveBeenCalledOnce();
+  });
+
+  it('applies the device cap to the retry and releases the request after a failed send', async () => {
+    const { notifier, send, request, time } = setup({
+      limits: { perDevice: { max: 1, windowMs: 5000 }, perRequest: { max: 1, windowMs: 60_000 } },
+    });
+    send.mockResolvedValueOnce({ kind: 'failed', status: 503 });
+    const envelope = request(1);
+    notifier.undelivered(envelope);
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(3000);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledOnce();
+    time.advance(2000);
+    notifier.undelivered(envelope);
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the final budget spent when cleanup of a gone subscription fails', async () => {
+    const { notifier, remove, request, send, logs } = setup({ result: { kind: 'gone' } });
+    remove.mockRejectedValueOnce(new Error('private details'));
+    notifier.undelivered(request(1));
+    await notifier.idle();
+    notifier.undelivered(request(1));
+    await notifier.idle();
+    expect(send).toHaveBeenCalledOnce();
+    expect(logs.lines().join(' ')).toContain('push_error');
+    expect(logs.lines().join(' ')).not.toContain('private details');
+  });
+
+  it('never retries permanent failures or sends after the request deadline', async () => {
+    const { notifier, send, request, time } = setup();
+    send.mockResolvedValueOnce({ kind: 'failed', status: 403 });
+    send.mockResolvedValueOnce({ kind: 'failed', status: 503 });
+    notifier.undelivered(request(1));
+    await notifier.idle();
+    notifier.undelivered(request(2, { expiresAt: time.clock.now() + 3000 }));
+    await notifier.idle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(time.pending).toBe(0);
+  });
+
+  it('rechecks the phone and its subscriptions before a retry', async () => {
+    for (const change of ['revoked', 'unsubscribed', 'expired']) {
+      const { notifier, send, request, time, devices, subscriptions } = setup();
+      send.mockResolvedValueOnce({ kind: 'failed', status: 500 });
+      notifier.undelivered(request(1));
+      await vi.waitFor(() => expect(time.pending).toBe(1));
+      if (change === 'revoked')
+        devices[1] = device(PHONE, 'phone', { revokedAt: time.clock.now() });
+      if (change === 'unsubscribed') subscriptions.splice(0);
+      time.advance(change === 'expired' ? 120_000 : 3000);
+      await notifier.idle();
+      expect(send).toHaveBeenCalledOnce();
+    }
+  });
+
   it('pushes a request once even when it is undelivered, unacked and re-sent', async () => {
     const { notifier, send, request } = setup();
     notifier.undelivered(request(1));
@@ -447,7 +562,10 @@ describe('PushNotifier (M0-12, D4, D5)', () => {
       result: { kind: 'failed', status: 429 },
     });
     notifier.undelivered(request(1));
+    await vi.waitFor(() => expect(time.pending).toBe(1));
+    time.advance(3000);
     await notifier.idle();
+    expect(markFailure).toHaveBeenCalledTimes(2);
     expect(markFailure).toHaveBeenCalledWith('sub-1', time.clock.now());
     expect(remove).not.toHaveBeenCalled();
     const lines = logs.lines().join('\n');

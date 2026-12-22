@@ -22,6 +22,13 @@ export class FixedWindowRateLimiter {
 
   constructor(private readonly clock: Clock) {}
 
+  /** Inspect a budget without opening a window or spending a hit. */
+  hasCapacity(key: string, limit: RateLimit): boolean {
+    const window = this.#windows.get(key);
+    const used = window !== undefined && this.clock.now() < window.resetAt ? window.count : 0;
+    return used < limit.max;
+  }
+
   hit(key: string, limit: RateLimit): RateLimitResult {
     const now = this.clock.now();
     if (this.#windows.size > PRUNE_THRESHOLD) this.#prune(now);

@@ -8,6 +8,7 @@ import type {
   PushSubscriptionStore,
 } from '../ports/push-subscription-store.js';
 import type { AuditSink, PendingRequestSink, UndeliveredEnvelope } from '../ports/relay-seams.js';
+import type { Timer } from '../ports/timer.js';
 import type { TrackedDelivery } from './ack-tracker.js';
 import { apnsExpiration, encodeApnsAlert } from './apns-payload.js';
 import { encodePendingPayload, pushTopic, pushTtlSeconds } from './push-payload.js';
@@ -28,7 +29,10 @@ export const DEFAULT_PUSH_LIMITS: PushLimits = {
   perRequest: { max: 1, windowMs: 5 * 60_000 },
 };
 
+const RETRY_DELAY_MS = 3000;
+
 export interface PushNotifierDeps {
+  readonly timer: Timer;
   readonly clock: Clock;
   readonly directory: DeviceDirectory;
   readonly store: PushSubscriptionStore;
@@ -63,7 +67,7 @@ interface PendingRequest {
 export class PushNotifier implements PendingRequestSink {
   readonly #limiter: FixedWindowRateLimiter;
   readonly #limits: PushLimits;
-  readonly #inFlight = new Set<Promise<void>>();
+  readonly #inFlight = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: PushNotifierDeps) {
     this.#limiter = new FixedWindowRateLimiter(deps.clock);
@@ -83,24 +87,74 @@ export class PushNotifier implements PendingRequestSink {
 
   /** Resolves once every push started so far has finished (tests, shutdown). */
   async idle(): Promise<void> {
-    while (this.#inFlight.size > 0) await Promise.all([...this.#inFlight]);
+    while (this.#inFlight.size > 0) await Promise.all(this.#inFlight.values());
   }
 
   #start(request: PendingRequest, reason: 'offline' | 'unacked'): void {
+    const rid = request.envelopeId;
+    if (
+      this.#inFlight.has(rid) ||
+      !this.#limiter.hasCapacity(`rid:${rid}`, this.#limits.perRequest)
+    )
+      return;
     const task = this.#notify(request, reason).catch((error: unknown) => {
       this.deps.logger.warn(
         { event: 'push_error', device: request.to, rid: request.envelopeId, err: errorName(error) },
         'push notification failed',
       );
     });
-    this.#inFlight.add(task);
-    void task.finally(() => this.#inFlight.delete(task));
+    this.#inFlight.set(rid, task);
+    void task.finally(() => {
+      this.#inFlight.delete(rid);
+    });
   }
 
   async #notify(request: PendingRequest, reason: 'offline' | 'unacked'): Promise<void> {
+    const retry = new Set<string>();
+    let spent = false;
+    let sent = false;
+    const finish = (result: DeliveryResult, id: string) => {
+      if (result.kind === 'failed') {
+        const { status } = result;
+        if (status === null || status === 429 || (status >= 500 && status < 600)) retry.add(id);
+        return;
+      }
+      if (!spent) {
+        this.#limiter.hit(`rid:${request.envelopeId}`, this.#limits.perRequest);
+        spent = true;
+      }
+      if (!sent && result.kind === 'sent') {
+        sent = true;
+        this.deps.audit?.pushSent(request.userId, request.to);
+      }
+    };
+    await this.#deliver(request, reason, finish);
+    if (retry.size === 0) return;
+    if (request.expiresAt !== null && request.expiresAt <= this.deps.clock.now() + RETRY_DELAY_MS)
+      return;
+    // A re-sent envelope after a failed attempt cannot schedule a second retry wave.
+    if (
+      !this.#limiter.hit(`retry:${request.envelopeId}`, {
+        max: 1,
+        windowMs: this.#limits.perRequest.windowMs,
+      }).allowed
+    )
+      return;
+    await new Promise<void>((resolve) => {
+      this.deps.timer.after(RETRY_DELAY_MS, resolve);
+    });
+    await this.#deliver(request, reason, finish, retry);
+  }
+
+  /** Recheck expiry, device membership, subscriptions and device limits after the delay. */
+  async #deliver(
+    request: PendingRequest,
+    reason: 'offline' | 'unacked',
+    finish: (result: DeliveryResult, id: string) => void,
+    retry?: ReadonlySet<string>,
+  ): Promise<void> {
     const log = { device: request.to, rid: request.envelopeId, reason };
-    const ttlSeconds = pushTtlSeconds(request.expiresAt, this.deps.clock.now());
-    if (ttlSeconds === 0) {
+    if (pushTtlSeconds(request.expiresAt, this.deps.clock.now()) === 0) {
       this.deps.logger.debug({ event: 'push_skipped', ...log, why: 'expired' }, 'push skipped');
       return;
     }
@@ -110,7 +164,6 @@ export class PushNotifier implements PendingRequestSink {
     const sender = devices.find((device) => device.id === request.from);
 
     const limits = this.#limits;
-    if (!this.#limiter.hit(`rid:${request.envelopeId}`, limits.perRequest).allowed) return;
     if (!this.#limiter.hit(`device:${request.to}`, limits.perDevice).allowed) {
       this.deps.logger.warn({ event: 'push_skipped', ...log, why: 'rate_limited' }, 'push skipped');
       return;
@@ -125,6 +178,8 @@ export class PushNotifier implements PendingRequestSink {
       return;
     }
     const now = this.deps.clock.now();
+    const ttlSeconds = pushTtlSeconds(request.expiresAt, now);
+    if (ttlSeconds === 0) return;
     const payload = encodePendingPayload(
       request.envelopeId,
       sender?.name ?? '',
@@ -152,12 +207,13 @@ export class PushNotifier implements PendingRequestSink {
       }
       return undefined;
     };
-    let sent = false;
-    await Promise.all(
+    const outcomes = await Promise.allSettled(
       subscriptions.map(async (subscription) => {
+        if (retry !== undefined && !retry.has(subscription.id)) return;
         const pending = send(subscription);
         if (pending === undefined) return;
         const result = await pending;
+        finish(result, subscription.id);
         const fields = {
           event: 'push_sent',
           ...log,
@@ -166,7 +222,6 @@ export class PushNotifier implements PendingRequestSink {
           result: result.kind,
         };
         if (result.kind === 'sent') {
-          sent = true;
           this.deps.logger.info(fields, 'push sent');
           if (subscription.kind === 'apns' && result.correctedEnvironment !== undefined) {
             await this.deps.store.correctApnsEnvironment(subscription, result.correctedEnvironment);
@@ -180,7 +235,14 @@ export class PushNotifier implements PendingRequestSink {
         }
       }),
     );
-    if (sent) this.deps.audit?.pushSent(request.userId, request.to);
+    for (const outcome of outcomes) {
+      if (outcome.status === 'rejected') {
+        this.deps.logger.warn(
+          { event: 'push_error', ...log, err: errorName(outcome.reason) },
+          'push notification failed',
+        );
+      }
+    }
   }
 }
 
