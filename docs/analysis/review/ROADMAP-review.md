@@ -102,7 +102,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-MOB-06 | Generic push uses a review-only category; NSE upgrades to `rc.pending` after decryption | 04 | sec-cards | S | Q-MOB-2 | done 923f86b |
 | RV-MOB-07 | APNs environment follows the build profile, not `__DEV__` | 04 | — | S | Q-MOB-6 | done 6de59da |
 | RV-RLY-03 | APNs: log the rejection reason, retry the other environment on BadDeviceToken | 02 F2 | — | M | M4-05 | done e9843bf |
-| RV-RLY-05 | Push budget spent only on a final result; one bounded retry | 02 | — | S | RV-RLY-03 | doing — review/rv-rly-05 |
+| RV-RLY-05 | Push budget spent only on a final result; one bounded retry | 02 | — | S | RV-RLY-03 | done d2a3576 |
 | RV-MOB-08 | ADR 0017 amendment: Live Activity buttons under D23; M4-06 prerequisites | 04 | — | S | Q-MOB-4; before M4-06 | done c216bb2 |
 | RV-MOB-09 | macOS CI job: prebuild, compile all targets, Swift tests on shared TS↔Swift vectors | 04 | sec-cards | L | — | todo |
 | RV-MOB-10 | Correct the native verification record; physical-device checklist for M4-08 | 04 | — | S | — | done 154e13f |
