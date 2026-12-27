@@ -241,19 +241,31 @@ describe('pair screen', () => {
     );
   });
 
-  it('says so when copying fails, and offers no Copy without a clipboard', async () => {
+  it.each([
+    { mode: 'rejects', copyText: () => Promise.reject(new Error('denied')) },
+    {
+      mode: 'throws',
+      copyText: () => {
+        throw new Error('denied');
+      },
+    },
+  ])('offers manual selection when the clipboard $mode', async ({ copyText }) => {
     const test = createTestPhone().phone;
-    vi.spyOn(test, 'enroll').mockResolvedValue({ deviceId: 'agent-1', enrollToken: 'rc-enroll:x' });
-    const { app } = await mount(firstComputer, test, undefined, {
-      copyText: () => Promise.reject(new Error('denied')),
-    });
+    vi.spyOn(test, 'enroll').mockResolvedValue({ deviceId: 'agent-1', enrollToken: 'example' });
+    const { app } = await mount(firstComputer, test, undefined, { copyText });
     await type(input(app, 'enrol-name'), 'Studio Mac');
     await click(app.button('Get the login command'));
     await click(app.button('Copy command'));
     expect(app.container.querySelector('[role="alert"]')?.textContent).toBe(
       'Could not copy. Select the command instead.',
     );
-    app.unmount();
+    expect(app.container.textContent).toContain('remotectl login --relay');
+    expect(app.container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('offers no Copy without a clipboard', async () => {
+    const test = createTestPhone().phone;
+    vi.spyOn(test, 'enroll').mockResolvedValue({ deviceId: 'agent-1', enrollToken: 'example' });
     const bare = await mount(firstComputer, test);
     await type(input(bare.app, 'enrol-name'), 'Studio Mac');
     await click(bare.app.button('Get the login command'));

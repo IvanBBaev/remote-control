@@ -78,21 +78,25 @@ function LoginCommand({ command }: { readonly command: string }) {
   const { platform } = useAppState();
   const copyText = platform.copyText;
   const [copied, setCopied] = useState<'yes' | 'failed'>();
-  const onCopy = () => {
-    copyText?.(command).then(
-      () => {
-        setCopied('yes');
-      },
-      () => {
-        setCopied('failed');
-      },
-    );
+  const onCopy = async () => {
+    if (!copyText) return;
+    try {
+      await copyText(command);
+      setCopied('yes');
+    } catch {
+      setCopied('failed');
+    }
   };
   return (
     <>
       <pre className="command">{command}</pre>
       {copyText && (
-        <button type="button" onClick={onCopy}>
+        <button
+          type="button"
+          onClick={() => {
+            void onCopy();
+          }}
+        >
           Copy command
         </button>
       )}

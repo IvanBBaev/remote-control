@@ -45,7 +45,7 @@ export interface BadgeApi {
 
 /** The slice of `navigator.clipboard` the app uses. */
 export interface ClipboardApi {
-  readonly writeText: (text: string) => Promise<void>;
+  readonly writeText?: (text: string) => Promise<void>;
 }
 
 export interface PlatformApis {
@@ -74,12 +74,13 @@ export function createPlatformActions(
     clipboard,
   }: PlatformApis,
 ): PlatformActions {
+  const copyText = clipboard?.writeText?.bind(clipboard);
   return {
     ...(watchUpdates && { watchUpdates }),
     ...(qrScanner && { qrScanner }),
     ...(wideLayout && { wideLayout }),
     ...(relayOrigin !== undefined && { relayOrigin }),
-    ...(clipboard && { copyText: (text: string) => clipboard.writeText(text) }),
+    ...(copyText && { copyText }),
     ...(installChoice && { rememberInstallSkip: () => installChoice.skip() }),
     readNotificationPermission: () => readNotificationPermission(api),
     requestNotificationPermission: async () => {

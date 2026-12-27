@@ -106,6 +106,11 @@ describe('login command actions (RV-UX-03)', () => {
     expect(writeText).toHaveBeenCalledWith('remotectl login');
   });
 
+  it('offers no copy when the clipboard cannot write text', () => {
+    const actions = createPlatformActions(undefined, { relay: fakeRelay(), clipboard: {} });
+    expect(actions.copyText).toBeUndefined();
+  });
+
   it('has no copy without a clipboard', () => {
     const actions = createPlatformActions(undefined, { relay: fakeRelay() });
     expect(actions.copyText).toBeUndefined();
