@@ -183,12 +183,12 @@ function pairingFailure(error: unknown): PairingError {
     if (error.reason === 'unknown_slot')
       return new PairingError('That code is not valid. Check it and try again.', { cause: error });
     if (error.reason === 'expired' || error.reason === 'closed') {
-      return new PairingError('That code has expired. Run `npx remotectl pair` again.', {
+      return new PairingError('That code has expired. Run `remotectl pair` again.', {
         cause: error,
       });
     }
     if (error.reason === 'already_joined') {
-      return new PairingError('That code was already used. Run `npx remotectl pair` again.', {
+      return new PairingError('That code was already used. Run `remotectl pair` again.', {
         cause: error,
       });
     }
@@ -197,7 +197,7 @@ function pairingFailure(error: unknown): PairingError {
   }
   if (error instanceof PairingTimeoutError) {
     return new PairingError(
-      'Your computer did not answer. Keep `npx remotectl pair` running and try again.',
+      'Your computer did not answer. Keep `remotectl pair` running and try again.',
       { cause: error },
     );
   }
@@ -353,7 +353,7 @@ export function createPhoneService(options: PhoneServiceOptions): PhoneService {
         agentDeviceId.toLowerCase() !== expectedAgent.toLowerCase()
       ) {
         throw new PairingError(
-          'That QR code does not match the computer. Run `npx remotectl pair` again.',
+          'That QR code does not match the computer. Run `remotectl pair` again.',
         );
       }
       const passkeys = userId === undefined ? [] : (options.passkeys?.list(userId) ?? []);

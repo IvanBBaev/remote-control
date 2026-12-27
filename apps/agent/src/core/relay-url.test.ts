@@ -18,4 +18,13 @@ describe('relayEndpoints', () => {
       host: '127.0.0.1:8080',
     });
   });
+
+  it('accepts the https origin login --relay records (RV-UX-02)', () => {
+    expect(relayEndpoints('https://r.example')).toEqual({
+      ws: 'wss://r.example/ws',
+      http: 'https://r.example',
+      host: 'r.example',
+    });
+    expect(relayEndpoints('http://localhost:8787').ws).toBe('ws://localhost:8787/ws');
+  });
 });

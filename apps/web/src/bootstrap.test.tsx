@@ -93,6 +93,26 @@ describe('push and badge actions', () => {
   });
 });
 
+describe('login command actions (RV-UX-03)', () => {
+  it('passes the relay origin and copies through the clipboard', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    const actions = createPlatformActions(undefined, {
+      relay: fakeRelay(),
+      relayOrigin: 'https://rc.example.test',
+      clipboard: { writeText },
+    });
+    expect(actions.relayOrigin).toBe('https://rc.example.test');
+    await actions.copyText?.('remotectl login');
+    expect(writeText).toHaveBeenCalledWith('remotectl login');
+  });
+
+  it('has no copy without a clipboard', () => {
+    const actions = createPlatformActions(undefined, { relay: fakeRelay() });
+    expect(actions.copyText).toBeUndefined();
+    expect(actions.relayOrigin).toBeUndefined();
+  });
+});
+
 describe('bootstrap', () => {
   afterEach(() => {
     document.body.replaceChildren();

@@ -4,6 +4,9 @@ The relay runs on Railway (Hobby): one `relay` service built from the root `Dock
 and one Postgres 17 service. Nobody watches it day to day, so this runbook covers what
 to do when an alert arrives and the few routine tasks (06 W10, W12, W20; D16, D19).
 
+Going live the first time (domain, Railway, npm, first passkey) follows the ordered
+[day-one checklist](day-one.md).
+
 Commands assume the [Railway CLI](https://docs.railway.com/guides/cli) linked to the
 project (`railway link`) and run from the repository root.
 
@@ -100,7 +103,7 @@ Setup (once, dashboard):
    - `RC_HUB=pg`;
    - `RC_DATABASE_URL`, a reference to the staging Postgres;
    - `RC_RP_ID` and `RC_ORIGIN` for the staging domain;
-   - new `RC_VAPID_PUBLIC` and `RC_VAPID_PRIVATE` (`node dist/admin.js vapid-keys`);
+   - new `RC_VAPID_PUBLIC` and `RC_VAPID_PRIVATE` (`pnpm --filter @remote-control/relay admin vapid-keys`);
    - a new `RC_ADMIN_TOKEN` if the counters are wanted;
    - no `RC_SENTRY_DSN`, or a separate Sentry environment.
 
@@ -202,8 +205,11 @@ curl -s https://<relay-domain>/health
 Proves that a crash reaches Sentry and that the report carries no payload (M0-26 AC):
 
 ```sh
-railway run node dist/admin.js sentry-test
+railway ssh -- node dist/admin.js sentry-test
 ```
+
+`railway ssh` runs it inside the relay container (`/app`), which reaches the private
+database; `railway run` would run it on the laptop, where neither exists.
 
 It sends one error (`event:sentry_test`, cause `TypeError: forced crash`) whose message
 contains the planted canary `payload=Q0FOQVJZ…`. In Sentry, the issue must show the

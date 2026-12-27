@@ -28,8 +28,8 @@ what a stranger or the first production deploy would hit.
 | ID | Item | Source | Lane | Size | Deps | Status |
 |---|---|---|---|---|---|---|
 | RV-OPS-01 | Port Railway settings to `.railway/railway.ts` + ADR (Config as Code ends 2026-12-01) | 06 F1 | — | L | before M0-02b | done 6aa2e28 |
-| RV-OPS-03 | Fix the admin command docs (`railway ssh`, `apps/relay` path) | 06 F3 | — | S | — | doing — rv/RV-OPS-03 |
-| RV-OPS-02 | Ordered day-one checklist (Q15 npm track, Q2 domain + Railway track) | 06 F2 | — | M | RV-OPS-03 | todo |
+| RV-OPS-03 | Fix the admin command docs (`railway ssh`, `apps/relay` path) | 06 F3 | — | S | — | done b3f3003 |
+| RV-OPS-02 | Ordered day-one checklist (Q15 npm track, Q2 domain + Railway track) | 06 F2 | — | M | RV-OPS-03 | done 1fafb2d |
 | RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | todo |
 | RV-OPS-05 | Document APNs and spike variables; config-coverage test | 06 | — | S | — | done fe55d4f |
 | RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
@@ -70,11 +70,11 @@ what a stranger or the first production deploy would hit.
 | RV-WEB-09 | Prompted service-worker update instead of unconditional `skipWaiting` | 05 F9 | — | M | RV-WEB-08 | done 98655d6 |
 | RV-WEB-10 | Backoff jitter and relay-time outbox expiry | 05 F10 | — | S | — | done 01eb456 |
 | RV-WEB-11 | State hygiene: `paired`, ack-after-decrypt, prune resolved views | 05 | — | S | — | done 7ef282f |
-| RV-UX-01 | Drop `npx` from every phone instruction | 09 F2 | — | S | — | doing — rv/RV-UX-01 |
-| RV-UX-02 | `remotectl login --relay <url>` writes the relay URL | 09 F3 | hotspot | M | — | doing — rv/RV-UX-02 |
-| RV-UX-03 | Phone shows the full login command with relay origin + Copy/Share | 09 | — | S | RV-UX-01, RV-UX-02 | todo |
-| RV-UX-04 | Login success lists hooks, install, pair and self-test | 09 | — | S | RV-UX-02 | todo |
-| RV-UX-05 | Quick start uses `login --relay`; status note covers the app | 09 | evidence | S | RV-UX-02 | todo |
+| RV-UX-01 | Drop `npx` from every phone instruction | 09 F2 | — | S | — | done 6e713d4 |
+| RV-UX-02 | `remotectl login --relay <url>` writes the relay URL | 09 F3 | hotspot | M | — | done 55514de |
+| RV-UX-03 | Phone shows the full login command with relay origin + Copy/Share | 09 | — | S | RV-UX-01, RV-UX-02 | done c8d0527 |
+| RV-UX-04 | Login success lists hooks, install, pair and self-test | 09 | — | S | RV-UX-02 | done 953497e |
+| RV-UX-05 | Quick start uses `login --relay`; status note covers the app | 09 | evidence | S | RV-UX-02 | done 0e69a66 |
 | RV-UX-09 | Vocabulary alignment: computer / phone / session | 09 | — | S | Q-UX-3 | done 9bed510 |
 | RV-UX-11 | `pair` uses the enrolment name; `screens.md` and help drift | 09 | — | S | — | done c59abc7 |
 | RV-QA-05 | `fixtures:compare` drift check against a real CLI recording | 07 F3 | — | M | useful once M0-23b records | done bd85726 |

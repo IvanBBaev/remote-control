@@ -64,10 +64,15 @@ SameSite=Strict`. The token is 32 random bytes; only its SHA-256 is stored
 ### Minting invite codes
 
 ```sh
-railway run node dist/admin.js invite                    # one code, valid 7 days
-railway run node dist/admin.js invite --count 5 --ttl-days 14
+railway ssh -- node dist/admin.js invite                 # one code, valid 7 days
+railway ssh -- node dist/admin.js invite --count 5 --ttl-days 14
 pnpm --filter @remote-control/relay admin invite         # local, needs RC_DATABASE_URL
 ```
+
+`railway ssh` runs the command inside the running relay container (working directory
+`/app`, where `dist/admin.js` lives), which reaches the private
+`postgres.railway.internal`. `railway run` would not work: it runs on the laptop, from
+the repo root, where neither the file nor the private database host exists.
 
 Codes go to stdout once (one per line) and are never logged; the database keeps only
 their hashes. `--count` is 1–100, `--ttl-days` 1–90. Exit code 2 on a usage error.
@@ -102,8 +107,8 @@ Push is enabled by `RC_VAPID_PUBLIC` + `RC_VAPID_PRIVATE` (and `RC_VAPID_SUBJECT
 `RC_ORIGIN` is https). Without them the relay boots with push disabled. Make a key pair:
 
 ```sh
-node dist/admin.js vapid-keys                            # prints RC_VAPID_PUBLIC=… / RC_VAPID_PRIVATE=…
-pnpm --filter @remote-control/relay admin vapid-keys     # local
+pnpm --filter @remote-control/relay admin vapid-keys     # local, after a build; prints RC_VAPID_PUBLIC=… / RC_VAPID_PRIVATE=…
+railway ssh -- node dist/admin.js vapid-keys             # or inside the relay container
 ```
 
 ## Audit log and admin counters
@@ -145,7 +150,7 @@ context data is ever sent (D19). At most 20 reports per minute; send failures an
 are logged (`sentry_send_failed`, `sentry_rate_limited`) and never affect requests.
 
 ```sh
-railway run node dist/admin.js sentry-test               # one test error with a planted canary
+railway ssh -- node dist/admin.js sentry-test            # one test error with a planted canary
 ```
 
 Operations (alerts, rollback, restore, rotation, cost): [`docs/ops/runbook.md`](../../docs/ops/runbook.md).

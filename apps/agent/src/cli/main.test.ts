@@ -261,8 +261,17 @@ describe('runCli', () => {
       expect(await r.login()).toBe(EXIT_ERROR);
       await writeConfig({ relay: { url: RELAY_URL } });
       expect(await r.run(['login', 'rc-enroll:wrong'])).toBe(EXIT_ERROR);
-      expect(h.err()).toContain('the relay refused the token (unauthorized)');
+      expect(h.err()).toContain('this login command is no longer valid');
+      expect(h.err()).not.toContain('unauthorized');
       expect(await r.login()).toBe(EXIT_OK);
+      const steps = [
+        'remotectl hooks install',
+        'remotectl install',
+        'remotectl pair',
+        'remotectl status --self-test',
+      ].map((step) => h.out().indexOf(step));
+      expect(steps.every((at) => at >= 0)).toBe(true);
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
       const stored = await h.c.keyStore.readRelayCredentials();
       expect(stored).toMatchObject({ userId: r.relay.userId });
       expect(stored!.token).not.toBe(r.relay.agent.token);
@@ -271,6 +280,29 @@ describe('runCli', () => {
       }
       // The enrolment token is spent.
       expect(await r.login()).toBe(EXIT_ERROR);
+    });
+
+    it.each([
+      ['invalid_token', 'this login command is no longer valid'],
+      ['expired', 'Get a new one on the phone: Add a computer'],
+      ['rate_limited', 'too many login attempts'],
+      ['network', `could not reach the relay at ${RELAY_URL}`],
+      ['bad_response', 'could not log this computer in'],
+    ])('login turns the refusal %s into a sentence (RV-UX-04)', async (error, sentence) => {
+      await writeConfig({ relay: { url: RELAY_URL } });
+      const r = relayHarness();
+      const c: Container = {
+        ...r.c,
+        relayApi: (baseUrl, token) => ({
+          ...createRelayHttp({ baseUrl, token, fetch: r.relay.fetch }),
+          rotateToken: () => Promise.resolve({ ok: false, status: 401, error }),
+        }),
+      };
+      expect(
+        await runCli(['login', 'rc-enroll:x'], c, { signal: new AbortController().signal }),
+      ).toBe(EXIT_ERROR);
+      expect(h.err()).toContain(sentence);
+      expect(h.err()).not.toContain(`(${error})`);
     });
 
     it('login --user-id cross-checks the account the relay reports', async () => {
@@ -287,6 +319,69 @@ describe('runCli', () => {
         await s.run(['login', `rc-enroll:${s.relay.agent.token}`, '--user-id', s.relay.userId]),
       ).toBe(EXIT_OK);
       expect(await h.c.keyStore.readRelayCredentials()).toMatchObject({ userId: s.relay.userId });
+    });
+
+    it('login --relay writes the relay URL into a new default config (RV-UX-02)', async () => {
+      const r = relayHarness();
+      const path = join(h.c.paths.config, 'config.json');
+      const token = `rc-enroll:${r.relay.agent.token}`;
+      expect(await r.run(['login', '--relay', 'http://r.example', token])).toBe(EXIT_USAGE);
+      expect(h.err()).toContain('--relay must be an https: URL');
+      expect(await r.run(['login', '--relay', 'not a url', token])).toBe(EXIT_USAGE);
+      expect(await r.run(['login', '--relay', 'https://r.example', token])).toBe(EXIT_OK);
+      const config = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+      expect(config['relay']).toEqual({ url: 'https://r.example' });
+      expect(config['repositories']).toEqual([]);
+      expect(await h.c.keyStore.readRelayCredentials()).toMatchObject({ userId: r.relay.userId });
+      if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o600);
+      // Recorded once: the same relay again is no conflict.
+      const s = relayHarness();
+      expect(
+        await s.run(['login', '--relay', 'https://r.example/', `rc-enroll:${s.relay.agent.token}`]),
+      ).toBe(EXIT_OK);
+    });
+
+    it('login --relay keeps the rest of an existing config and accepts loopback http', async () => {
+      const path = await writeConfig({ repositories: ['/work'], hooks: { holdSeconds: 60 } });
+      const r = relayHarness();
+      expect(
+        await r.run([
+          'login',
+          '--relay',
+          'http://127.0.0.1:8787',
+          `rc-enroll:${r.relay.agent.token}`,
+        ]),
+      ).toBe(EXIT_OK);
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+        repositories: ['/work'],
+        hooks: { holdSeconds: 60 },
+        relay: { url: 'http://127.0.0.1:8787' },
+      });
+    });
+
+    it('login --relay never replaces a different configured relay (RV-UX-02)', async () => {
+      const path = await writeConfig({ relay: { url: 'wss://other.example' } });
+      const r = relayHarness();
+      expect(
+        await r.run(['login', '--relay', 'https://r.example', `rc-enroll:${r.relay.agent.token}`]),
+      ).toBe(EXIT_ERROR);
+      expect(h.err()).toContain('--relay https://r.example differs from the relay');
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+        relay: { url: 'wss://other.example' },
+      });
+      expect(await h.c.keyStore.readRelayCredentials()).toBeUndefined();
+    });
+
+    it('login --relay records nothing when the relay refuses the token', async () => {
+      const r = relayHarness();
+      expect(await r.run(['login', '--relay', 'https://r.example', 'rc-enroll:wrong'])).toBe(
+        EXIT_ERROR,
+      );
+      expect(await h.c.fs.readText(join(h.c.paths.config, 'config.json'))).toBeUndefined();
+    });
+
+    it('the help names login --relay', () => {
+      expect(HELP_TEXT).toContain('login [--relay <url>]');
     });
 
     it('pair needs a relay and a login', async () => {

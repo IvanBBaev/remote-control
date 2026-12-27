@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 
+import { loginCommand } from '@remote-control/phone-core/auth/login-command';
+
 import { useAppState } from '../app-state.js';
 import { useOnline } from '../online.js';
 import { formatPairingCode, normalizePairingCode } from '../pairing/pairing-code.js';
@@ -13,7 +15,7 @@ import { ErrorNotice, Notice, Screen } from './layout.js';
 
 /** Step 1: the one-time `remotectl login` command for a computer not signed in yet. */
 function EnrolComputer({ online }: { readonly online: boolean }) {
-  const { phone } = useAppState();
+  const { phone, platform } = useAppState();
   const [name, setName] = useState('');
   const [token, setToken] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -59,11 +61,50 @@ function EnrolComputer({ online }: { readonly online: boolean }) {
         </form>
       ) : (
         <>
-          <p>On the computer, run once:</p>
-          <pre className="command">npx remotectl login {token}</pre>
+          <p>On the computer, install remotectl once:</p>
+          <pre className="command">npm install -g remotectl</pre>
+          <p>Then run once:</p>
+          <LoginCommand
+            command={loginCommand(platform.relayOrigin ?? window.location.origin, token)}
+          />
         </>
       )}
     </section>
+  );
+}
+
+/** The login command with a Copy button, so the token is never retyped (09 F4). */
+function LoginCommand({ command }: { readonly command: string }) {
+  const { platform } = useAppState();
+  const copyText = platform.copyText;
+  const [copied, setCopied] = useState<'yes' | 'failed'>();
+  const onCopy = () => {
+    copyText?.(command).then(
+      () => {
+        setCopied('yes');
+      },
+      () => {
+        setCopied('failed');
+      },
+    );
+  };
+  return (
+    <>
+      <pre className="command">{command}</pre>
+      {copyText && (
+        <button type="button" onClick={onCopy}>
+          Copy command
+        </button>
+      )}
+      {copied === 'yes' && (
+        <p className="notice" role="status">
+          Copied. Paste it into the computer's terminal.
+        </p>
+      )}
+      {copied === 'failed' && (
+        <ErrorNotice>Could not copy. Select the command instead.</ErrorNotice>
+      )}
+    </>
   );
 }
 
@@ -144,7 +185,7 @@ function EnterCode({
     <section className="pair-step" aria-labelledby="pair-title">
       <h2 id="pair-title">2. Pair it</h2>
       <p>On the computer, run:</p>
-      <pre className="command">npx remotectl pair</pre>
+      <pre className="command">remotectl pair</pre>
       <p>
         {scanner
           ? 'Then scan the QR code it shows, or enter the code.'
@@ -269,7 +310,7 @@ export function PairScreen() {
     >
       {!online && <Notice>You are offline — pairing needs a connection.</Notice>}
       {cancelled && (
-        <Notice>Pairing cancelled. Run `npx remotectl pair` again to get a new code.</Notice>
+        <Notice>Pairing cancelled. Run `remotectl pair` again to get a new code.</Notice>
       )}
       <EnrolComputer online={online} />
       <EnterCode

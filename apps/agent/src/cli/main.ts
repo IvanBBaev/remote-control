@@ -57,6 +57,7 @@ import {
 } from '../core/usage-stats.js';
 import type { Container } from '../container.js';
 import { runHook } from '../hook/run-hook.js';
+import { loginCommand } from './login.js';
 import { installService, serviceStatusLine, uninstallService } from './service.js';
 import type { AgentAdapter, AgentAdapterId } from '../ports/agent-adapter.js';
 import { startUpdateChecks, updateCommand, updateStatusLine } from './update.js';
@@ -85,8 +86,9 @@ Commands:
   status [--self-test]     Show configuration, allowed repositories, keys and the
                            setup checklist (--self-test sends a test request to the
                            paired phones and waits for an answer)
-  login <rc-enroll:token> [--user-id <uuid>]
+  login [--relay <url>] <rc-enroll:token> [--user-id <uuid>]
                            Store the relay credentials from the enrolment token
+                           (--relay records the relay URL in the config)
   pair [--allow-relay-trust]
                            Pair a phone with this agent (--allow-relay-trust accepts a
                            phone without passkey keys: the relay alone checks its
@@ -795,9 +797,6 @@ function snapshotPlatform(platform: NodeJS.Platform): 'darwin' | 'linux' | 'win3
   return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
 }
 
-const ENROLL_PREFIX = 'rc-enroll:';
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /** The relay URL from a valid config, or an error message. */
 async function relayUrl(c: Container): Promise<string | undefined> {
   const loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
@@ -808,45 +807,6 @@ async function relayUrl(c: Container): Promise<string | undefined> {
   if (loaded.status === 'ok' && loaded.config.relay !== undefined) return loaded.config.relay.url;
   c.output.stderr(`remotectl: no relay configured; set "relay": { "url": … } in ${loaded.path}\n`);
   return undefined;
-}
-
-/**
- * `remotectl login <rc-enroll:token> [--user-id <uuid>]`: trades the one-time enrolment
- * token for a fresh agent token (the enrolment token stops working) and stores it with
- * the account id the relay reports in `relay.json` (0600). `--user-id` is an optional
- * cross-check: when given, it must match the relay's answer.
- */
-async function loginCommand(args: readonly string[], c: Container): Promise<number> {
-  const { values, positionals } = parse(args, {
-    allowPositionals: true,
-    options: { 'user-id': { type: 'string' } },
-  });
-  const [enroll, ...extra] = positionals;
-  if (enroll === undefined || extra.length > 0) {
-    throw new UsageError('expects exactly one enrolment token');
-  }
-  const expected = values['user-id'];
-  if (expected !== undefined && (typeof expected !== 'string' || !UUID_PATTERN.test(expected))) {
-    throw new UsageError('--user-id must be the lower-case account UUID');
-  }
-  const url = await relayUrl(c);
-  if (url === undefined) return EXIT_ERROR;
-  const token = enroll.startsWith(ENROLL_PREFIX) ? enroll.slice(ENROLL_PREFIX.length) : enroll;
-  const rotated = await c.relayApi(relayEndpoints(url).http, token).rotateToken();
-  if (!rotated.ok) {
-    c.output.stderr(`remotectl login: the relay refused the token (${rotated.error})\n`);
-    return EXIT_ERROR;
-  }
-  const { token: agentToken, userId, name } = rotated.value;
-  if (expected !== undefined && expected !== userId) {
-    c.output.stderr(
-      `remotectl login: the token belongs to account ${userId}, not ${expected}; nothing stored, ask for a new enrolment token\n`,
-    );
-    return EXIT_ERROR;
-  }
-  await c.keyStore.writeRelayCredentials({ token: agentToken, userId, name });
-  c.output.stdout('Logged in; relay credentials stored. Run `remotectl pair` next.\n');
-  return EXIT_OK;
 }
 
 const PAIRING_FAILURES: Readonly<Record<string, string>> = {

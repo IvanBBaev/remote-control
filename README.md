@@ -7,8 +7,9 @@ your machines.
 > **Status: pre-release.** The M1 feature set is built and tested end to end against a
 > fake Claude Code (journeys J1–J12, Playwright P1–P9). Not done yet: the public relay
 > deployment, the runs on real iPhone / Android phones and with the real `claude` CLI,
-> and the first npm release `remotectl@0.1.0`. Until then, build from source
-> (Development below).
+> and the first npm release `remotectl@0.1.0`. The native iPhone app (`apps/mobile`)
+> runs in the iOS simulator only; it is not on TestFlight yet. Until then, build from
+> source (Development below).
 
 ## How it works
 
@@ -56,8 +57,8 @@ Control gains "Always" from the phone and a non-Claude agent, this project stops
 
 > Not published yet: the first public version is **`remotectl@0.1.0`**. The commands
 > below are the intended flow; from source, run `pnpm build` and use
-> `node apps/agent/dist/cli.mjs` in place of `remotectl`. Setting up takes about ten
-> minutes.
+> `node apps/agent/dist/cli.mjs` in place of `remotectl`. How long setting up takes is
+> still being measured with a first outside user.
 
 You need an invite code from the relay operator, a phone with a passkey (Face ID, Touch
 ID or a screen lock) and, on the computer, Node 22 or later.
@@ -74,15 +75,17 @@ ID or a screen lock) and, on the computer, Node 22 or later.
 
 ```sh
 npm install -g remotectl@0.1.0
-remotectl status            # prints the config file path
+remotectl login --relay https://<relay host> rc-enroll:…   # the command the phone showed
 ```
 
-Put the relay address and the folders the phone may work in into that config file
-(`config.json`; the folders are the allow-list, editable only here):
+`login` writes the relay address into the config file (creating it) and prints the next
+steps. Add the folders the phone may work in to that file next to the `relay` entry
+`login` wrote (`remotectl status` prints its path; `repositories` is the allow-list,
+editable only here):
 
 ```json
 {
-  "relay": { "url": "wss://<relay host>" },
+  "relay": { "url": "https://<relay host>" },
   "repositories": ["/Users/you/code/my-project"]
 }
 ```
@@ -90,7 +93,6 @@ Put the relay address and the folders the phone may work in into that config fil
 Then:
 
 ```sh
-remotectl login rc-enroll:…   # the command the phone showed
 remotectl hooks install       # Claude Code hooks; --agent codex or --agent gemini for those CLIs
 remotectl install             # runs the agent as a login service (launchd, systemd --user, Task Scheduler)
 remotectl pair                # prints a QR code and a 12-character code
@@ -166,8 +168,10 @@ states are described in [docs/product/screens.md](docs/product/screens.md).
 | `apps/agent`                | `remotectl` — home agent and CLI, [published to npm](docs/release-checklist.md) |
 | `apps/relay`                | Fastify relay — see [apps/relay/README.md](apps/relay/README.md)                |
 | `apps/web`                  | Phone PWA (React, Vite)                                                         |
+| `apps/mobile`               | Native iPhone app (Expo): agents inbox, session view, Live Activity             |
 | `packages/protocol`         | `rc/v1` envelope and message schemas (zod)                                      |
 | `packages/crypto`           | Noise `KK` / `XXpsk0` over WebCrypto                                            |
+| `packages/phone-core`       | Phone logic shared by the PWA and the native app: relay API, realtime, pairing  |
 | `packages/log`              | pino logger with payload redaction                                              |
 | `packages/fake-claude-code` | Test double for Claude Code and Codex hooks                                     |
 | `packages/test-harness`     | End-to-end journeys (J1–J12) and the privacy gate                               |

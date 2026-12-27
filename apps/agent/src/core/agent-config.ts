@@ -24,9 +24,10 @@ function isRelayUrl(value: string): boolean {
   } catch {
     return false;
   }
-  if (url.protocol === 'wss:') return true;
-  // Plain ws only for a relay on this machine (development).
-  return url.protocol === 'ws:' && LOOPBACK_HOSTS.has(url.hostname);
+  // The relay origin, as `wss:` or as `https:` (`remotectl login --relay`, RV-UX-02).
+  if (url.protocol === 'wss:' || url.protocol === 'https:') return true;
+  // Plain ws/http only for a relay on this machine (development).
+  return (url.protocol === 'ws:' || url.protocol === 'http:') && LOOPBACK_HOSTS.has(url.hostname);
 }
 
 /**
@@ -142,8 +143,10 @@ export const AgentConfig = z
       .default({ backfill: false }),
     relay: z
       .object({
-        /** Relay WebSocket origin; `wss:` (or `ws:` on loopback for development). */
-        url: z.string().refine(isRelayUrl, 'must be a wss: URL (ws: only on loopback)'),
+        /** Relay origin; `wss:` or `https:` (`ws:`/`http:` on loopback for development). */
+        url: z
+          .string()
+          .refine(isRelayUrl, 'must be a wss: or https: URL (ws: or http: only on loopback)'),
       })
       .strict()
       .optional(),
