@@ -257,6 +257,28 @@ describe('new session screen (M1-04)', () => {
     expect(button('Start').disabled).toBe(false);
   });
 
+  it('removes the previous result and session link when a new attempt is cancelled', async () => {
+    const repo = repository(MAC, 'api');
+    const { test, start } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [repo] }),
+    ]);
+    start.mockResolvedValueOnce(accepted(RID));
+    await write('#new-prompt', 'First');
+    track(test, { machineId: MAC, kind: 'start', target: repo.id, text: 'First' });
+    await click(button('Start'));
+    answer(test, {
+      result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: 'old' },
+    });
+    expect(text()).toContain('Open the session');
+
+    start.mockResolvedValueOnce({ ok: false, failure: 'cancelled', requestId: 'other' });
+    await write('#new-prompt', 'Second');
+    await click(button('Start'));
+    expect(text()).toContain('Nothing was sent.');
+    expect(text()).not.toContain('Session started.');
+    expect(text()).not.toContain('Open the session');
+  });
+
   it('shows why the passkey step failed and sends nothing else', async () => {
     const { start } = await open('/new', [
       machine(MAC, 'Studio Mac', true, { repositories: [repository(MAC, 'api')] }),
@@ -271,6 +293,31 @@ describe('new session screen (M1-04)', () => {
 });
 
 describe('session compose box (M1-04)', () => {
+  it.each(['Next message', 'First'])(
+    'keeps a new draft typed during confirmation: %s',
+    async (draft) => {
+      const { instruct } = await open('/sessions/sess-1', [
+        machine(MAC, 'Studio Mac', true, { sessions: [session({ followUp: true })] }),
+      ]);
+      let finish!: (result: CommandResult) => void;
+      const pending = new Promise<CommandResult>((resolve) => {
+        finish = resolve;
+      });
+      instruct.mockReturnValueOnce(pending);
+      await write('#compose-text', 'First');
+      await click(button('Send'));
+      expect(button('Send').disabled).toBe(true);
+      await write('#compose-text', '');
+      await write('#compose-text', draft);
+      await act(async () => {
+        finish(accepted(RID));
+        await pending;
+      });
+      expect(instruct).toHaveBeenCalledExactlyOnceWith(MAC, 'sess-1', 'First');
+      expect(query<HTMLTextAreaElement>('#compose-text')?.value).toBe(draft);
+    },
+  );
+
   it('shows the session and sends a follow-up when it takes one', async () => {
     const live = session({ name: 'fix-tests', followUp: true, state: 'working' });
     const { test, instruct } = await open('/sessions/sess-1', [

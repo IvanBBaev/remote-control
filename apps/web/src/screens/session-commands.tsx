@@ -44,6 +44,7 @@ function useCommand() {
     if (busy.current) return;
     busy.current = true;
     setSending(true);
+    setRequestId(undefined);
     setFailure(undefined);
     const result = await send();
     busy.current = false;
@@ -278,11 +279,11 @@ export function ComposeBox({
 }) {
   const { phone } = useAppState();
   const online = useStore(phone.realtime, (state) => reachable(state.machines[machineId]));
-  const [text, setText] = useState('');
+  const [draft, setDraft] = useState({ text: '' });
   const command = useCommand();
   const supported = session.followUp === true && session.state !== 'ended';
   const enabled = supported && online;
-  const trimmed = text.trim();
+  const trimmed = draft.text.trim();
   const canSend = enabled && trimmed.length > 0 && !command.sending && !command.waiting;
 
   const submit = (event: FormEvent) => {
@@ -290,7 +291,8 @@ export function ComposeBox({
     if (!canSend) return;
     void command.run(async () => {
       const result = await phone.instruct(machineId, session.id, trimmed);
-      if (result.ok) setText('');
+      // A new draft may even have the same text after the passkey prompt.
+      if (result.ok) setDraft((current) => (current === draft ? { text: '' } : current));
       return result;
     });
   };
@@ -311,9 +313,9 @@ export function ComposeBox({
           name="text"
           rows={3}
           maxLength={MAX_PROMPT_LENGTH}
-          value={text}
+          value={draft.text}
           disabled={!enabled}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => setDraft({ text: event.target.value })}
         />
         {reason !== undefined && <Notice>{reason}</Notice>}
         <button type="submit" className="primary" disabled={!canSend}>
