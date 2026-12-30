@@ -30,13 +30,13 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-01 | Port Railway settings to `.railway/railway.ts` + ADR (Config as Code ends 2026-12-01) | 06 F1 | — | L | before M0-02b | done 6aa2e28 |
 | RV-OPS-03 | Fix the admin command docs (`railway ssh`, `apps/relay` path) | 06 F3 | — | S | — | done b3f3003 |
 | RV-OPS-02 | Ordered day-one checklist (Q15 npm track, Q2 domain + Railway track) | 06 F2 | — | M | RV-OPS-03 | done 1fafb2d |
-| RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | todo |
+| RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | doing |
 | RV-OPS-05 | Document APNs and spike variables; config-coverage test | 06 | — | S | — | done fe55d4f |
 | RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
 | RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | done acfd902 |
 | RV-OPS-08 | Runbook drift fixes | 06 | — | S | — | done 47b8934 |
 | RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | done 4215009 |
-| RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | todo |
+| RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | doing |
 | RV-OPS-12 | Align `m0-exit.md` criterion 3 with ADR 0002 | 06 | — | S | — | done 9efec4e |
 | RV-RLY-01 | Production runs `RC_HUB=pg`; two-process overlap test | 02 F1 | — | M | ADR 0016; before M0-02b | done 23f5c6d |
 | RV-RLY-02 | Expand/contract migration rule + CI guard | 02 | — | S | — | done dbd3e1f |
@@ -141,7 +141,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | done 94c13f0 |
-| RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | todo |
+| RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | doing |
 | RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | doing — CLI and WebAuthn tests f81f8c4, CI wiring pending |
 
 ## Merged items (no own work)
