@@ -8,6 +8,11 @@ import { loadConfig } from '../core/load-config.js';
 import { relayEndpoints } from '../core/relay-url.js';
 import type { Container } from '../container.js';
 
+export const LOGIN_HELP = `  login [--relay <url>] <rc-enroll:token> [--user-id <uuid>]
+                           Store the relay credentials from the enrolment token
+                           (--relay records the relay URL in the config)
+`;
+
 const EXIT_OK = 0;
 const EXIT_ERROR = 1;
 const EXIT_USAGE = 2;

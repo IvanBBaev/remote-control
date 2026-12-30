@@ -9,6 +9,14 @@ import {
 import { loadConfig } from '../core/load-config.js';
 import { EXIT_ERROR, EXIT_OK, UsageError, parse, reportInvalidConfig } from './common.js';
 
+export const HOOKS_HELP = `  hooks install [--agent <agent>]
+                           Install hooks for claude-code (default), codex or gemini
+  hooks remove [--agent <agent>]
+                           Remove the selected agent's hooks
+  hooks status [--agent <agent>]
+                           Show whether the selected agent's hooks are installed
+`;
+
 const HOOK_ACTIONS = new Set(['install', 'remove', 'status']);
 
 /** Hooks run only in folders Claude Code trusts (04 §2.6). */

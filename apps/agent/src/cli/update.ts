@@ -16,6 +16,9 @@ import {
 import type { Container, Logger } from '../container.js';
 import type { TimerHandle } from '../ports/timer.js';
 
+export const UPDATE_HELP = `  update                   Check npm for a newer remotectl (never installs it)
+`;
+
 export const UPDATE_CACHE_FILE = 'update-check.json';
 const EXIT_OK = 0;
 const EXIT_ERROR = 1;

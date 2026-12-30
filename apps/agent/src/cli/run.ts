@@ -24,6 +24,9 @@ import {
 import { hooksComplete } from './hooks.js';
 import { startUpdateChecks } from './update.js';
 
+export const RUN_HELP = `  run                      Start the agent in the foreground
+`;
+
 /** Owner-only modes for the config directory and file. */
 const CONFIG_DIR_MODE = 0o700;
 const CONFIG_FILE_MODE = 0o600;

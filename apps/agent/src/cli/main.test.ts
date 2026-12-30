@@ -193,6 +193,51 @@ describe('runCli', () => {
       expect(HELP_TEXT).toContain('--agent');
     });
 
+    it('help text is unchanged', () => {
+      expect(HELP_TEXT).toMatchInlineSnapshot(`
+        "Usage: remotectl <command> [options]
+
+        Commands:
+          run                      Start the agent in the foreground
+          install [--dry-run]      Run the agent as a login service (launchd, systemd --user,
+                                   Task Scheduler)
+          uninstall [--dry-run]    Stop and remove the login service
+          status [--self-test]     Show configuration, allowed repositories, keys and the
+                                   setup checklist (--self-test sends a test request to the
+                                   paired phones and waits for an answer)
+          login [--relay <url>] <rc-enroll:token> [--user-id <uuid>]
+                                   Store the relay credentials from the enrolment token
+                                   (--relay records the relay URL in the config)
+          pair [--allow-relay-trust]
+                                   Pair a phone with this agent (--allow-relay-trust accepts a
+                                   phone without passkey keys: the relay alone checks its
+                                   passkey)
+          devices                  List paired phones
+          devices revoke <id>      Unpair a phone: forget its key here and revoke it at the
+                                   relay (its sessions end, it must pair again)
+          hooks install [--agent <agent>]
+                                   Install hooks for claude-code (default), codex or gemini
+          hooks remove [--agent <agent>]
+                                   Remove the selected agent's hooks
+          hooks status [--agent <agent>]
+                                   Show whether the selected agent's hooks are installed
+          logs [-f] [-n <lines>]   Print the agent log (-f follows it)
+          update                   Check npm for a newer remotectl (never installs it)
+          pause [--for <duration>] Hand every request straight back to the terminal; nothing
+                                   reaches the phones (duration: 30m, 2h, 1d; default: until
+                                   \`remotectl resume\`)
+          resume                   End a pause
+
+        Options:
+          -h, --help               Show this help
+          -v, --version            Show the version
+
+        Environment:
+          REMOTECTL_NO_UPDATE_CHECK=1   No automatic update check in \`run\` and \`status\`
+        "
+      `);
+    });
+
     it('prints the version', async () => {
       expect(await h.run(['--version'])).toBe(EXIT_OK);
       expect(h.out()).toBe(`${AGENT_VERSION}\n`);

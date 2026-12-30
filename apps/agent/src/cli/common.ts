@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 
 import type { Container } from '../container.js';
-import type { LoadConfigResult } from '../core/load-config.js';
+import { loadConfig, type LoadConfigResult } from '../core/load-config.js';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -38,4 +38,16 @@ export function reportInvalidConfig(
 ): void {
   c.output.stderr(`remotectl: invalid config file ${loaded.path}\n`);
   for (const error of loaded.errors) c.output.stderr(`  ${error}\n`);
+}
+
+/** The relay URL from a valid config, or an error message. */
+export async function relayUrl(c: Container): Promise<string | undefined> {
+  const loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
+  if (loaded.status === 'invalid') {
+    reportInvalidConfig(c, loaded);
+    return undefined;
+  }
+  if (loaded.status === 'ok' && loaded.config.relay !== undefined) return loaded.config.relay.url;
+  c.output.stderr(`remotectl: no relay configured; set "relay": { "url": … } in ${loaded.path}\n`);
+  return undefined;
 }
