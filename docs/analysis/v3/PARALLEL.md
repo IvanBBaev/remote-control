@@ -50,7 +50,7 @@ any other, and only while no live branch edits that file.
 | `apps/agent/src/cli/main.ts` (`runCommand`, `HELP_TEXT`), later `apps/agent/src/core/agent-runtime.ts` | `runCommand`: one wiring line per feature, next to the related ones; the behaviour lives in its own module. `HELP_TEXT`: add lines, do not reflow existing ones. Once RV-ARC-02 has moved the wiring to `agent-runtime.ts`, the same rule holds there. |
 | `apps/agent/src/core/session-hub.ts` | Additive only: one handler or one call into the lane's own module per item. Splitting or reordering it is an `arch` item. |
 | `apps/agent/src/core/relay-client.ts` | Owned by `version-gate` for the hello and its refusals. Other lanes add a callback option and its call, and leave the reconnect state machine alone. |
-| `packages/phone-core/src/realtime/realtime-client.ts` | One `apply()` case of ≤ 3 lines per message kind; the reducer lives in the lane's own module. Moving `apply()` out is an `arch` item. |
+| `packages/phone-core/src/realtime/realtime-client.ts` | No message handling: it lives in the table that `createMessageHandlers` in `apply-message.ts` (next to it) returns, which takes one entry per message kind; the reducer lives in the lane's own module. A missing kind fails the typecheck. |
 | `apps/{agent,relay}/src/container.ts` | One wiring block per lane, appended; no reordering or refactors. |
 | `apps/agent/src/core/parse-config.ts`, `default-config-text.ts` | Each lane adds only its reserved top-level key (§4) and its own parser module. |
 | `apps/relay/drizzle/**` | Generated **last, after the final rebase**. If `main` gained a migration meanwhile, delete yours plus its `meta/` entry and regenerate. Never hand-merge `_journal.json`. |

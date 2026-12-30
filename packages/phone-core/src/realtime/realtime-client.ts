@@ -7,13 +7,7 @@ import {
   XXPSK0,
 } from '@remote-control/crypto';
 import type { X25519KeyPair } from '@remote-control/crypto';
-import {
-  AgentMessage,
-  applyFeedEvent,
-  HANDSHAKE_TAG,
-  PairingHello,
-  VERSION_TABLE,
-} from '@remote-control/protocol';
+import { AgentMessage, HANDSHAKE_TAG, PairingHello, VERSION_TABLE } from '@remote-control/protocol';
 import type {
   CanonicalDecision,
   DecisionAssertion,
@@ -32,18 +26,13 @@ import type {
 import type { RelayApi } from '../auth/relay-api.js';
 import type { KeyStore, PairedMachine } from '../pairing/key-store.js';
 import type { Timer, TimerHandle } from '../ports/timer.js';
+import { applyMessage, createMessageHandlers } from './apply-message.js';
 import { fromBase64, header, toBase64, uuidV7 } from './envelope.js';
 import { BACKOFF_MIN_MS, BACKOFF_MAX_MS, createRelaySocket } from './relay-socket.js';
 import type { SocketFactory } from './relay-socket.js';
 import { diffKey } from './realtime-store.js';
-import type {
-  CommandView,
-  DiffView,
-  MachineView,
-  RealtimeState,
-  RealtimeStore,
-  RequestUpdate,
-} from './realtime-store.js';
+import type { RealtimeStore } from './realtime-store.js';
+import { commandView, createViewUpdates, newMachineView } from './view-updates.js';
 
 /** Rec-5: after this many failed socket attempts, `/api/state` polling takes over. */
 export const POLL_AFTER_FAILURES = 2;
@@ -51,7 +40,6 @@ export const POLL_INTERVAL_MS = 15_000;
 /** How long the phone waits for the agent's half of the pairing handshake. */
 export const PAIRING_TIMEOUT_MS = 60_000;
 const KK_TIMEOUT_MS = 10_000;
-const VIEW_RETENTION_MS = 60 * 60 * 1000;
 /** How long the phone waits for a diff (M2-02); an older agent never answers one. */
 export const DIFF_TIMEOUT_MS = 15_000;
 
@@ -151,14 +139,6 @@ interface Peer {
   transport?: TransportSession;
 }
 
-/** The outcome an accepted decision of this kind ends its request with. */
-const ACCEPTED_OUTCOME: Partial<Record<CanonicalDecision['kind'], 'allow' | 'deny' | 'answer'>> = {
-  allow: 'allow',
-  always: 'allow',
-  deny: 'deny',
-  answer: 'answer',
-};
-
 interface Outgoing {
   readonly machineId: string;
   readonly message: QueuedMessage;
@@ -195,72 +175,18 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let pollTimer: TimerHandle | undefined;
   let running = false;
 
-  const update = (change: (state: RealtimeState) => Partial<RealtimeState>): void => {
-    store.setState(change);
-  };
-
-  const updateMachine = (deviceId: string, change: Partial<MachineView>): void => {
-    update((state) => {
-      const current = state.machines[deviceId];
-      if (current === undefined) return {};
-      return { machines: { ...state.machines, [deviceId]: { ...current, ...change } } };
-    });
-  };
-
-  // One timer for the next expiry, including while the socket is idle.
-  let pruneTimer: TimerHandle | undefined;
-  function pruneViews(): void {
-    pruneTimer = undefined;
-    const now = timer.now();
-    let next = Infinity;
-    const keep = ([, view]: [string, { readonly retainUntil?: number }]) => {
-      if (view.retainUntil === undefined) return true;
-      if (view.retainUntil <= now) return false;
-      next = Math.min(next, view.retainUntil);
-      return true;
-    };
-    update((state) => ({
-      requests: Object.fromEntries(Object.entries(state.requests).filter(keep)),
-      diffs: Object.fromEntries(Object.entries(state.diffs).filter(keep)),
-    }));
-    if (running && Number.isFinite(next)) pruneTimer = timer.after(next - now, pruneViews);
-  }
-
-  function retention(): { retainUntil: number } {
-    if (running) pruneTimer ??= timer.after(VIEW_RETENTION_MS, pruneViews);
-    return { retainUntil: timer.now() + VIEW_RETENTION_MS };
-  }
-
-  const updateRequest = (requestId: string, change: RequestUpdate): void => {
-    update((state) => {
-      const current = state.requests[requestId];
-      if (current === undefined) return {};
-      const end = change.status === 'resolved' || change.status === 'expired';
-      return {
-        requests: {
-          ...state.requests,
-          [requestId]: { ...current, ...change, ...(end && retention()) },
-        },
-      };
-    });
-  };
-
-  const updateCommand = (requestId: string, change: Partial<CommandView>): void => {
-    update((state) => {
-      const current = state.commands[requestId];
-      if (current === undefined) return {};
-      return { commands: { ...state.commands, [requestId]: { ...current, ...change } } };
-    });
-  };
-
-  /** Changes the diff under `key` only while it still belongs to `requestId`. */
-  const updateDiff = (key: string, requestId: string, change: Partial<DiffView>): void => {
-    update((state) => {
-      const current = state.diffs[key];
-      if (current?.requestId !== requestId) return {};
-      return { diffs: { ...state.diffs, [key]: { ...current, ...change, ...retention() } } };
-    });
-  };
+  const views = createViewUpdates(store, timer);
+  const { update, updateMachine, updateRequest, updateCommand, updateDiff } = views;
+  const handlers = createMessageHandlers({
+    timer,
+    views,
+    settle(requestId) {
+      const kind = decided.get(requestId);
+      decided.delete(requestId);
+      outbox.delete(requestId);
+      return kind;
+    },
+  });
 
   const confirm = (relayTs: number): void => {
     update(() => ({ relayOffset: relayTs - timer.now(), confirmedAt: relayTs }));
@@ -309,8 +235,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
    */
   async function onRevoked(reason: string): Promise<void> {
     running = false;
-    pruneTimer?.cancel();
-    pruneTimer = undefined;
+    views.stopPruning();
     stopPolling();
     for (const machine of await options.keyStore.machines()) {
       await options.keyStore.removeMachine(machine.deviceId);
@@ -491,7 +416,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       await handshake(peer);
       throw error;
     }
-    apply(received.from, message);
+    applyMessage(handlers, received.from, message);
     return true;
   }
 
@@ -532,119 +457,6 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     } catch (error) {
       current.reject(error instanceof Error ? error : new Error(String(error)));
       return false;
-    }
-  }
-
-  function apply(machineId: string, message: AgentMessage): void {
-    switch (message.t) {
-      case 'request':
-        update((state) => ({
-          requests: {
-            ...state.requests,
-            [message.request.id]: {
-              machineId,
-              request: message.request,
-              deadline: timer.now() + message.ttlMs,
-              status: 'pending',
-            },
-          },
-        }));
-        return;
-      case 'question':
-        update((state) => ({
-          requests: {
-            ...state.requests,
-            [message.question.id]: {
-              machineId,
-              kind: 'question',
-              request: message.question,
-              deadline: timer.now() + message.ttlMs,
-              status: 'pending',
-            },
-          },
-        }));
-        return;
-      case 'snapshot': {
-        const pending = new Set(message.pending);
-        update((state) => ({
-          machines: {
-            ...state.machines,
-            [machineId]: {
-              ...state.machines[machineId]!,
-              name: message.machine.name,
-              machine: message.machine,
-              sessions: message.sessions,
-              repositories: message.repositories ?? [],
-              devices: message.devices ?? [],
-              hooksInstalled: message.hooksInstalled,
-            },
-          },
-          // Anything this machine no longer has pending is gone from the agent (D4).
-          requests: Object.fromEntries(
-            Object.entries(state.requests).filter(
-              ([id, view]) =>
-                view.machineId !== machineId || view.status !== 'pending' || pending.has(id),
-            ),
-          ),
-        }));
-        return;
-      }
-      case 'event':
-        update((state) => {
-          const machine = state.machines[machineId];
-          const session = machine?.sessions.find((s) => s.id === message.sessionId);
-          // A snapshot built after this event already holds it (M1-05).
-          if (session === undefined || message.seq <= (session.feedSeq ?? 0)) return {};
-          const next = { ...applyFeedEvent(session, message.event), feedSeq: message.seq };
-          return {
-            machines: {
-              ...state.machines,
-              [machineId]: {
-                ...machine!,
-                sessions: machine!.sessions.map((s) => (s === session ? next : s)),
-              },
-            },
-          };
-        });
-        return;
-      case 'history':
-        updateMachine(machineId, { history: message.projects });
-        return;
-      case 'resolved':
-        decided.delete(message.requestId);
-        outbox.delete(message.requestId);
-        updateRequest(message.requestId, { status: 'resolved', outcome: message.outcome });
-        return;
-      case 'expired':
-        decided.delete(message.requestId);
-        outbox.delete(message.requestId);
-        updateRequest(message.requestId, { status: 'expired' });
-        return;
-      case 'decision_result': {
-        const kind = decided.get(message.requestId);
-        decided.delete(message.requestId);
-        outbox.delete(message.requestId);
-        // `resolved` goes to the other phones only (03 §6): the winner learns its own
-        // outcome from the acceptance. "Reply in terminal" keeps its own released state.
-        const outcome = message.result === 'accepted' ? kind && ACCEPTED_OUTCOME[kind] : undefined;
-        updateRequest(message.requestId, {
-          result: message,
-          ...(outcome === undefined ? {} : { status: 'resolved', outcome }),
-        });
-        updateCommand(message.requestId, { result: message });
-        return;
-      }
-      case 'diff': {
-        const key = diffKey(machineId, message.sessionId, message.file);
-        updateDiff(
-          key,
-          message.requestId,
-          message.patch === null
-            ? { status: 'unavailable' }
-            : { status: 'ready', patch: message.patch, truncated: message.truncated },
-        );
-        return;
-      }
     }
   }
 
@@ -770,17 +582,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       machines: Object.fromEntries(
         paired.map((machine) => [
           machine.deviceId,
-          state.machines[machine.deviceId] ?? {
-            deviceId: machine.deviceId,
-            name: machine.name,
-            online: false,
-            lastSeen: null,
-            session: 'none',
-            machine: null,
-            sessions: [],
-            history: null,
-            repositories: [],
-          },
+          state.machines[machine.deviceId] ?? newMachineView(machine),
         ]),
       ),
       requests: Object.fromEntries(
@@ -798,15 +600,14 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     async start() {
       if (running) return;
       running = true;
+      views.startPruning();
       update(() => ({ revoked: null, upgradeRequired: null }));
       await reloadMachines();
-      pruneViews();
       socket.start();
     },
     stop() {
       running = false;
-      pruneTimer?.cancel();
-      pruneTimer = undefined;
+      views.stopPruning();
       socket.stop();
       stopPolling();
       resetSessions();
@@ -855,22 +656,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       queue(machineId, { t: 'decision', decision }, signed);
     },
     command(machineId, message, signed = {}) {
-      const view: CommandView =
-        message.t === 'start'
-          ? {
-              machineId,
-              kind: 'start',
-              target: message.start.repositoryId,
-              text: message.start.prompt,
-            }
-          : {
-              machineId,
-              kind: 'instruct',
-              target: message.instruction.sessionId,
-              text: message.instruction.text,
-            };
+      const requestId = message.decision.request_id;
       update((state) => ({
-        commands: { ...state.commands, [message.decision.request_id]: view },
+        commands: { ...state.commands, [requestId]: commandView(machineId, message) },
       }));
       queue(machineId, message, signed);
     },
