@@ -13,7 +13,7 @@ Work-package ids are the report ids; the report holds scope and machine-checkabl
 |---|---|---|---|---|
 | V2-P01 | market-watch script (K1–K3) | 01 §7 | M | done 8f902fe |
 | V2-P16 | Antigravity hook-surface research | 01 §7 | S | done 3065c37 |
-| V2-P02 | Demand evidence (≥ 5 rows) | 01 §7 | M | doing product (public-thread part; interviews gated: owner-named users, Q-P5) |
+| V2-P02 | Demand evidence (≥ 5 rows) | 01 §7 | M | done 5915f0e (public threads, "would install" inferred; interviews can be added once the owner names people, Q-P5) |
 | V2-P04 | ADR positioning + kill criteria | 01 §7 | S | gated:owner Q-P1 |
 | V2-P03 | README comparison refresh | 01 §7 | S | done 35a16e3 (with V3-P06) |
 
