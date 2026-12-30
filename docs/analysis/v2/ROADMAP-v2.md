@@ -11,11 +11,11 @@ Work-package ids are the report ids; the report holds scope and machine-checkabl
 ## Phase A — decide whether 2.0 exists (no code risk)
 | ID | Item | Report | Size | Status |
 |---|---|---|---|---|
-| V2-P01 | market-watch script (K1–K3) | 01 §7 | M | todo |
-| V2-P16 | Antigravity hook-surface research | 01 §7 | S | todo |
+| V2-P01 | market-watch script (K1–K3) | 01 §7 | M | done 8f902fe |
+| V2-P16 | Antigravity hook-surface research | 01 §7 | S | doing |
 | V2-P02 | Demand evidence (≥ 5 rows) | 01 §7 | M | gated:needs owner-named users (Q-P5) for interviews; public-thread part can start |
 | V2-P04 | ADR positioning + kill criteria | 01 §7 | S | gated:owner Q-P1 |
-| V2-P03 | README comparison refresh | 01 §7 | S | todo after V2-P01 |
+| V2-P03 | README comparison refresh | 01 §7 | S | done 35a16e3 (with V3-P06) |
 
 ## Phase B — v1 hardening found by the analyses (valid with or without 2.0)
 
@@ -23,8 +23,8 @@ Work-package ids are the report ids; the report holds scope and machine-checkabl
 
 | ID | Item | Report | Size | Status |
 |---|---|---|---|---|
-| W-S12 | Relay never sees `request_id` / `request_hash` test | 02 §7 | S | todo |
-| W-S14 | Local `remotectl peers revoke` + last-heard indicator | 02 §7 | S | todo |
+| W-S12 | Relay never sees `request_id` / `request_hash` test | 02 §7 | S | doing |
+| W-S14 | Local `remotectl peers revoke` + last-heard indicator | 02 §7 | S | doing |
 | W-S13 | Tenancy: ledger quotas, global signup limiter, push cap | 02 §7 | M | todo |
 | P-2 | Queue/socket metrics + runbook alerts | 03 §7 #2 | S | todo |
 | P-5 | Per-account quotas | 03 §7 #5 | M | todo |

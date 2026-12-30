@@ -19,10 +19,10 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-S03b | Push summary revealed by the agent: `p`, `l`, `s` carry `⟨U+XXXX⟩` markers, fitted to the schema caps (Swift extension, widget, Live Activity get safe text) | 02 §7 | AB | S | done 8f63206 |
 | V3-S03c | Native app: tool label derived from `toolName` on the phone; inbox, session titles and widget snapshot revealed | 02 §7 | AB | S | done 530c25c |
 | V3-S03d | Mobile `cards.tsx` renders only `ApprovalCardText` (type-enforced reveal, no RN render test) | 02 §7 | AB | S | done dea39e0 |
-| V3-P01 | Vendor-watch script: V-K1…V-K4 strings | 01 §7 | AB | S | gated:v2 watch script (V2-P01) |
-| V3-P02 | Local `remotectl stats` demand counters (no telemetry) | 01 §7 | AB | S | doing evidence |
-| V3-P03 | V-G2 demand gate record (`v3/gates.md`) | 01 §7 | AB | S | todo |
-| V3-P06 | README positioning + dated comparison table | 01 §7 | AB | S | todo (Q-V3-5 answered 2026-10-30) |
+| V3-P01 | Vendor-watch script: V-K1…V-K4 strings | 01 §7 | AB | S | done b802d18 |
+| V3-P02 | Local `remotectl stats` demand counters (no telemetry) | 01 §7 | AB | S | done 8d1f48a (pinned discussion waits for the owner) |
+| V3-P03 | V-G2 demand gate record (`v3/gates.md`) | 01 §7 | AB | S | done bbe8d63 (issue form; Discussions are disabled) |
+| V3-P06 | README positioning + dated comparison table | 01 §7 | AB | S | done 35a16e3 |
 | V3-C12 | Version gate (`upgrade_required`, MIN_* versions) | 03 §7 | AB | S | done 864e34c |
 | V3-C12a | Evaluate per-device minimum versions from hello.client and validate upgrade_required replies | 03 §7 | AB | S | done 4716af7 |
 | V3-C12b | Enforce optional app and agent floors during the relay WebSocket handshake | 03 §7 | AB | S | done 61537b2 |
@@ -33,7 +33,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | ID | Item | Report | Br | Size | Status |
 |---|---|---|---|---|---|
 | V3-S01 | ADR: standing rules amend I1 (+ "Enforcement point" ADR field) | 02 §5.1 | AB | S | gated:v2 W-S1; owner Q-V3-2 |
-| V3-A02 | ADR: requester peer (role, binding, nonce, rate limit, revoke) | 04 §7 | AB | M | doing requester |
+| V3-A02 | ADR: requester peer (role, binding, nonce, rate limit, revoke) | 04 §7 | AB | M | done 19c6f82 (ADR 0019 Proposed; owner acceptance pending) |
 | V3-S13 | SECURITY.md 3.0 section | 02 §7 | AB | S | after V3-S01 |
 
 ## Phase C — foundations
