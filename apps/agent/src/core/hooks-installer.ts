@@ -19,6 +19,7 @@ import {
 export const BLOCKING_HOOKS = [
   { event: 'PermissionRequest' },
   { event: 'PreToolUse', matcher: '^AskUserQuestion$' },
+  { event: 'Elicitation' },
 ] as const;
 /** Feed events (D11): never decide, answered at once. */
 export const FEED_EVENTS = [
@@ -78,7 +79,7 @@ export interface HookSpec {
   readonly timeout: number;
 }
 
-/** The D11 hook set: two blocking hooks with `holdSeconds`, eight feed hooks with 5 s. */
+/** The D11 hook set: three blocking hooks with `holdSeconds`, eight feed hooks with 5 s. */
 export function hookSpecs(holdSeconds: number): readonly HookSpec[] {
   return [
     ...BLOCKING_HOOKS.map((hook) => ({ ...hook, timeout: holdSeconds })),

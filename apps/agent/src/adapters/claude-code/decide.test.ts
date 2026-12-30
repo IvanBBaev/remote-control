@@ -119,6 +119,25 @@ describe('decideClaudeCode', () => {
     });
   });
 
+  it('answers an MCP form with the checked reply, declines it on deny (V3-A06)', () => {
+    const form = pending('question', {
+      session_id: 'abc123',
+      hook_event_name: 'Elicitation',
+      tool_name: 'Elicitation',
+      tool_input: {},
+    });
+    const reply = { action: 'accept', content: { count: 3 } } as const;
+    expect(
+      decideClaudeCode(form, { behavior: 'answer', answer: { answers: {}, form: reply } }),
+    ).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', ...reply } });
+    expect(decideClaudeCode(form, { behavior: 'deny' })).toEqual({
+      hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' },
+    });
+    for (const decision of [{ behavior: 'handoff' }, { behavior: 'allow' }, answer] as const) {
+      expect(decideClaudeCode(form, decision)).toEqual({});
+    }
+  });
+
   describe('updatedInput only for AskUserQuestion (D11)', () => {
     it('never emits updatedInput for a permission request, whatever the decision', () => {
       for (const decision of [

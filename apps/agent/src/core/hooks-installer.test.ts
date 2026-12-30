@@ -294,7 +294,7 @@ describe('hooks installer', () => {
     expect(result).toMatchObject({ changed: true });
     expect(result.backupPath).toBeUndefined();
     const text = await readFile(settingsPath, 'utf8');
-    expect(Object.keys((JSON.parse(text) as { hooks: object }).hooks)).toHaveLength(10);
+    expect(Object.keys((JSON.parse(text) as { hooks: object }).hooks)).toHaveLength(11);
     await installer().remove();
     expect(await readFile(settingsPath, 'utf8')).toBe('{}\n');
     expect(await installer().remove()).toMatchObject({ changed: false });
@@ -345,6 +345,7 @@ describe('hooks installer', () => {
       expect((await current.status()).hooks.map((hook) => hook.state)).toEqual([
         'node_missing',
         'node_missing',
+        'node_missing',
         ...FEED_EVENTS.map(() => 'node_missing'),
       ]);
     }
@@ -372,6 +373,7 @@ describe('hooks installer', () => {
     // A different holdSeconds makes the blocking hooks outdated; reinstall fixes them.
     status = await installer(600).status();
     expect(status.hooks.map((hook) => hook.state)).toEqual([
+      'outdated',
       'outdated',
       'outdated',
       ...FEED_EVENTS.map(() => 'installed'),

@@ -1,7 +1,7 @@
 /** The coding agents an adapter can stand for (D12). */
 export type AgentAdapterId = 'claude-code' | 'codex' | 'gemini';
 
-/** `permission` = `PermissionRequest`; `question` = `PreToolUse` for `AskUserQuestion`. */
+/** `permission` = `PermissionRequest`; `question` = `PreToolUse` for `AskUserQuestion` or an MCP `Elicitation` form. */
 export type PendingKind = 'permission' | 'question';
 
 export interface PendingRequest {

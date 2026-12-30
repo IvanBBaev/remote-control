@@ -2,6 +2,7 @@ import { MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, Question } from '@remote-contr
 import type { AnswerPayload } from '@remote-control/protocol';
 import { z } from 'zod';
 
+import { ELICITATION, elicitationQuestions, elicitationReply } from './elicitation.js';
 import type { QuestionAnswers } from '../ports/agent-adapter.js';
 import { projectName } from './approval-view.js';
 import type { PendingRequest } from './pending-store.js';
@@ -29,6 +30,24 @@ const AskUserQuestionInput = z.looseObject({
 type AskUserQuestionInput = z.infer<typeof AskUserQuestionInput>;
 type AskedQuestion = AskUserQuestionInput['questions'][number];
 
+function isElicitation(request: PendingRequest): boolean {
+  return request.kind === 'question' && request.payload['tool_name'] === ELICITATION;
+}
+
+/** The questions as the phone gets them; `undefined` when they are not answerable. */
+function shownQuestions(request: PendingRequest): readonly unknown[] | undefined {
+  if (isElicitation(request)) return elicitationQuestions(request.payload['tool_input']);
+  return askedQuestions(request)?.map((item) => ({
+    text: item.question,
+    ...(item.header === undefined ? {} : { header: item.header }),
+    options: item.options.map((entry) => ({
+      label: entry.label,
+      ...(entry.description === undefined ? {} : { description: entry.description }),
+    })),
+    multi: item.multiSelect === true,
+  }));
+}
+
 /** The questions of a pending question request; `undefined` when they are not answerable. */
 function askedQuestions(request: PendingRequest): readonly AskedQuestion[] | undefined {
   if (request.kind !== 'question') return undefined;
@@ -41,13 +60,14 @@ function askedQuestions(request: PendingRequest): readonly AskedQuestion[] | und
 }
 
 /**
- * The phone's view of a pending `AskUserQuestion` (M1-01). `undefined` when the input is
+ * The phone's view of a pending `AskUserQuestion` (M1-01) or MCP form (V3-A06).
+ * `undefined` when the input is
  * not something the phone can answer (malformed, outside the 1–4 questions / 2–4 options
  * limits, repeated question text, a session id the protocol does not accept); such a
  * request stays with the terminal, like any other it cannot show.
  */
 export function questionView(request: PendingRequest, hash: string): Question | undefined {
-  const questions = askedQuestions(request);
+  const questions = shownQuestions(request);
   if (questions === undefined) return undefined;
   const project = projectName(request.payload['cwd']);
   const parsed = Question.safeParse({
@@ -56,15 +76,7 @@ export function questionView(request: PendingRequest, hash: string): Question | 
     requestHash: hash,
     ...(project === undefined ? {} : { project }),
     expiresAt: request.deadline,
-    questions: questions.map((item) => ({
-      text: item.question,
-      ...(item.header === undefined ? {} : { header: item.header }),
-      options: item.options.map((entry) => ({
-        label: entry.label,
-        ...(entry.description === undefined ? {} : { description: entry.description }),
-      })),
-      multi: item.multiSelect === true,
-    })),
+    questions,
   });
   return parsed.success ? parsed.data : undefined;
 }
@@ -89,6 +101,10 @@ export function questionAnswers(
   request: PendingRequest,
   payload: AnswerPayload,
 ): QuestionAnswers | undefined {
+  if (isElicitation(request)) {
+    const form = elicitationReply(request.payload['tool_input'], payload);
+    return form === undefined ? undefined : { answers: {}, form };
+  }
   const questions = askedQuestions(request);
   if (questions?.length !== payload.answers.length) return undefined;
   const answers: Record<string, string> = {};

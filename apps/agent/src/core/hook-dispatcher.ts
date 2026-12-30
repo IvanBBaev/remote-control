@@ -1,4 +1,5 @@
 import type { AgentAdapterId } from '../ports/agent-adapter.js';
+import { ELICITATION, elicitationOutput, heldElicitation, mustDecline } from './elicitation.js';
 import type { PendingKind, PendingRequest, PendingStore } from './pending-store.js';
 
 /** A hook event as posted by `hook.js`: the Claude Code stdin JSON, unchanged. */
@@ -49,6 +50,7 @@ export function blockingKind(
   if (input.hook_event_name === 'PreToolUse' && input['tool_name'] === ASK_USER_QUESTION) {
     return 'question';
   }
+  if (input.hook_event_name === ELICITATION) return 'question';
   return undefined;
 }
 
@@ -100,7 +102,8 @@ async function ask(check: () => Promise<boolean>, fallback: boolean): Promise<bo
 
 /**
  * Routes hook events: blocking ones (`PermissionRequest`, `PreToolUse` for
- * `AskUserQuestion`) wait in the pending store for a decision or a handoff; every other
+ * `AskUserQuestion`, `Elicitation`) wait in the pending store for a decision or a
+ * handoff; every other
  * event is a feed event and is answered at once with no output.
  */
 export function createHookDispatcher(options: HookDispatcherOptions): HookHandler {
@@ -116,11 +119,16 @@ export function createHookDispatcher(options: HookDispatcherOptions): HookHandle
       options.onNoAnswerer?.();
       return HANDOFF;
     }
+    const elicitation = input.hook_event_name === ELICITATION;
+    if (elicitation && mustDecline(input)) {
+      return { status: 200, body: elicitationOutput({ action: 'decline' }) };
+    }
+    const held = elicitation ? heldElicitation(input) : input;
     const registration = store.register({
       sessionId: input.session_id,
       kind,
-      fingerprint: fingerprint(input),
-      payload: input,
+      fingerprint: fingerprint(held),
+      payload: held,
       hookTimeoutMs: context.hookTimeoutMs,
       ...(agent === 'claude-code' ? {} : { agent }),
     });
@@ -130,6 +138,10 @@ export function createHookDispatcher(options: HookDispatcherOptions): HookHandle
     try {
       const outcome = await registration.settled;
       if (outcome.type === 'decided') return { status: 200, body: outcome.response };
+      // Ends the form before the hook times out, so Claude does not ask in a loop (V3-A06).
+      if (outcome.reason === 'deadline' && elicitation) {
+        return { status: 200, body: elicitationOutput({ action: 'cancel' }) };
+      }
       if (outcome.reason === 'deadline' && options.onDeadline !== undefined) {
         return { status: 200, body: options.onDeadline(registration.request) };
       }

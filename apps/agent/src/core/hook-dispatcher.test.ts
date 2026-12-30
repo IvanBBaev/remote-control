@@ -122,6 +122,69 @@ describe('hook dispatcher', () => {
     expect(store.list()).toEqual([]);
   });
 
+  describe('MCP forms (V3-A06)', () => {
+    const form: HookInput = {
+      hook_event_name: 'Elicitation',
+      session_id: 's1',
+      mcp_server_name: 'inventory',
+      message: 'How many?',
+      requested_schema: { type: 'object', properties: { count: { type: 'integer' } } },
+    };
+    const call = (signal = new AbortController().signal) => ({ hookTimeoutMs: 1_800_000, signal });
+    const output = (action: string) => ({
+      status: 200,
+      body: { hookSpecificOutput: { hookEventName: 'Elicitation', action } },
+    });
+
+    it('holds a form as a question covering the server, message and schema', async () => {
+      const { handler, store } = setup();
+      expect(blockingKind(form)).toBe('question');
+      expect(blockingKind(form, 'codex')).toBe(undefined);
+      const pending = handler(form, call());
+      const [request] = store.list();
+      const { mcp_server_name, message, requested_schema } = form;
+      const tool_input = { mcp_server_name, message, requested_schema };
+      expect(request).toMatchObject({
+        kind: 'question',
+        fingerprint: `Elicitation\0${JSON.stringify(tool_input)}`,
+        payload: { ...form, tool_name: 'Elicitation', tool_input },
+      });
+      store.resolve(request!.id, { ok: true });
+      await expect(pending).resolves.toEqual({ status: 200, body: { ok: true } });
+    });
+
+    it('declines URL mode at once, but only while a phone can answer', async () => {
+      const { handler, store } = setup();
+      const url = { ...form, mode: 'url', url: 'https://example.invalid' };
+      await expect(handler(url, call())).resolves.toEqual(output('decline'));
+      expect(store.list()).toEqual([]);
+      const unanswered = createHookDispatcher({ store, canAnswer: () => Promise.resolve(false) });
+      await expect(unanswered(url, call())).resolves.toEqual({ status: 200, body: {} });
+    });
+
+    it('cancels at the deadline and hands off when the hook disconnects', async () => {
+      const fire: (() => void)[] = [];
+      const store = createPendingStore({
+        clock: { now: () => 1_000 },
+        timer: {
+          after: (_ms, callback) => {
+            fire.push(callback);
+            return { cancel: () => undefined };
+          },
+        },
+        random: seededRandom(5),
+      });
+      const handler = createHookDispatcher({ store });
+      const expiring = handler(form, call());
+      fire[0]!();
+      await expect(expiring).resolves.toEqual(output('cancel'));
+      const controller = new AbortController();
+      const disconnected = handler(form, call(controller.signal));
+      controller.abort();
+      await expect(disconnected).resolves.toEqual({ status: 200, body: {} });
+    });
+  });
+
   it('answers with onDeadline at the deadline only (onExpire "deny", D10)', async () => {
     const fire: (() => void)[] = [];
     const timer: Timer = {

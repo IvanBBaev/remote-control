@@ -158,3 +158,42 @@ describe('questionAnswers', () => {
     ).toBeUndefined();
   });
 });
+
+describe('MCP forms (V3-A06)', () => {
+  const form = (fields: number) => {
+    const names = Array.from({ length: fields }, (_, index) => `f${index}`);
+    const base = request({
+      mcp_server_name: 'inventory',
+      message: 'Restock?',
+      requested_schema: {
+        type: 'object',
+        properties: Object.fromEntries(names.map((name) => [name, { type: 'boolean' }])),
+        required: names,
+      },
+    });
+    return { ...base, payload: { ...base.payload, tool_name: 'Elicitation' } };
+  };
+
+  it('shows a form as questions and returns the checked reply', () => {
+    expect(questionView(form(1), HASH)).toMatchObject({
+      id: ID,
+      requestHash: HASH,
+      questions: [
+        {
+          text: 'Restock?\n\nf0 (required)',
+          header: 'inventory',
+          options: [{ label: 'Yes' }, { label: 'No' }],
+        },
+      ],
+    });
+    expect(questionAnswers(form(1), { answers: [{ labels: ['Yes'] }] })).toEqual({
+      answers: {},
+      form: { action: 'accept', content: { f0: true } },
+    });
+    expect(questionAnswers(form(1), { answers: [{ labels: ['Maybe'] }] })).toBeUndefined();
+  });
+
+  it('does not show a form with more fields than the phone can ask', () => {
+    expect(questionView(form(5), HASH)).toBeUndefined();
+  });
+});

@@ -1,5 +1,6 @@
 import type { AlwaysDestination, Capabilities } from '@remote-control/protocol';
 
+import type { ElicitationReply } from '../core/elicitation.js';
 import type { AgentAdapterId, PendingRequest } from '../core/pending-request.js';
 
 export type { AgentAdapterId } from '../core/pending-request.js';
@@ -62,6 +63,8 @@ export interface QuestionAnswers {
   readonly answers: Readonly<Record<string, string>>;
   /** Optional free text for the whole question set. */
   readonly response?: string;
+  /** For an MCP `Elicitation` form (V3-A06): the checked reply; `answers` is empty then. */
+  readonly form?: ElicitationReply;
 }
 
 /**

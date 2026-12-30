@@ -122,6 +122,47 @@ describe('J4 — AskUserQuestion answered from the phone (M1-01)', () => {
     await running.assertNoLeaks();
   });
 
+  it('answers an MCP form with typed values (V3-A06)', JOURNEY, async () => {
+    running = await scenario({ canaries: createCanaries('CANARY') });
+    const { phone, agent, canaries } = running;
+    const server = canaries.mint('SERVER');
+
+    const hook = agent.fire({
+      session_id: JOURNEY_SESSION_ID,
+      transcript_path: `/home/synthetic/.claude/projects/${canaries.mint('PATH')}/session.jsonl`,
+      cwd: `/home/synthetic/${canaries.mint('CWD')}`,
+      hook_event_name: 'Elicitation',
+      mcp_server_name: server,
+      message: canaries.mint('MESSAGE'),
+      requested_schema: {
+        type: 'object',
+        properties: { count: { type: 'integer', title: canaries.mint('TITLE') } },
+        required: ['count'],
+      },
+    });
+    const { question } = await nextQuestion(phone);
+    expect(question.questions).toMatchObject([{ header: server, multi: false }]);
+
+    const typed = (other: string) => encodeAnswerPayload({ answers: [{ labels: [], other }] });
+    await phone.decide('answer', question, typed('three'));
+    expect(await decisionResult(phone, question.id)).toMatchObject({
+      result: 'rejected',
+      reason: 'invalid_answer',
+    });
+    await phone.decide('answer', question, typed('3'));
+    await expect(hook).resolves.toMatchObject({
+      output: {
+        hookSpecificOutput: {
+          hookEventName: 'Elicitation',
+          action: 'accept',
+          content: { count: 3 },
+        },
+      },
+    });
+
+    await running.assertNoLeaks();
+  });
+
   it('rejects an answer decision for a Bash request (wrong_kind)', JOURNEY, async () => {
     running = await scenario({ canaries: createCanaries('CANARY') });
     const { phone, agent, canaries } = running;

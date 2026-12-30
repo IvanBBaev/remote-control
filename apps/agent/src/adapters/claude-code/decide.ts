@@ -1,3 +1,4 @@
+import { ELICITATION, elicitationOutput } from '../../core/elicitation.js';
 import { ASK_USER_QUESTION } from '../../core/hook-dispatcher.js';
 import type { PendingRequest } from '../../core/pending-store.js';
 import { alwaysRules } from '../../core/session-rules.js';
@@ -75,7 +76,15 @@ function answerOutput(request: PendingRequest, answer: QuestionAnswers): HookOut
   };
 }
 
+/** An MCP form (V3-A06): the checked reply; deny declines it; anything else hands off. */
+function formOutput(decision: AdapterDecision): HookOutput {
+  if (decision.behavior === 'deny') return elicitationOutput({ action: 'decline' });
+  const form = decision.behavior === 'answer' ? decision.answer?.form : undefined;
+  return form === undefined ? NO_DECISION : elicitationOutput(form);
+}
+
 function questionOutput(request: PendingRequest, decision: AdapterDecision): HookOutput {
+  if (request.payload['tool_name'] === ELICITATION) return formOutput(decision);
   if (decision.behavior === 'answer' && decision.answer !== undefined) {
     return answerOutput(request, decision.answer);
   }
