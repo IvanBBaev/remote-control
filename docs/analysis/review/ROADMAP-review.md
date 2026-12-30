@@ -141,7 +141,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | done 94c13f0 |
-| RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | doing |
+| RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | done 21c9ebf |
 | RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | done 1b24933 |
 
 ## Merged items (no own work)
