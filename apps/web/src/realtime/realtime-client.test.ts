@@ -1030,6 +1030,48 @@ describe('realtime client', () => {
       expect(t.state).toHaveBeenCalledTimes(1);
     });
 
+    it('defers the first poll in a hidden tab until a visible tick', async () => {
+      let visible = false;
+      const t = await setup({ visible: () => visible });
+      await t.client.start();
+      t.sockets.last.onclose?.({});
+      t.timer.advance(FIRST_RETRY_MAX_MS);
+      t.sockets.last.onclose?.({});
+      expect(t.store.getState().polling).toBe(true);
+      expect(t.state).not.toHaveBeenCalled();
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).not.toHaveBeenCalled();
+
+      visible = true;
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).toHaveBeenCalledTimes(1);
+      await expect.poll(() => t.store.getState().machines[AGENT]?.lastSeen).toBe(42);
+      t.client.stop();
+    });
+
+    it('reconnects on a hidden wake and polls immediately on a visible wake', async () => {
+      let visible = true;
+      const t = await setup({ visible: () => visible });
+      await t.client.start();
+      t.sockets.last.onclose?.({});
+      t.timer.advance(FIRST_RETRY_MAX_MS);
+      const failed = t.sockets.last;
+      failed.onclose?.({});
+      await expect.poll(() => t.store.getState().machines[AGENT]?.lastSeen).toBe(42);
+
+      visible = false;
+      t.client.wake();
+      expect(t.sockets.last).not.toBe(failed);
+      expect(t.state).toHaveBeenCalledTimes(1);
+      visible = true;
+      t.client.wake();
+      expect(t.state).toHaveBeenCalledTimes(2);
+      await expect.poll(() => t.state.mock.settledResults[1]?.type).toBe('fulfilled');
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).toHaveBeenCalledTimes(3);
+      t.client.stop();
+    });
+
     it('polls /api/state every 15 s after two failed attempts, while visible', async () => {
       let visible = true;
       const t = await setup({ visible: () => visible });

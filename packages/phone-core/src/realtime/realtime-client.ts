@@ -546,16 +546,18 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   }
 
   function scheduleNextPoll(): void {
-    pollTimer = timer.after(POLL_INTERVAL_MS, () => {
-      if (isVisible()) void poll();
-      else scheduleNextPoll();
-    });
+    pollTimer = timer.after(POLL_INTERVAL_MS, pollWhenVisible);
+  }
+
+  function pollWhenVisible(): void {
+    if (isVisible()) void poll();
+    else scheduleNextPoll();
   }
 
   function startPolling(): void {
     if (store.getState().polling) return;
     update(() => ({ polling: true }));
-    void poll();
+    pollWhenVisible();
   }
 
   function stopPolling(): void {
@@ -628,7 +630,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     },
     wake() {
       socket.wake();
-      if (store.getState().polling) {
+      // An online event can wake a hidden tab. Keep its fallback timer intact.
+      if (store.getState().polling && isVisible()) {
         pollTimer?.cancel();
         void poll();
       }
