@@ -46,13 +46,16 @@ function bundleSpecifiers(code: string): string[] {
   return [...found].sort();
 }
 
+// The harness depends on this package, so its `TEST_TIME_SCALE` cannot be imported here.
+const TIME_SCALE = Math.max(1, Math.trunc(Number(process.env['RC_TEST_TIME_SCALE'])) || 1);
+
 function isBuiltin(specifier: string): boolean {
   return BUILTINS.has(specifier.startsWith('node:') ? specifier.slice(5) : specifier);
 }
 
 beforeAll(async () => {
   await run('pnpm', ['run', 'build'], { cwd: PACKAGE_DIR, shell: SHELL });
-}, 120_000);
+}, 120_000 * TIME_SCALE);
 
 /** AC: the published package is bundled with no runtime dependency (D22, R13). */
 describe('npm package', () => {
@@ -88,7 +91,7 @@ describe('npm package', () => {
   // so a hung dry run fails with its process error before Vitest gives up.
   it(
     'packs only the bundles, the source map, the README and package.json',
-    { timeout: 60_000 },
+    { timeout: 60_000 * TIME_SCALE },
     async () => {
       const { stdout } = await run(
         'npm',
@@ -96,7 +99,7 @@ describe('npm package', () => {
         {
           cwd: PACKAGE_DIR,
           shell: SHELL,
-          timeout: 45_000,
+          timeout: 45_000 * TIME_SCALE,
         },
       );
       const [packed] = JSON.parse(stdout) as [{ files: PackFile[]; bundled: string[] }];
@@ -174,7 +177,7 @@ describe('npm package', () => {
       expect(log).toContain('"event":"agent_start"');
       expect(log).toContain('"event":"agent_stop"');
     },
-    20_000,
+    20_000 * TIME_SCALE,
   );
 });
 
@@ -224,89 +227,96 @@ describe.skipIf(process.platform === 'win32')('hook.cjs end to end', () => {
     expect(output).toBe('');
   });
 
-  it('holds a PermissionRequest 5 s and delivers allow; an expired request is a handoff', async () => {
-    const c = container();
-    const signal = new AbortController().signal;
-    expect(await runCli(['hooks', 'install'], c, { signal })).toBe(0);
+  it(
+    'holds a PermissionRequest 5 s and delivers allow; an expired request is a handoff',
+    async () => {
+      const c = container();
+      const signal = new AbortController().signal;
+      expect(await runCli(['hooks', 'install'], c, { signal })).toBe(0);
 
-    const store = createPendingStore({ clock: c.clock, timer: c.timer, random: c.random });
-    const receiver = await c.startHookReceiver({
-      port: 0,
-      token: 'e2e-token',
-      handler: createHookDispatcher({ store }),
-      defaultHookTimeoutMs: 1_800_000,
-    });
-    try {
-      await c.keyStore.publishHookEndpoint({ port: receiver.port, token: 'e2e-token' });
-      const settings = loadHooks({ env, cwd });
-      const runner = new HookRunner({ settings, cwd, env, clock: c.clock });
-      // The same installed hooks with T = 12 s: the store answers {} at T - 10 s.
-      const short = new HookRunner({
-        settings: {
-          ...settings,
-          groups: Object.fromEntries(
-            Object.entries(settings.groups).map(([event, groups]) => [
-              event,
-              groups.map((group) => ({
-                ...group,
-                hooks: group.hooks.map((hook) => ({
-                  ...hook,
-                  command: hook.command.replace(/ \d+$/, ' 12'),
-                  timeout: 12,
-                })),
-              })),
-            ]),
-          ),
-        },
-        cwd,
-        env,
-        clock: c.clock,
+      const store = createPendingStore({ clock: c.clock, timer: c.timer, random: c.random });
+      const receiver = await c.startHookReceiver({
+        port: 0,
+        token: 'e2e-token',
+        handler: createHookDispatcher({ store }),
+        defaultHookTimeoutMs: 1_800_000,
       });
-      const ctx = {
-        sessionId: '0b6c4c1e-2f5d-4a8e-9a43-6c1f3f0d2a11',
-        transcriptPath: join(base, 'transcript.jsonl'),
-        cwd,
-        permissionMode: 'default',
-      };
+      try {
+        await c.keyStore.publishHookEndpoint({ port: receiver.port, token: 'e2e-token' });
+        const settings = loadHooks({ env, cwd });
+        const runner = new HookRunner({ settings, cwd, env, clock: c.clock });
+        // The same installed hooks with T = 12 s: the store answers {} at T - 10 s.
+        const short = new HookRunner({
+          settings: {
+            ...settings,
+            groups: Object.fromEntries(
+              Object.entries(settings.groups).map(([event, groups]) => [
+                event,
+                groups.map((group) => ({
+                  ...group,
+                  hooks: group.hooks.map((hook) => ({
+                    ...hook,
+                    command: hook.command.replace(/ \d+$/, ' 12'),
+                    timeout: 12,
+                  })),
+                })),
+              ]),
+            ),
+          },
+          cwd,
+          env,
+          clock: c.clock,
+        });
+        const ctx = {
+          sessionId: '0b6c4c1e-2f5d-4a8e-9a43-6c1f3f0d2a11',
+          transcriptPath: join(base, 'transcript.jsonl'),
+          cwd,
+          permissionMode: 'default',
+        };
 
-      const feed = await runner.fire(
-        'Stop',
-        stopPayload(ctx, { stopHookActive: false, lastAssistantMessage: 'done' }),
-      );
-      expect(feed.decision).toBe('none');
-      expect(feed.outcomes.map((outcome) => [outcome.status, outcome.stdout])).toEqual([
-        ['ok', ''],
-      ]);
+        const feed = await runner.fire(
+          'Stop',
+          stopPayload(ctx, { stopHookActive: false, lastAssistantMessage: 'done' }),
+        );
+        expect(feed.decision).toBe('none');
+        expect(feed.outcomes.map((outcome) => [outcome.status, outcome.stdout])).toEqual([
+          ['ok', ''],
+        ]);
 
-      const allow = {
-        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
-      };
-      const started = performance.now();
-      const timer = setTimeout(() => {
-        const [pending] = store.list();
-        if (pending !== undefined) store.resolve(pending.id, allow);
-      }, 5_000);
-      const decided = await runner.fire(
-        'PermissionRequest',
-        permissionRequestPayload(ctx, { toolName: 'Bash', toolInput: { command: 'ls' } }),
-      );
-      clearTimeout(timer);
-      expect(performance.now() - started).toBeGreaterThanOrEqual(4_900);
-      expect(decided.decision).toBe('allow');
-      expect(JSON.parse(decided.outcomes[0]!.stdout)).toEqual(allow);
+        const allow = {
+          hookSpecificOutput: {
+            hookEventName: 'PermissionRequest',
+            decision: { behavior: 'allow' },
+          },
+        };
+        const started = performance.now();
+        const timer = setTimeout(() => {
+          const [pending] = store.list();
+          if (pending !== undefined) store.resolve(pending.id, allow);
+        }, 5_000);
+        const decided = await runner.fire(
+          'PermissionRequest',
+          permissionRequestPayload(ctx, { toolName: 'Bash', toolInput: { command: 'ls' } }),
+        );
+        clearTimeout(timer);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(4_900);
+        expect(decided.decision).toBe('allow');
+        expect(JSON.parse(decided.outcomes[0]!.stdout)).toEqual(allow);
 
-      const expired = await short.fire(
-        'PermissionRequest',
-        permissionRequestPayload(ctx, { toolName: 'Bash', toolInput: { command: 'rm x' } }),
-      );
-      expect(expired.decision).toBe('none');
-      expect(expired.outcomes.map((outcome) => [outcome.status, outcome.stdout])).toEqual([
-        ['ok', '{}'],
-      ]);
-      expect(store.list()).toEqual([]);
-    } finally {
-      store.releaseAll('shutdown');
-      await receiver.close();
-    }
-  }, 30_000);
+        const expired = await short.fire(
+          'PermissionRequest',
+          permissionRequestPayload(ctx, { toolName: 'Bash', toolInput: { command: 'rm x' } }),
+        );
+        expect(expired.decision).toBe('none');
+        expect(expired.outcomes.map((outcome) => [outcome.status, outcome.stdout])).toEqual([
+          ['ok', '{}'],
+        ]);
+        expect(store.list()).toEqual([]);
+      } finally {
+        store.releaseAll('shutdown');
+        await receiver.close();
+      }
+    },
+    30_000 * TIME_SCALE,
+  );
 });

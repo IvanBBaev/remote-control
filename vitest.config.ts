@@ -2,6 +2,9 @@ import { defineConfig } from 'vitest/config';
 
 import { TEST_TIME_SCALE } from './packages/test-harness/src/time-scale.js';
 
+// `vi.waitFor` has no config option for its deadline, so a setup file scales it.
+const SCALE_WAITS = './packages/test-harness/src/scale-waits.setup.ts';
+
 export default defineConfig({
   test: {
     coverage: {
@@ -49,6 +52,8 @@ export default defineConfig({
           // defaults (5 s test, 10 s hook) time out when parallel sessions load the machine.
           testTimeout: 20_000 * TEST_TIME_SCALE,
           hookTimeout: 20_000 * TEST_TIME_SCALE,
+          expect: { poll: { timeout: 1_000 * TEST_TIME_SCALE } },
+          setupFiles: [SCALE_WAITS],
           include: ['{apps,packages}/*/src/**/*.test.ts', 'tools/**/*.test.ts'],
           exclude: ['apps/web/**', '**/node_modules/**', '**/*.pg-real.test.ts'],
         },
@@ -82,6 +87,7 @@ export default defineConfig({
           testTimeout: 20_000 * TEST_TIME_SCALE,
           expect: { poll: { interval: 5, timeout: 2_000 * TEST_TIME_SCALE } },
           environment: 'jsdom',
+          setupFiles: [SCALE_WAITS],
           include: ['apps/web/src/**/*.test.{ts,tsx}'],
         },
       },
