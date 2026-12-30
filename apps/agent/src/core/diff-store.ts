@@ -94,8 +94,8 @@ export function fileHunks(
   return { file, hunks };
 }
 
-function hunkHeader(hunk: Hunk): string {
-  const { oldStart, oldLines, newStart, newLines } = hunk;
+function hunkHeader(hunk: Hunk, oldLines = hunk.oldLines, newLines = hunk.newLines): string {
+  const { oldStart, newStart } = hunk;
   return `@@ -${String(oldStart)},${String(oldLines)} +${String(newStart)},${String(newLines)} @@`;
 }
 
@@ -103,27 +103,23 @@ function hunkLength(hunk: Hunk): number {
   return hunk.lines.reduce((sum, line) => sum + line.length + 1, hunkHeader(hunk).length + 1);
 }
 
-/** The first `keep` lines of `hunk`, its counts recomputed from what is left. */
-function cutHunk(hunk: Hunk, keep: number): Hunk {
-  const lines = hunk.lines.slice(0, keep);
-  return {
-    ...hunk,
-    oldLines: lines.filter((line) => line[0] === ' ' || line[0] === '-').length,
-    newLines: lines.filter((line) => line[0] === ' ' || line[0] === '+').length,
-    lines,
-  };
-}
-
-/** How many of `hunk`'s lines (with its header) fit in `length` characters. */
-function linesWithin(hunk: Hunk, length: number): number {
-  let used = hunkHeader(hunk).length + 1;
-  let keep = 0;
+/** Fit a prefix using the header that will actually be rendered for each line count. */
+function cutHunk(hunk: Hunk, maxLines: number, maxLength = Infinity): Hunk {
+  let oldLines = 0;
+  let newLines = 0;
+  let used = 1; // The newline after the header.
+  const lines: string[] = [];
   for (const line of hunk.lines) {
+    if (lines.length >= maxLines) break;
+    const nextOld = oldLines + (line[0] === ' ' || line[0] === '-' ? 1 : 0);
+    const nextNew = newLines + (line[0] === ' ' || line[0] === '+' ? 1 : 0);
     used += line.length + 1;
-    if (used > length) break;
-    keep += 1;
+    if (used + hunkHeader(hunk, nextOld, nextNew).length > maxLength) break;
+    oldLines = nextOld;
+    newLines = nextNew;
+    lines.push(line);
   }
-  return keep;
+  return { ...hunk, oldLines, newLines, lines };
 }
 
 /**
@@ -145,8 +141,8 @@ function newestWithin(
       continue;
     }
     if (kept.length === 0) {
-      const keep = linesWithin(hunk, maxLength);
-      if (keep > 0) kept.unshift(cutHunk(hunk, keep));
+      const prefix = cutHunk(hunk, hunk.lines.length, maxLength);
+      if (prefix.lines.length > 0) kept.unshift(prefix);
     }
     return { hunks: kept, truncated: true };
   }
@@ -196,7 +192,8 @@ export function fitPatch(
     if (kept.length === 0 && maxLines > 1) kept.unshift(cutHunk(hunk, maxLines - 1));
     break;
   }
-  const fitted = newestWithin(kept, maxLength);
+  // Storage counts a newline after every hunk. The wire joins them without a final newline.
+  const fitted = newestWithin(kept, maxLength + 1);
   const patch = fitted.hunks.map((hunk) => [hunkHeader(hunk), ...hunk.lines].join('\n')).join('\n');
   return { patch, truncated: truncated || fitted.truncated };
 }

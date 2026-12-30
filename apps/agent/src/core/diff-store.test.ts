@@ -134,6 +134,26 @@ describe('fitPatch (M2-02)', () => {
     expect(fitted.patch.split('\n').slice(1)).toEqual([prefix, complete, '+short']);
   });
 
+  it('keeps a patch that fits exactly without a final newline', () => {
+    const hunks = [hunk(2), hunk(3, 10)];
+    const { patch } = fitPatch(hunks);
+    expect(fitPatch(hunks, MAX_DIFF_LINES, patch.length)).toEqual({ patch, truncated: false });
+    expect(fitPatch(hunks, MAX_DIFF_LINES, patch.length - 1)).toEqual({
+      patch: fitPatch([hunks[1]!]).patch,
+      truncated: true,
+    });
+  });
+
+  it('keeps the last fitting line of a single oversized hunk', () => {
+    const { patch } = fitPatch([hunk(2)]);
+    expect(fitPatch([hunk(3)], MAX_DIFF_LINES, patch.length)).toEqual({ patch, truncated: true });
+  });
+
+  it('uses the shorter nine-line header when it makes the ninth line fit exactly', () => {
+    const { patch } = fitPatch([hunk(9)]);
+    expect(fitPatch([hunk(10)], MAX_DIFF_LINES, patch.length)).toEqual({ patch, truncated: true });
+  });
+
   it('keeps the patch within the length cap and cuts long lines', () => {
     const wide = fitPatch([{ ...hunk(1), lines: [`+${'w'.repeat(5000)}`] }]);
     expect(wide.truncated).toBe(true);
@@ -145,6 +165,20 @@ describe('fitPatch (M2-02)', () => {
 });
 
 describe('diffMessage (M2-02)', () => {
+  it('stays within the wire cap when an understated count grows in the cut header', () => {
+    const first = Array.from({ length: 59 }, () => '+' + 'w'.repeat(999));
+    // The sixtieth line would fit at 60,000 characters only with the reported one-digit count.
+    const lines = [...first, '+' + 'x'.repeat(924), '+x'];
+    const reported = { ...hunk(0), newLines: 1, lines };
+    const store = createDiffStore();
+    store.observe(post('Edit', { file_path: '/a.ts' }, { structuredPatch: [reported] }));
+    const request = { ...REQUEST, sessionId: SESSION, file: '/a.ts' };
+    const message = diffMessage(request, store.get(SESSION, request.file));
+    expect(message.patch).toBe(['@@ -1,0 +1,59 @@', ...first].join('\n'));
+    expect(message.truncated).toBe(true);
+    expect(DiffMessage.safeParse(message).success).toBe(true);
+  });
+
   it('answers a null patch when nothing was kept', () => {
     expect(diffMessage({ ...REQUEST, sessionId: SESSION, file: '/a.ts' }, undefined)).toEqual({
       t: 'diff',
