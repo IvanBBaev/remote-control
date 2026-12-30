@@ -190,6 +190,18 @@ describe('fitPatch (M2-02)', () => {
 });
 
 describe('diffMessage (M2-02)', () => {
+  it('counts both sides of an uncut reported hunk without shifting its file positions', () => {
+    const lines = [' shared', '-old', '+one', '+two', '\\ No newline at end of file'];
+    const reported = { oldStart: 10, oldLines: 5, newStart: 11, newLines: 1, lines };
+    const store = createDiffStore();
+    const file = '/a.ts';
+    store.observe(post('Edit', { file_path: file }, { structuredPatch: [reported] }));
+    const message = diffMessage({ ...REQUEST, sessionId: SESSION, file }, store.get(SESSION, file));
+    expect(message.patch).toBe(['@@ -10,2 +11,3 @@', ...lines].join('\n'));
+    expect(message.truncated).toBe(false);
+    expect(reported).toMatchObject({ oldLines: 5, newLines: 1 });
+  });
+
   it('stays within the wire cap when an understated count grows in the cut header', () => {
     const first = Array.from({ length: 59 }, () => '+' + 'w'.repeat(999));
     // The sixtieth line would fit at 60,000 characters only with the reported one-digit count.

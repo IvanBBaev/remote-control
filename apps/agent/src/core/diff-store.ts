@@ -64,6 +64,19 @@ function hunksOf(before: string, after: string): Hunk[] {
   return structuredPatch('a', 'b', before, after, '', '', { context: CONTEXT_LINES }).hunks;
 }
 
+// Keep the hook's file positions but count the actual body, even if it fits uncut.
+// The no-newline marker contributes to neither side of a unified diff.
+function countedHunk(hunk: Hunk): Hunk {
+  let oldLines = 0;
+  let newLines = 0;
+  for (const line of hunk.lines) {
+    if (line[0] === ' ' || line[0] === '-') oldLines += 1;
+    if (line[0] === ' ' || line[0] === '+') newLines += 1;
+  }
+  if (oldLines === hunk.oldLines && newLines === hunk.newLines) return hunk;
+  return { ...hunk, oldLines, newLines };
+}
+
 /**
  * The hunks of an `Edit`, `Write` or `MultiEdit`: Claude Code's `structuredPatch` from the
  * response when it is well formed (real line numbers), else computed from `tool_input`.
@@ -80,7 +93,7 @@ export function fileHunks(
   if (toolName !== 'Write' && toolName !== 'Edit' && toolName !== 'MultiEdit') return undefined;
   const reported = record(response)['structuredPatch'];
   if (Array.isArray(reported) && reported.length > 0 && reported.every(isHunk)) {
-    return { file, hunks: reported };
+    return { file, hunks: reported.map(countedHunk) };
   }
   if (toolName === 'Write') {
     const before = text(record(response)['originalFile']) ?? '';
