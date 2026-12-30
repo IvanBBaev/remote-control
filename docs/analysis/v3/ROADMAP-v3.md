@@ -63,9 +63,9 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-S09 | Cloud-session mode (managed settings only; refuse repo keys) | 02 §7 | AB | M | after V3-A01 |
 | V3-A07 | Cloud recipe emitting the managed-settings snippet (repo hook = labelled experiment) | 04 §7 | AB | S | after V3-S09 |
 | V3-A09 | Phone dispatch to `claude --cloud` | 04 §7 | AB | S | after V3-A01 |
-| V3-A10 | On-device dictation | 04 §7 | AB | S | todo |
+| V3-A10 | On-device dictation | 04 §7 | AB | S | doing clients |
 | V3-C14 | Watch Deny verification | 03 §7 | AB | S | todo |
-| V3-C15 | Desktop PWA install + badge | 03 §7 | AB | S | doing clients |
+| V3-C15 | Desktop PWA install + badge | 03 §7 | AB | S | done 2cba5ac |
 | V3-C15a | Desktop installation page and verification steps for the existing manifest and badge | 03 §7 | AB | S | done 87d1554 |
 | V3-A11 | Spike: Copilot CLI / Cursor CLI | 04 §7 | AB | S | todo |
 | V3-A12 | Copilot CLI adapter | 04 §7 | AB | M | gated:V3-A11 go |
