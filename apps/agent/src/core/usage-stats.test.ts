@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_OPEN_TURNS,
   NO_PROJECT,
+  StatsFile,
   activeTimeText,
   createActivityTracker,
   decisionStat,
@@ -69,6 +70,30 @@ describe('usage stats', () => {
     const after = recordStats(before, 'constructor', { approvals: 1 }, 1_000);
     expect(before.projects).toEqual({});
     expect(after.projects['constructor']).toEqual(counts({ approvals: 1 }));
+  });
+
+  it('keeps a folder named __proto__ through migration and subsequent records', () => {
+    const old = parseStats(
+      '{"version":1,"projects":{"__proto__":{"approvals":2,"denials":1,"sessionsStarted":3}}}',
+    )!;
+    expect(Object.hasOwn(old.projects, '__proto__')).toBe(true);
+    const next = recordStats(old, '__proto__', { toolCalls: 4 }, 1_000);
+    const saved = parseStats(JSON.stringify(recordStats(next, 'api', { approvals: 1 }, 500)))!;
+    expect(Reflect.getPrototypeOf(saved.projects)).toBe(Object.prototype);
+    expect(Object.hasOwn(saved.projects, '__proto__')).toBe(true);
+    expect(saved.projects['__proto__']).toEqual(
+      counts({ approvals: 2, denials: 1, sessionsStarted: 3, toolCalls: 4 }),
+    );
+    expect(totalStats(saved).approvals).toBe(3);
+    expect(statsHistory(saved).map((row) => row.project)).toEqual(['__proto__', 'api']);
+  });
+
+  it('validates every folder and requires a project dictionary', () => {
+    const invalid = { ['__proto__']: counts({ approvals: -1 }) };
+    for (const projects of [invalid, [], null, 'api', { '': counts({}) }]) {
+      expect(parseStats(JSON.stringify({ version: 2, projects }))).toBeUndefined();
+    }
+    expect(StatsFile.safeParse({ version: 2, projects: new Map() }).success).toBe(false);
   });
 
   it('round-trips through JSON, upgrades version 1 and refuses anything else', () => {

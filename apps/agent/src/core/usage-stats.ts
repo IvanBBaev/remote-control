@@ -40,18 +40,31 @@ export const ProjectStats = z.strictObject({
 });
 export type ProjectStats = z.infer<typeof ProjectStats>;
 
+// z.record skips "__proto__", which is a valid folder name. Validate every
+// entry in a Map, then create own data properties without invoking setters.
+function projectCounters<T extends z.ZodType>(counters: T) {
+  return z.preprocess(
+    (value) => {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+      const prototype = Reflect.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) return undefined;
+      return new Map(Object.entries(value));
+    },
+    z.map(ProjectName, counters).transform((entries) => Object.fromEntries(entries)),
+  );
+}
+
 /** `stats.json` (0600, data dir): counters per project folder name. */
 export const StatsFile = z.strictObject({
   version: z.literal(2),
-  projects: z.record(ProjectName, ProjectStats),
+  projects: projectCounters(ProjectStats),
 });
 export type StatsFile = z.infer<typeof StatsFile>;
 
 /** The M1-11 file: approvals, denials and sessions only. */
 const StatsFileV1 = z.strictObject({
   version: z.literal(1),
-  projects: z.record(
-    ProjectName,
+  projects: projectCounters(
     z.strictObject({ approvals: Count, denials: Count, sessionsStarted: Count }),
   ),
 });
