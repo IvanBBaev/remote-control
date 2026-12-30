@@ -30,13 +30,13 @@ what a stranger or the first production deploy would hit.
 | RV-OPS-01 | Port Railway settings to `.railway/railway.ts` + ADR (Config as Code ends 2026-12-01) | 06 F1 | — | L | before M0-02b | done 6aa2e28 |
 | RV-OPS-03 | Fix the admin command docs (`railway ssh`, `apps/relay` path) | 06 F3 | — | S | — | done b3f3003 |
 | RV-OPS-02 | Ordered day-one checklist (Q15 npm track, Q2 domain + Railway track) | 06 F2 | — | M | RV-OPS-03 | done 1fafb2d |
-| RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | doing |
+| RV-OPS-04 | Release `gate` job: tag on `main` + required checks green | 06 F4 | — | M | — | done e1a4ac7 |
 | RV-OPS-05 | Document APNs and spike variables; config-coverage test | 06 | — | S | — | done fe55d4f |
 | RV-OPS-06 | Expiry test for `auditConfig.ignoreGhsas` | 06 | — | S | — | done 8349626 |
 | RV-OPS-07 | Placeholder publish kit + direct-to-main release checklist | 06 | — | S | — | done acfd902 |
 | RV-OPS-08 | Runbook drift fixes | 06 | — | S | — | done 47b8934 |
 | RV-OPS-09 | Declare the optional SDK peer correctly | 06 | — | S | — | done 4215009 |
-| RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | doing |
+| RV-OPS-10 | npm version gate ≥ 11.5.1 | 06 | — | S | — | done ee86378 |
 | RV-OPS-12 | Align `m0-exit.md` criterion 3 with ADR 0002 | 06 | — | S | — | done 9efec4e |
 | RV-RLY-01 | Production runs `RC_HUB=pg`; two-process overlap test | 02 F1 | — | M | ADR 0016; before M0-02b | done 23f5c6d |
 | RV-RLY-02 | Expand/contract migration rule + CI guard | 02 | — | S | — | done dbd3e1f |
@@ -121,7 +121,7 @@ every parallel session reads. The rest follows the collision-free order in
 
 | ID | Item | Source | Lane | Size | Deps | Status |
 |---|---|---|---|---|---|---|
-| RV-ARC-01 | Missing hotspots in PARALLEL §3; re-scope version-gate to the real handshake sites | 08 F1, F2 | version-gate | S | Q-ARC-2 | doing |
+| RV-ARC-01 | Missing hotspots in PARALLEL §3; re-scope version-gate to the real handshake sites | 08 F1, F2 | version-gate | S | Q-ARC-2 | done 260d6ee |
 | RV-ARC-06 | eslint layering and cross-app blocks with fixture tests | 08 F3 | rules | M | Q-ARC-4 | done 718f47e |
 | RV-ARC-12 | Break the `main.tsx` ↔ `split.tsx` cycle | 08 | — | S | — | done 9f5d9b2 |
 | RV-ARC-07 | `tools/check-cycles.mjs` wired into lint | 08 | — | S | RV-ARC-12 | done ffa90c1 |
@@ -135,14 +135,14 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-09 | phone-core exports map; phone-core tests into the package; drop web shims (absorbs RV-WEB-13 test move) | 08, 05 | sec-cards | L | after V3-S13; Q-ARC-3 | todo |
 | RV-ARC-10 | test-harness phone reuses phone-core pairing and uuid | 08 | — | M | RV-ARC-09 | todo |
 | RV-ARC-13 | `seededRandom` and one fake clock into test-harness | 08 | — | M | RV-ARC-10 | todo |
-| RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | doing version-gate |
+| RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | done df3d8af |
 | RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | done 1ce8e9f |
 | RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | done 70999d1 |
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
 | RV-OPS-11 | Image reproducibility and context trimming | 06 | — | S | — | done f7c7018 |
 | RV-QA-10 | Harness relay boots through `apps/relay/src/container.ts` | 07 F7 | hotspot | L | — | done 94c13f0 |
 | RV-QA-12 | Windows key-file ACL test; J8 and J12 on the OS matrix | 07 | version-gate | M | — | doing |
-| RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | doing — CLI and WebAuthn tests f81f8c4, CI wiring pending |
+| RV-QA-14 | Soak smoke gates on duplicates and leaks; `simple-webauthn.ts` branch tests | 07 | version-gate | S | — | done 1b24933 |
 
 ## Merged items (no own work)
 | ID | Merged into | Why |
