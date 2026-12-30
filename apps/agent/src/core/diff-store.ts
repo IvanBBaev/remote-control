@@ -42,7 +42,7 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 function count(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0;
+  return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 function isHunk(value: unknown): value is Hunk {
@@ -53,6 +53,7 @@ function isHunk(value: unknown): value is Hunk {
     count(hunk['newStart']) &&
     count(hunk['newLines']) &&
     Array.isArray(hunk['lines']) &&
+    hunk['lines'].length > 0 &&
     hunk['lines'].every(
       (line) => typeof line === 'string' && /^[ +\-\\]/.test(line) && !line.includes('\n'),
     )

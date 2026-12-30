@@ -69,6 +69,19 @@ describe('fileHunks (M2-02)', () => {
     ]);
   });
 
+  it('reconstructs the edit when a reported hunk is empty or has an unusable position', () => {
+    const input = { file_path: '/a.ts', old_string: 'before', new_string: 'after' };
+    for (const reported of [
+      { ...hunk(1), lines: [] },
+      { ...hunk(1), oldStart: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      const found = fileHunks('Edit', input, { structuredPatch: [reported] });
+      expect(found?.hunks).toEqual([
+        { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-before', '+after'] },
+      ]);
+    }
+  });
+
   it('reconstructs the edit when one reported entry contains multiple lines', () => {
     const structuredPatch = [{ ...hunk(1), lines: ['-before', '+after\n+more'] }];
     const found = fileHunks(
