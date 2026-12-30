@@ -143,6 +143,18 @@ describe('session view (M1-05, D21)', () => {
     expect(files[0]!.querySelector('code')).toBeNull();
   });
 
+  it('keeps parent paths hidden until a tap even with trailing separators', async () => {
+    const name = '/work/private/project//';
+    const changedFiles = [{ name, added: 1, removed: 0 }];
+    await open('/sessions/sess-1', [machine(MAC, 'Studio Mac', [session({ changedFiles })])]);
+    const toggle = mounted!.button('project');
+    expect(text()).not.toContain('/work/private');
+    await click(toggle);
+    expect(all('.changed-files code')[0]?.textContent).toBe(name);
+    await click(toggle);
+    expect(text()).not.toContain('/work/private');
+  });
+
   it('follows live feed updates and says when nothing has happened yet', async () => {
     const test = await open('/sessions/sess-1', [machine(MAC, 'Studio Mac', [session()])]);
     expect(text()).toContain('Nothing has happened in this session yet.');
@@ -165,6 +177,8 @@ describe('baseName', () => {
     expect(baseName('/a/b/c.ts')).toBe('c.ts');
     expect(baseName('C:\\a\\b.md')).toBe('b.md');
     expect(baseName('plain')).toBe('plain');
-    expect(baseName('/trailing/')).toBe('/trailing/');
+    expect(baseName('/trailing/')).toBe('trailing');
+    expect(baseName('C:\\a\\b.md\\')).toBe('b.md');
+    expect(baseName('///')).toBe('File');
   });
 });

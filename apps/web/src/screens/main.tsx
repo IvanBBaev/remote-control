@@ -291,7 +291,9 @@ const findSession = (machines: RealtimeState['machines'], id: string) => {
 };
 
 /** The file name of a path (D21: the full path only on a tap). */
-export const baseName = (path: string): string => path.split(/[\\/]/).at(-1) || path;
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? 'File';
+}
 
 /**
  * A changed file: its name and `+N −M`; a tap shows the full path and fetches the diff
