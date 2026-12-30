@@ -1,0 +1,32 @@
+name: Signed approval request
+description: Tell us where you would use a phone approval outside a coding agent.
+title: 'Signed approval: '
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This feature does not exist yet. We count these requests to decide whether to build
+        it. Issues are public, so leave out secrets and internal names.
+  - type: textarea
+    id: use
+    attributes:
+      label: What would wait for the approval?
+      description: For example a deploy job, a cron script or an Agent SDK app.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you approve it today?
+    validations:
+      required: true
+  - type: dropdown
+    id: signature
+    attributes:
+      label: Do you need to verify afterwards who approved it?
+      options:
+        - 'Yes, with a signature I can check'
+        - 'No, a plain yes or no is enough'
+        - Not sure
+    validations:
+      required: true

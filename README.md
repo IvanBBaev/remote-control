@@ -184,6 +184,13 @@ per repository and paired phones (each with **Revoke**), and **Delete account**,
 removes the account and everything the relay keeps about it. The screens and their
 states are described in [docs/product/screens.md](docs/product/screens.md).
 
+## Approvals for scripts and CI
+
+remote-control only handles prompts from coding agents. A command that lets a deploy job or
+a script wait for a signed approval from your phone is not built. If you would use one, open
+a [signed approval request](https://github.com/IvanBBaev/remote-control/issues/new?template=signed-approval-request.yml)
+and describe the case; we will build it only if enough people ask.
+
 ## Repository layout
 
 | Path                        | What                                                                            |
