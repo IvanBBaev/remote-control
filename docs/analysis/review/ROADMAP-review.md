@@ -135,7 +135,7 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-09 | phone-core exports map; phone-core tests into the package; drop web shims (absorbs RV-WEB-13 test move) | 08, 05 | sec-cards | L | after V3-S13; Q-ARC-3 | todo |
 | RV-ARC-10 | test-harness phone reuses phone-core pairing and uuid | 08 | — | M | RV-ARC-09 | todo |
 | RV-ARC-13 | `seededRandom` and one fake clock into test-harness | 08 | — | M | RV-ARC-10 | todo |
-| RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | todo |
+| RV-RLY-08 | Rate-limit failed WebSocket upgrades per IP; atomic device-cap check | 02 | version-gate | S | V3-C12 | doing version-gate |
 | RV-AGT-04 | Separate short Gemini hold | 03 | claude-surface | S | Q-AGT-2 | done 1ce8e9f |
 | RV-AGT-09 | Windows: resolve `claude.exe`, report `claude_not_spawnable` | 03 | claude-surface | S | M0-25 real Windows run | done 70999d1 |
 | RV-WEB-12 | Bundle budget in `check-build.mjs` | 05 | — | S | — | done 1dd6664 |
