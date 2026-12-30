@@ -28,6 +28,11 @@ export interface MachineView {
   /** Relay presence: online flag and last-seen, both in relay time. */
   readonly online: boolean;
   readonly lastSeen: number | null;
+  /**
+   * Phone time of the last message from the computer that decrypted under the paired key
+   * (W-S14). Unlike presence it cannot be forged by the relay; absent until one arrives.
+   */
+  readonly lastHeard?: number;
   readonly session: SessionStatus;
   /** From the latest snapshot. */
   readonly machine: Machine | null;
@@ -193,4 +198,13 @@ export function presenceLabel(
     online: false,
     text: `Machine offline — last seen ${ago(Math.max(0, relayNow - lastSeen))} ago`,
   };
+}
+
+/** `Agent last heard 3 minutes ago`, or `null` before any message arrived this session. */
+export function lastHeardLabel(
+  machine: Pick<MachineView, 'lastHeard'>,
+  localNow: number,
+): string | null {
+  if (machine.lastHeard === undefined) return null;
+  return `Agent last heard ${ago(Math.max(0, localNow - machine.lastHeard))} ago`;
 }

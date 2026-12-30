@@ -4,6 +4,7 @@ import type { RequestView } from './realtime-store.js';
 import {
   createRealtimeStore,
   pendingRequests,
+  lastHeardLabel,
   presenceLabel,
   PRESENCE_STALE_MS,
 } from './realtime-store.js';
@@ -88,5 +89,18 @@ describe('presenceLabel', () => {
     expect(label(now - HOUR)).toBe('Machine offline — last seen 1 hour ago');
     expect(label(now - DAY)).toBe('Machine offline — last seen 1 day ago');
     expect(label(now - 3 * DAY)).toBe('Machine offline — last seen 3 days ago');
+  });
+});
+
+describe('lastHeardLabel (W-S14)', () => {
+  it('is absent until a decrypted message arrived, then counts from the phone clock', () => {
+    const now = 1_000_000_000;
+    expect(lastHeardLabel({}, now)).toBeNull();
+    expect(lastHeardLabel({ lastHeard: now - 3 * MINUTE }, now)).toBe(
+      'Agent last heard 3 minutes ago',
+    );
+    expect(lastHeardLabel({ lastHeard: now + 5_000 }, now)).toBe(
+      'Agent last heard less than a minute ago',
+    );
   });
 });

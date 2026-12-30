@@ -953,7 +953,16 @@ export function createSessionHub(options: SessionHubOptions): SessionHub {
         log('decision_rejected', { phone_device_id: envelope.from, reason: 'no_session' });
         return;
       }
-      serialize(envelope.from, () => command(session, envelope));
+      serialize(envelope.from, async () => {
+        // A key removed on this computer (`remotectl peers revoke`) ends a live session
+        // even when the relay never reported the revocation (W-S14).
+        if ((await findPeer(envelope.from)) === undefined) {
+          log('decision_rejected', { phone_device_id: envelope.from, reason: 'not_paired' });
+          endSession(envelope.from, 'unpaired');
+          return;
+        }
+        await command(session, envelope);
+      });
     },
     isShowable(request) {
       // Only the hash shape matters for schema validation. Never cache or send this preview.

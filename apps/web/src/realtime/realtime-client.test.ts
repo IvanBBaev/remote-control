@@ -238,12 +238,15 @@ describe('realtime client', () => {
     await t.agent.acceptKk(socket);
     await t.client.framesProcessed();
     expect(t.store.getState().machines[AGENT]?.session).toBe('open');
+    // Nothing decrypted yet: the relay's presence alone never counts as "heard" (W-S14).
+    expect(t.store.getState().machines[AGENT]?.lastHeard).toBeUndefined();
 
     await t.agent.send(socket, { t: 'request', request: approval(RID), ttlMs: 60_000 }, 'request');
     await t.agent.send(socket, { t: 'snapshot', machine: MACHINE, sessions: [], pending: [RID] });
     await t.client.framesProcessed();
     const state = t.store.getState();
     expect(state.machines[AGENT]).toMatchObject({ name: 'Studio Mac', machine: MACHINE });
+    expect(state.machines[AGENT]?.lastHeard).toBe(t.timer.now());
     expect(pendingRequests(state)).toEqual([
       {
         machineId: AGENT,

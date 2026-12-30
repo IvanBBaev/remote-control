@@ -423,6 +423,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       await handshake(peer);
       throw error;
     }
+    updateMachine(received.from, { lastHeard: timer.now() });
     applyMessage(handlers, received.from, message);
     return true;
   }

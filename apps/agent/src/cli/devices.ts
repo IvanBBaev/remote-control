@@ -7,6 +7,10 @@ export const DEVICES_HELP = `  devices                  List paired phones
                            relay (its sessions end, it must pair again)
 `;
 
+export const PEERS_HELP = `  peers revoke <id>        Forget a phone's key on this computer only (works offline;
+                           use "devices revoke" to also revoke it at the relay)
+`;
+
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -50,6 +54,26 @@ async function revokeDevice(args: readonly string[], c: Container): Promise<numb
     `remotectl devices revoke: the relay did not revoke it (${result.error}); run it again\n`,
   );
   return EXIT_ERROR;
+}
+
+/**
+ * `remotectl peers revoke <id>` (W-S14): the local half of a revocation. It needs no relay,
+ * so it still works when the relay's `peer_revoked` frame was dropped or the relay is down;
+ * the agent refuses the phone's handshakes from the next one on.
+ */
+export async function peersCommand(args: readonly string[], c: Container): Promise<number> {
+  const [action, deviceId, ...rest] = args;
+  if (action !== 'revoke' || deviceId === undefined || rest.length > 0) {
+    throw new UsageError('expects exactly one phone ID: remotectl peers revoke <id>');
+  }
+  const id = deviceId.toLowerCase();
+  if (!DEVICE_ID.test(id)) throw new UsageError('the phone ID is a UUID (see `remotectl devices`)');
+  if (!(await c.keyStore.removePeer(id))) {
+    c.output.stderr(`remotectl peers revoke: no paired phone ${id}\n`);
+    return EXIT_ERROR;
+  }
+  c.output.stdout(`Forgot ${id} on this computer; its connections are refused from now on.\n`);
+  return EXIT_OK;
 }
 
 export async function devicesCommand(args: readonly string[], c: Container): Promise<number> {

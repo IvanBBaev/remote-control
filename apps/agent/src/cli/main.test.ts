@@ -219,6 +219,8 @@ describe('runCli', () => {
           devices                  List paired phones
           devices revoke <id>      Unpair a phone: forget its key here and revoke it at the
                                    relay (its sessions end, it must pair again)
+          peers revoke <id>        Forget a phone's key on this computer only (works offline;
+                                   use "devices revoke" to also revoke it at the relay)
           hooks install [--agent <agent>]
                                    Install hooks for claude-code (default), codex or gemini
           hooks remove [--agent <agent>]
@@ -610,6 +612,27 @@ describe('runCli', () => {
       const log = await readFile(join(h.c.paths.log, 'agent.1.log'), 'utf8');
       const refusal = log.split('\n').find((line) => line.includes('"relay_upgrade_required"'));
       expect(JSON.parse(refusal ?? '{}')).toMatchObject({ minimum: '99.0.0' });
+    });
+
+    it('peers revoke forgets the phone locally without telling the relay (W-S14)', async () => {
+      const r = relayHarness();
+      await writeConfig({ relay: { url: RELAY_URL } });
+      expect(await r.run(['peers'])).toBe(EXIT_USAGE);
+      expect(await r.run(['peers', 'revoke', 'not-a-uuid'])).toBe(EXIT_USAGE);
+      expect(await r.login()).toBe(EXIT_OK);
+      const phone = await createFakePhone(r.relay, 'Pixel', r.time.clock, r.random);
+      await phone.connect();
+      const pairing = r.run(['pair', '--allow-relay-trust']);
+      await phone.pair(await r.code());
+      expect(await pairing).toBe(EXIT_OK);
+
+      expect(await r.run(['peers', 'revoke', phone.device.id.toUpperCase()])).toBe(EXIT_OK);
+      expect(h.out()).toContain(`Forgot ${phone.device.id} on this computer`);
+      expect(await h.c.keyStore.listPeers()).toEqual([]);
+      // The relay was not asked: the phone is still known there.
+      expect(r.relay.online(phone.device.id)).toBe(true);
+      expect(await r.run(['peers', 'revoke', phone.device.id])).toBe(EXIT_ERROR);
+      expect(h.err()).toContain(`no paired phone ${phone.device.id}`);
     });
 
     it('run drops every phone and stays offline when the account is deleted (M1-10)', async () => {

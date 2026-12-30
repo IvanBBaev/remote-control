@@ -56,6 +56,34 @@ describe('J12 — revocation and account deletion (M1-10)', () => {
   );
 
   it(
+    '`remotectl peers revoke` ends a live session although the relay never reports it (W-S14)',
+    JOURNEY,
+    async () => {
+      running = await start();
+      const { phone, agent, canaries } = running;
+      void agent.fire(permissionRequest(canaries)).catch(() => undefined);
+      const { request } = await nextRequest(phone);
+
+      // Local only: the relay is not asked, so no `peer_revoked` frame ever reaches the agent.
+      expect(await agent.peers(['revoke', phone.deviceId])).toBe(0);
+      expect(await agent.container.keyStore.listPeers()).toEqual([]);
+      expect(event(agent.logs(), 'peer_revoked')).toEqual([]);
+
+      // The phone still holds an open session and a valid login; the agent refuses it anyway.
+      expect(await phone.decide('allow', request)).toBeDefined();
+      await eventually(
+        () =>
+          event(agent.logs(), 'decision_rejected').some(
+            (l) => l.phone_device_id === phone.deviceId && l.reason === 'not_paired',
+          ),
+        'the agent still honoured the removed phone',
+      );
+
+      await running.assertNoLeaks();
+    },
+  );
+
+  it(
     'a phone revokes the agent: its socket closes and `run` stops reaching the relay',
     JOURNEY,
     async () => {

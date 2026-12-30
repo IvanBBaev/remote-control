@@ -84,6 +84,8 @@ export interface HarnessAgent {
   status(args?: readonly string[]): Promise<number>;
   /** `remotectl devices [...args]` (`revoke <id>`, M1-10); resolves with the exit code. */
   devices(args?: readonly string[]): Promise<number>;
+  /** `remotectl peers [...args]` (`revoke <id>`, W-S14); resolves with the exit code. */
+  peers(args?: readonly string[]): Promise<number>;
   /**
    * Fires one hook event the way Claude Code runs `hook.cjs [T]`: the hook's own logic
    * (`runHook`) in process, reading `agent.json` from the data directory. `T` defaults to
@@ -230,6 +232,7 @@ export async function startAgent(options: StartAgentOptions): Promise<HarnessAge
     stop,
     status: (args = []) => cli(['status', ...args]),
     devices: (args = []) => cli(['devices', ...args]),
+    peers: (args = []) => cli(['peers', ...args]),
     async fire(input, timeoutSeconds = DEFAULT_HOOK_TIMEOUT_SECONDS, adapter) {
       let stdout = '';
       await runHook({

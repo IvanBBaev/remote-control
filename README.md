@@ -147,6 +147,7 @@ cut: [docs/release-checklist.md](docs/release-checklist.md).
 | `remotectl resume`              | End a pause                                                                      |
 | `remotectl devices`             | List paired phones                                                               |
 | `remotectl devices revoke <id>` | Unpair a phone; it must pair again                                               |
+| `remotectl peers revoke <id>`   | Forget a phone's key on this computer only (works offline)                       |
 | `remotectl logs [-f]`           | Print (or follow) the agent log                                                  |
 | `remotectl update`              | Check npm for a newer version (never installs it)                                |
 | `remotectl uninstall`           | Remove the login service; `remotectl hooks remove` removes the hooks             |

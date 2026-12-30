@@ -312,7 +312,10 @@ screens through their accessible names, which are part of the screen contract:
   then reads "Revoked" and the computer drops it on its next report. A phone the relay no
   longer knows counts as revoked; any other failure: "Could not revoke. Try again."
 - `remotectl devices revoke <id>` does the same from the computer: it forgets the phone's
-  key first, then revokes it at the relay.
+  key first, then revokes it at the relay. `remotectl peers revoke <id>` is the local half
+  alone: it works offline and ends a live session at the next command from that phone.
+- Each computer in the list also says "Agent last heard N minutes ago" once a message from
+  it has decrypted on this phone; unlike the relay's presence, the relay cannot forge it.
 - **Delete account** (under the computers) explains what goes — the account, every
   paired computer and phone, and their history on the relay — and asks for the passkey
   with user verification on "Delete my account". Failures leave everything in place:

@@ -8,7 +8,7 @@ import {
   noArguments,
   type RunCliOptions,
 } from './common.js';
-import { DEVICES_HELP, devicesCommand } from './devices.js';
+import { DEVICES_HELP, PEERS_HELP, devicesCommand, peersCommand } from './devices.js';
 import { HOOKS_HELP, hooksCommand } from './hooks.js';
 import { INSTALL_HELP, UNINSTALL_HELP, installCommand, uninstallCommand } from './install.js';
 import { LOGIN_HELP, loginCommand } from './login.js';
@@ -41,6 +41,7 @@ const COMMANDS: Readonly<Record<string, CommandEntry>> = {
   login: { run: loginCommand, help: LOGIN_HELP },
   pair: { run: pairCommand, help: PAIR_HELP },
   devices: { run: devicesCommand, help: DEVICES_HELP },
+  peers: { run: peersCommand, help: PEERS_HELP },
   hooks: { run: hooksCommand, help: HOOKS_HELP },
   logs: { run: logsCommand, help: LOGS_HELP },
   update: { run: updateCliCommand, help: UPDATE_HELP },

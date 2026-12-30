@@ -7,7 +7,12 @@ import { useStore } from 'zustand';
 import { useAppState } from '../app-state.js';
 import type { DeleteAccountResult } from '../auth/delete-account.js';
 import { RelayError } from '../auth/relay-api.js';
-import { diffKey, presenceLabel, PRESENCE_STALE_MS } from '../realtime/realtime-store.js';
+import {
+  diffKey,
+  lastHeardLabel,
+  presenceLabel,
+  PRESENCE_STALE_MS,
+} from '../realtime/realtime-store.js';
 import type { MachineView, RealtimeState } from '../realtime/realtime-store.js';
 import { historySummary, machineUsage, usageSummary } from '../realtime/usage-stats.js';
 import { DiffView } from './diff-view.js';
@@ -73,6 +78,9 @@ export function MachinesScreen() {
               <li key={machine.deviceId} className={presence.online ? 'online' : 'offline'}>
                 <span className="machine-name">{machine.name}</span>
                 <span className="meta">{presence.text}</span>
+                {lastHeardLabel(machine, localNow) !== null && (
+                  <span className="meta last-heard">{lastHeardLabel(machine, localNow)}</span>
+                )}
                 {machine.history !== null && machine.history.length > 0 && (
                   <div className="machine-usage machine-history">
                     <p className="meta">On this computer:</p>
