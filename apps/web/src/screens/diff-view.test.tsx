@@ -206,6 +206,29 @@ describe('diff view (M2-02)', () => {
     expect(text()).toContain('No changes to show.');
   });
 
+  it('omits empty headers and hunks beyond the display budget', async () => {
+    const { answer } = await openFile();
+    const lines = Array.from({ length: MAX_DIFF_LINES - 1 }, () => '+x');
+    const patch = [
+      '@@ empty @@',
+      '@@ first @@',
+      ...lines,
+      '@@ partial @@',
+      '+visible',
+      '+hidden',
+      '@@ outside @@',
+      '+omitted',
+    ].join('\n');
+    answer({ status: 'ready', patch });
+    await settle();
+    expect(all('.diff-header').map((header) => header.textContent)).toEqual([
+      '@@ first @@',
+      '@@ partial @@',
+    ]);
+    expect(all('pre.diff').at(-1)?.textContent).toBe('+visible\n');
+    expect(text()).toContain('2 more lines not shown.');
+  });
+
   it('says when the diff is unavailable or empty', async () => {
     const { answer } = await openFile();
     answer({ status: 'unavailable' });

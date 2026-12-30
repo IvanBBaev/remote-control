@@ -52,7 +52,7 @@ function DiffLines({ lines }: { readonly lines: readonly string[] }) {
   return <pre className="diff" ref={render} />;
 }
 
-function Hunk({ hunk, lines }: { readonly hunk: DiffHunk; readonly lines: readonly string[] }) {
+function Hunk({ hunk }: { readonly hunk: DiffHunk }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="diff-hunk">
@@ -64,7 +64,7 @@ function Hunk({ hunk, lines }: { readonly hunk: DiffHunk; readonly lines: readon
       >
         {hunk.header}
       </button>
-      {open && <DiffLines lines={lines} />}
+      {open && <DiffLines lines={hunk.lines} />}
     </div>
   );
 }
@@ -102,28 +102,29 @@ const Patch = memo(function Patch({
   readonly truncated: boolean;
 }) {
   const hunks = parseHunks(patch);
-  if (hunks.length === 0) {
+  let budget = MAX_DIFF_LINES;
+  let hidden = 0;
+  const shown: DiffHunk[] = [];
+  for (const hunk of hunks) {
+    const lines = hunk.lines.slice(0, budget);
+    hidden += hunk.lines.length - lines.length;
+    budget -= lines.length;
+    if (lines.length > 0) shown.push({ header: hunk.header, lines });
+  }
+  if (shown.length === 0) {
     return (
       <p className="meta diff-status">
         {truncated ? 'The changes were too large to preview.' : 'No changes to show.'}
       </p>
     );
   }
-  let budget = MAX_DIFF_LINES;
-  let hidden = 0;
-  const shown = hunks.map((hunk) => {
-    const lines = hunk.lines.slice(0, Math.max(0, budget));
-    hidden += hunk.lines.length - lines.length;
-    budget -= lines.length;
-    return lines;
-  });
   return (
     <div className="diff-view">
       {truncated && (
         <p className="meta">Only the latest changes are shown. Long lines may be shortened.</p>
       )}
-      {hunks.map((hunk, index) => (
-        <Hunk key={index} hunk={hunk} lines={shown[index]!} />
+      {shown.map((hunk, index) => (
+        <Hunk key={index} hunk={hunk} />
       ))}
       {hidden > 0 && <p className="meta">{hidden} more lines not shown.</p>}
     </div>
