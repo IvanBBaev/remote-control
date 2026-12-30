@@ -16,7 +16,9 @@ export interface DiffHunk {
 /** The hunks of an agent patch: `@@` headers, each followed by its lines. */
 export function parseHunks(patch: string): DiffHunk[] {
   const hunks: { header: string; lines: string[] }[] = [];
-  for (const line of patch.split('\n')) {
+  const lines = patch.split(/\r?\n/);
+  if (lines.at(-1) === '') lines.pop();
+  for (const line of lines) {
     if (line.startsWith('@@')) hunks.push({ header: line, lines: [] });
     else hunks.at(-1)?.lines.push(line);
   }

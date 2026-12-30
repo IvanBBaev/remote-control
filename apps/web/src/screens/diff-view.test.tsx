@@ -239,6 +239,12 @@ describe('diff view (M2-02)', () => {
     expect(text()).toContain('No changes to show.');
   });
 
+  it('keeps blank edits but does not count a final line terminator as context', () => {
+    const patch = '@@ -1 +1 @@\r\n-\r\n+\r\n \r\n';
+    expect(parseHunks(patch)).toEqual([{ header: '@@ -1 +1 @@', lines: ['-', '+', ' '] }]);
+    expect(parseHunks('@@ x @@\n+a\n')).toEqual([{ header: '@@ x @@', lines: ['+a'] }]);
+  });
+
   it('parses hunks, ignoring anything before the first header', () => {
     expect(parseHunks('junk\n@@ -1 +1 @@\n-a\n+b')).toEqual([
       { header: '@@ -1 +1 @@', lines: ['-a', '+b'] },
