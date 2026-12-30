@@ -35,7 +35,7 @@ import { FakePushService } from '../testing/fake-push-service.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
 import { WsPeer } from '../testing/ws-peer.js';
 import { COUNTER_DAYS, DEFAULT_ADMIN_LIMIT } from './admin-routes.js';
-import { MAX_SUBSCRIPTIONS_PER_DEVICE } from './push-routes.js';
+import { MAX_SUBSCRIPTIONS_PER_DEVICE, MAX_SUBSCRIPTIONS_PER_USER } from './push-routes.js';
 
 const ORIGIN = 'https://rc.example.test';
 const DAY = 24 * 60 * 60 * 1000;
@@ -433,6 +433,28 @@ describe('push subscription routes (M0-12, D8, D19)', () => {
       expect(response.statusCode).toBe(204);
     }
     expect(await store.listForDevice(phone.deviceId)).toHaveLength(MAX_SUBSCRIPTIONS_PER_DEVICE);
+  });
+
+  it('caps subscriptions per account across phones with 429 (W-S13)', async () => {
+    const relay = await startRelay();
+    const userId = await addUser();
+    const put = async (headers: Record<string, string>) =>
+      relay.app.inject({
+        method: 'PUT',
+        url: '/api/push/subscription',
+        headers,
+        payload: toJson(await service.subscribe()),
+      });
+    const at = relay.time.clock.now();
+    const phones = await Promise.all([0, 1, 2, 3].map(async () => addPhone(userId, at)));
+    for (let n = 0; n < MAX_SUBSCRIPTIONS_PER_USER; n += 1) {
+      relay.time.advance(1);
+      const phone = phones[n % phones.length];
+      expect((await put(phone!.headers)).statusCode).toBe(204);
+    }
+    const over = await put(phones[0]!.headers);
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toEqual({ error: 'subscription_limit' });
   });
 
   it('needs a session (401), a phone bound to it (403) and the PWA origin (403)', async () => {

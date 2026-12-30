@@ -36,22 +36,24 @@ export type SaveSubscription = PushSubscription & {
 
 /**
  * `saved` — stored or refreshed; `taken` — the endpoint belongs to another user's device
- * and was left alone.
+ * and was left alone; `limit` — a new endpoint would exceed the user's total cap.
  */
-export type SaveSubscriptionResult = 'saved' | 'taken';
+export type SaveSubscriptionResult = 'saved' | 'taken' | 'limit';
 
 /** The relay's view of `push_subscriptions` (metadata only, D4). */
 export interface PushSubscriptionStore {
   /**
    * Stores a subscription for a phone, or moves an endpoint already stored for another
    * device of the same user (a re-paired phone keeps its subscription). Keeps at most
-   * `maxPerDevice` rows of the same kind per device, dropping the oldest. `now` stamps
-   * `created_at`.
+   * `maxPerDevice` rows of the same kind per device, dropping the oldest. A new endpoint
+   * is refused (`limit`) once the user holds `maxPerUser` rows across all devices and
+   * kinds (W-S13). `now` stamps `created_at`.
    */
   save(
     subscription: SaveSubscription,
     maxPerDevice: number,
     now: number,
+    maxPerUser?: number,
   ): Promise<SaveSubscriptionResult>;
   listForDevice(deviceId: string): Promise<PushSubscriptionRecord[]>;
   /** Deletes the device's subscription with this endpoint; `false` if there was none. */

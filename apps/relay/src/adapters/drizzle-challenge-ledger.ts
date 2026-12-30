@@ -6,6 +6,8 @@ import type { ChallengeLedger, PendingChallenge } from '../ports/challenge-ledge
 import type { RelayDatabase } from '../ports/db.js';
 
 const DEFAULT_CAPACITY = 10_000;
+/** Per user: outstanding decision challenges, and live verified hashes (W-S13). */
+const DEFAULT_PER_TENANT = 100;
 
 const date = (ms: number) => new Date(ms);
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
@@ -87,10 +89,15 @@ function pendingOf(row: ChallengeRow): PendingChallenge | undefined {
  * table answers `busy` until its rows expire. The count is read before the insert, so
  * concurrent replicas can overshoot the cap by a few rows; it bounds the table, it is
  * not exact.
+ *
+ * Beyond the global caps, one user holds at most `perTenant` decision challenges (the
+ * oldest is replaced) and `perTenant` live hashes (further verifications are refused),
+ * so one tenant can neither evict another's challenges nor fill the hash table (W-S13).
  */
 export function createDrizzleChallengeLedger(
   orm: RelayDatabase,
   capacity = DEFAULT_CAPACITY,
+  perTenant = DEFAULT_PER_TENANT,
 ): ChallengeLedger {
   const challengeCount = async () =>
     (await orm.select({ n: count() }).from(webauthnChallenges))[0]?.n ?? 0;
@@ -102,9 +109,34 @@ export function createDrizzleChallengeLedger(
     return (row?.n ?? 0) >= capacity;
   };
 
+  const tenantFull = async (userId: string, now: number) => {
+    const [row] = await orm
+      .select({ n: count() })
+      .from(verifiedDecisions)
+      .where(and(eq(verifiedDecisions.userId, userId), gt(verifiedDecisions.usedUntil, date(now))));
+    return (row?.n ?? 0) >= perTenant;
+  };
+
   return {
     async put(key, pending, expiresAt, now) {
       await orm.delete(webauthnChallenges).where(lte(webauthnChallenges.expiresAt, date(now)));
+      if (pending.kind === 'decision') {
+        const own = and(
+          eq(webauthnChallenges.kind, 'decision'),
+          eq(webauthnChallenges.userId, pending.userId),
+        );
+        const [row] = await orm.select({ n: count() }).from(webauthnChallenges).where(own);
+        const over = (row?.n ?? 0) - perTenant + 1;
+        if (over > 0) {
+          const oldest = orm
+            .select({ key: webauthnChallenges.key })
+            .from(webauthnChallenges)
+            .where(own)
+            .orderBy(asc(webauthnChallenges.expiresAt))
+            .limit(over);
+          await orm.delete(webauthnChallenges).where(inArray(webauthnChallenges.key, oldest));
+        }
+      }
       const excess = (await challengeCount()) - capacity + 1;
       if (excess > 0) {
         const oldest = orm
@@ -143,6 +175,19 @@ export function createDrizzleChallengeLedger(
       await orm.delete(verifiedDecisions).where(lte(verifiedDecisions.usedUntil, date(now)));
       // Evicting a live hash would reopen its replay window; a full table refuses instead.
       if (await hashesFull(now)) return false;
+      if (await tenantFull(verified.userId, now)) {
+        // A hash already recorded for this user is replaced, not added.
+        const [mine] = await orm
+          .select({ userId: verifiedDecisions.userId })
+          .from(verifiedDecisions)
+          .where(
+            and(
+              eq(verifiedDecisions.decisionHash, hash),
+              eq(verifiedDecisions.userId, verified.userId),
+            ),
+          );
+        if (mine === undefined) return false;
+      }
       const values = {
         userId: verified.userId,
         deviceId: verified.deviceId,

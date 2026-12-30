@@ -1,5 +1,6 @@
 import { Envelope, MAX_PAYLOAD_LENGTH } from '@remote-control/protocol';
 import { createLogger, createMemoryDestination, type MemoryDestination } from '@remote-control/log';
+import fc from 'fast-check';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
 import type { DeviceDirectory, DeviceIdentity, DeviceRecord } from '../ports/device-directory.js';
@@ -486,5 +487,74 @@ describe('frame cap', () => {
     };
     expect(Envelope.safeParse(frame).success).toBe(true);
     expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(MAX_FRAME_BYTES);
+  });
+});
+
+describe('RelayRouter routing property (W-S13)', () => {
+  it("delivers an envelope iff the recipient is a connected device of the sender's user", async () => {
+    const devices = Array.from({ length: 6 }, (_, n) => ({
+      userId: `u${Math.floor(n / 2)}`,
+      deviceId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      kind: n % 2 === 0 ? ('agent' as const) : ('phone' as const),
+    }));
+    const unknown = '99999999-9999-4999-8999-999999999999';
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }),
+        fc.array(
+          fc.record({
+            from: fc.integer({ min: 0, max: 5 }),
+            to: fc.integer({ min: 0, max: 6 }),
+          }),
+          { minLength: 1, maxLength: 12 },
+        ),
+        async (online, sends) => {
+          const h = harness();
+          h.directory.ownerOf.mockImplementation((id: string) =>
+            Promise.resolve(devices.find((d) => d.deviceId === id)?.userId),
+          );
+          const live = devices.map((device, n) => (online[n] ? h.connect(device) : undefined));
+          for (const [n, c] of live.entries()) c?.events.message(hello(devices[n]!.kind));
+          await flush();
+          const before = live.map((c) => c?.socket.sent.length ?? 0);
+          let counter = 0;
+          const expected = new Map<number, number>();
+          for (const { from, to } of sends) {
+            const sender = live[from];
+            if (sender === undefined) continue;
+            counter += 1;
+            const target = to === 6 ? unknown : devices[to]!.deviceId;
+            sender.events.message(
+              JSON.stringify({
+                v: 1,
+                kind: 'data',
+                id: envelopeId(counter),
+                from: devices[from]!.deviceId,
+                to: target,
+                session: null,
+                cls: 'event',
+                seq: counter,
+                ts: 0,
+                expiresAt: null,
+                payload: 'AAAA',
+              }),
+            );
+            const sameUser = to !== 6 && devices[to]!.userId === devices[from]!.userId;
+            // A device never receives its own envelope back.
+            if (sameUser && to !== from && live[to] !== undefined) {
+              expected.set(to, (expected.get(to) ?? 0) + 1);
+            }
+          }
+          await flush();
+          live.forEach((c, n) => {
+            const got = (c?.socket.sent.length ?? 0) - before[n]!;
+            const dataFrames = (c?.socket.sent ?? []).filter((f) => f['kind'] === 'data').length;
+            expect(dataFrames).toBe(expected.get(n) ?? 0);
+            expect(got).toBeGreaterThanOrEqual(expected.get(n) ?? 0);
+          });
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });

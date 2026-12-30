@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
 
 import { devices, pushSubscriptions } from '../db/schema.js';
 import type { RelayDatabase } from '../ports/db.js';
@@ -23,7 +23,7 @@ const columns = {
 /** The {@link PushSubscriptionStore} over drizzle; timestamps come from the Clock port. */
 export function createDrizzlePushSubscriptionStore(orm: RelayDatabase): PushSubscriptionStore {
   return {
-    save(subscription, maxPerDevice, now) {
+    save(subscription, maxPerDevice, now, maxPerUser) {
       return orm.transaction(async (tx) => {
         const [existing] = await tx
           .select({ id: pushSubscriptions.id, userId: devices.userId })
@@ -31,6 +31,14 @@ export function createDrizzlePushSubscriptionStore(orm: RelayDatabase): PushSubs
           .innerJoin(devices, eq(devices.id, pushSubscriptions.deviceId))
           .where(eq(pushSubscriptions.endpoint, subscription.endpoint));
         if (existing !== undefined && existing.userId !== subscription.userId) return 'taken';
+        if (existing === undefined && maxPerUser !== undefined) {
+          const [held] = await tx
+            .select({ total: count() })
+            .from(pushSubscriptions)
+            .innerJoin(devices, eq(devices.id, pushSubscriptions.deviceId))
+            .where(eq(devices.userId, subscription.userId));
+          if ((held?.total ?? 0) >= maxPerUser) return 'limit';
+        }
         const keys =
           subscription.kind === 'webpush'
             ? { p256dh: subscription.p256dh, auth: subscription.auth, apnsEnvironment: null }

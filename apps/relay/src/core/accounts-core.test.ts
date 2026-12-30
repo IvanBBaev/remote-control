@@ -118,6 +118,41 @@ describe('MemoryChallengeLedger challenges', () => {
     expect(await ledger.usage('h999', 999 * 60_000)).toBe('used');
   });
 
+  it("caps one tenant's decision challenges and live hashes without touching another (W-S13)", async () => {
+    const ledger = new MemoryChallengeLedger(1_000, 2);
+    const decision = (userId: string) => ({
+      kind: 'decision' as const,
+      userId,
+      deviceId: 'p',
+      decisionHash: 'aa'.repeat(32),
+    });
+    await ledger.put('bob', decision('bob'), 100, 0);
+    for (let i = 0; i < 20; i++) await ledger.put(`eve${String(i)}`, decision('eve'), 100, 0);
+    expect(ledger.size).toBe(3);
+    expect(await ledger.take('eve0', 0)).toBeUndefined();
+    expect(await ledger.take('eve19', 0)).toEqual(decision('eve'));
+    expect(await ledger.take('bob', 0)).toEqual(decision('bob'));
+
+    const verify = (userId: string, n: number) =>
+      ledger.markVerified(
+        {
+          userId,
+          deviceId: 'p',
+          decisionHash: n.toString(16).padStart(2, '0').repeat(32),
+          usedUntil: 100,
+          verifiedUntil: 50,
+        },
+        0,
+      );
+    expect([await verify('eve', 1), await verify('eve', 2), await verify('eve', 3)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(await ledger.usage('ff'.repeat(32), 0)).toBe('free');
+    expect(await verify('bob', 4)).toBe(true);
+  });
+
   it('copes with a zero capacity', async () => {
     const ledger = new MemoryChallengeLedger(0);
     await ledger.put('a', login, 100, 0);

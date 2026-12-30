@@ -81,6 +81,8 @@ export interface Recovery {
 export interface AccountStore {
   /** An unused, unexpired invite with this code hash. */
   findUsableInvite(codeHash: Uint8Array, now: number): Promise<{ readonly id: string } | undefined>;
+  /** Accounts created at or after `since` (epoch ms); shared by all replicas (W-S13). */
+  countUsersSince(since: number): Promise<number>;
   /** Consumes the invite and creates user, passkey, recovery code and session; `null` if the invite was taken meanwhile. */
   createAccount(account: NewAccount): Promise<{ readonly userId: string } | null>;
   findPasskey(credentialId: string): Promise<StoredPasskey | undefined>;

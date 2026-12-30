@@ -82,6 +82,8 @@ export interface AccountServiceDeps {
   readonly random: Random;
   /** Shared across replicas (ADR 0016); a fresh in-memory ledger by default. */
   readonly ledger?: ChallengeLedger;
+  /** Global cap on accounts created per window, counted in the database (W-S13). */
+  readonly signupCap?: { readonly max: number; readonly windowMs: number };
 }
 
 const allowAll: UserGuard = () => ({ allowed: true });
@@ -114,6 +116,12 @@ export class AccountService {
     const hash = await inviteCodeHash(inviteCode);
     const invite = hash && (await this.deps.store.findUsableInvite(hash, this.deps.clock.now()));
     if (!invite) return { ok: false, reason: 'invalid_invite' };
+    const cap = this.deps.signupCap;
+    if (cap !== undefined) {
+      const recent = await this.deps.store.countUsersSince(this.deps.clock.now() - cap.windowMs);
+      if (recent >= cap.max)
+        return { ok: false, reason: 'rate_limited', retryAfterMs: cap.windowMs };
+    }
     const userId = this.deps.random.bytes(WEBAUTHN_USER_ID_BYTES);
     const challenge = await this.#newChallenge({
       kind: 'register',

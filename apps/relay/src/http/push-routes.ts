@@ -28,6 +28,9 @@ export interface PushRouteDeps {
   readonly allowEndpoint?: (endpoint: string) => boolean;
 }
 
+/** Subscriptions kept per account across all its phones (W-S13). */
+export const MAX_SUBSCRIPTIONS_PER_USER = 20;
+
 const DEFAULT_LIMIT: RateLimit = { max: 30, windowMs: 60_000 };
 
 const endpoint = z.string().min(1).max(MAX_ENDPOINT_LENGTH);
@@ -125,8 +128,10 @@ export function registerPushRoutes(app: FastifyInstance, deps: PushRouteDeps): v
         },
         MAX_SUBSCRIPTIONS_PER_DEVICE,
         deps.clock.now(),
+        MAX_SUBSCRIPTIONS_PER_USER,
       );
       if (result === 'taken') return reply.code(409).send({ error: 'endpoint_taken' });
+      if (result === 'limit') return reply.code(429).send({ error: 'subscription_limit' });
       request.log.info(
         { event: 'push_subscribed', device: device.deviceId, kind: 'apns' },
         'apns token saved',
@@ -175,8 +180,10 @@ export function registerPushRoutes(app: FastifyInstance, deps: PushRouteDeps): v
         },
         MAX_SUBSCRIPTIONS_PER_DEVICE,
         deps.clock.now(),
+        MAX_SUBSCRIPTIONS_PER_USER,
       );
       if (result === 'taken') return reply.code(409).send({ error: 'endpoint_taken' });
+      if (result === 'limit') return reply.code(429).send({ error: 'subscription_limit' });
       request.log.info(
         { event: 'push_subscribed', device: device.deviceId },
         'push subscription saved',

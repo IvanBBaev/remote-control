@@ -64,7 +64,11 @@ interface Harness {
 }
 
 async function harness(
-  options: { limits?: Partial<AuthRateLimits>; trustProxyHops?: number } = {},
+  options: {
+    limits?: Partial<AuthRateLimits>;
+    trustProxyHops?: number;
+    signupCap?: { max: number; windowMs: number };
+  } = {},
 ): Promise<Harness> {
   const clock = fakeClock();
   const logs = createMemoryDestination();
@@ -74,6 +78,7 @@ async function harness(
     hasher: createScryptSecretHasher(webCryptoRandom),
     clock,
     random: webCryptoRandom,
+    ...(options.signupCap === undefined ? {} : { signupCap: options.signupCap }),
   });
   const app = await buildApp({
     logger: createLogger({ level: 'info', destination: logs }),
@@ -145,6 +150,21 @@ async function auditEvents(userId: string): Promise<string[]> {
 }
 
 describe('registration', () => {
+  it('caps accounts created per window across replicas with 429 (W-S13)', async () => {
+    const existing = await store.countUsersSince(0);
+    const full = await harness({ signupCap: { max: existing, windowMs: DAY } });
+    const refused = await full.post('/api/auth/register/options', {
+      inviteCode: await full.invite(),
+    });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate_limited' });
+    const roomy = await harness({ signupCap: { max: existing + 1, windowMs: DAY } });
+    const allowed = await roomy.post('/api/auth/register/options', {
+      inviteCode: await roomy.invite(),
+    });
+    expect(allowed.statusCode).toBe(200);
+  });
+
   it('registers with an invite: options per D8, cookie attributes, hashes only, audit row', async () => {
     const h = await harness();
     const inviteCode = await h.invite();

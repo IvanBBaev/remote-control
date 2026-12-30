@@ -207,6 +207,7 @@ export function createContainer(config: Config, options: ContainerOptions = {}):
         hasher: createScryptSecretHasher(random),
         clock,
         random,
+        signupCap: { max: 200, windowMs: 60 * 60 * 1000 },
         ...(ledger && { ledger }),
       }),
     relay: db &&

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNull } from 'drizzle-orm';
 
 import { auditLog, inviteCodes, passkeys, recoveryCodes, sessions, users } from '../db/schema.js';
 import type { AccountStore, NewPasskey } from '../ports/account-store.js';
@@ -40,6 +40,14 @@ export function createDrizzleAccountStore(orm: RelayDatabase): AccountStore {
           ),
         );
       return row;
+    },
+
+    async countUsersSince(since) {
+      const [row] = await orm
+        .select({ total: count() })
+        .from(users)
+        .where(gte(users.createdAt, date(since)));
+      return row?.total ?? 0;
     },
 
     createAccount(account) {

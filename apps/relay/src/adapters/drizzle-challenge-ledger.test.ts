@@ -23,6 +23,7 @@ describe('createDrizzleChallengeLedger (ADR 0016)', () => {
   let a: ChallengeLedger;
   let b: ChallengeLedger;
   let capped: ChallengeLedger;
+  let tenanted: ChallengeLedger;
 
   beforeAll(async () => {
     const db = createPgliteDb(client, { migrationsFolder: MIGRATIONS_DIR });
@@ -30,6 +31,7 @@ describe('createDrizzleChallengeLedger (ADR 0016)', () => {
     a = createDrizzleChallengeLedger(db.orm);
     b = createDrizzleChallengeLedger(db.orm);
     capped = createDrizzleChallengeLedger(db.orm, 2);
+    tenanted = createDrizzleChallengeLedger(db.orm, 1_000, 3);
   });
 
   beforeEach(async () => {
@@ -153,6 +155,57 @@ describe('createDrizzleChallengeLedger (ADR 0016)', () => {
       expect(
         await capped.markVerified(
           verified({ usedUntil: later + 600_000, verifiedUntil: later + 300_000 }),
+          later,
+        ),
+      ).toBe(true);
+    });
+  });
+
+  describe('per tenant (W-S13)', () => {
+    const decision = (userId: string, hash: string): PendingChallenge => ({
+      kind: 'decision',
+      userId,
+      deviceId: 'p1',
+      decisionHash: hash,
+    });
+    const hash = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
+
+    it('lets one tenant flood challenges without evicting another tenant', async () => {
+      await tenanted.put('bob', decision('bob', hash(1)), NOW + 1_000, NOW);
+      for (let i = 0; i < 50; i++) {
+        await tenanted.put(`eve${String(i)}`, decision('eve', hash(i)), NOW + 9_000, NOW);
+      }
+      const eve = await client.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM webauthn_challenges WHERE user_id = 'eve'",
+      );
+      expect(eve.rows[0]?.n).toBe(3);
+      // The oldest of Eve's went, Bob's soonest-to-expire challenge is still there.
+      expect(await tenanted.take('eve0', NOW)).toBeUndefined();
+      expect(await tenanted.take('eve49', NOW)).toEqual(decision('eve', hash(49)));
+      expect(await tenanted.take('bob', NOW)).toEqual(decision('bob', hash(1)));
+    });
+
+    it('never makes another tenant step-up busy or refused', async () => {
+      for (let i = 0; i < 10; i++) {
+        const ok = await tenanted.markVerified(
+          { ...verified(), userId: 'eve', decisionHash: hash(i) },
+          NOW,
+        );
+        expect(ok).toBe(i < 3);
+      }
+      expect(await tenanted.usage(hash(200), NOW)).toBe('free');
+      expect(
+        await tenanted.markVerified({ ...verified(), userId: 'bob', decisionHash: hash(200) }, NOW),
+      ).toBe(true);
+      // Eve's own live hash can still be renewed once its window has passed.
+      const later = NOW + 600_000;
+      expect(
+        await tenanted.markVerified(
+          {
+            ...verified({ usedUntil: later + 600_000, verifiedUntil: later + 300_000 }),
+            userId: 'eve',
+            decisionHash: hash(0),
+          },
           later,
         ),
       ).toBe(true);
