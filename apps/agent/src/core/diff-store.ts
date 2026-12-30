@@ -153,6 +153,13 @@ function newestWithin(
   return { hunks: kept, truncated: false };
 }
 
+/** Keep the line prefix intact when a supplementary character straddles the cut. */
+function clipLine(line: string): string {
+  if (line.length <= MAX_DIFF_LINE_LENGTH) return line;
+  const splitsPair = line.codePointAt(MAX_DIFF_LINE_LENGTH - 1)! > 0xffff;
+  return line.slice(0, splitsPair ? MAX_DIFF_LINE_LENGTH - 1 : MAX_DIFF_LINE_LENGTH);
+}
+
 /**
  * The patch text a phone gets (`DiffMessage.patch`): the newest hunks within
  * `MAX_DIFF_LINES` lines and `MAX_DIFF_LENGTH` characters, each line cut to
@@ -167,7 +174,7 @@ export function fitPatch(
   const clipped = hunks.map((hunk) => {
     if (hunk.lines.every((line) => line.length <= MAX_DIFF_LINE_LENGTH)) return hunk;
     truncated = true;
-    return { ...hunk, lines: hunk.lines.map((line) => line.slice(0, MAX_DIFF_LINE_LENGTH)) };
+    return { ...hunk, lines: hunk.lines.map(clipLine) };
   });
   const kept: Hunk[] = [];
   let lines = 0;

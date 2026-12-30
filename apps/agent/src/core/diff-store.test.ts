@@ -125,6 +125,15 @@ describe('fitPatch (M2-02)', () => {
     expect(fitted.patch.startsWith(`@@ -1,${String(MAX_DIFF_LINES - 1)} +1,`)).toBe(true);
   });
 
+  it('cuts a wide diff line only between complete Unicode characters', () => {
+    const prefix = '+' + 'w'.repeat(MAX_DIFF_LINE_LENGTH - 2);
+    const complete = prefix.slice(0, -1) + '🌐';
+    const lines = [prefix + '🌐', complete + 'x', '+short'];
+    const fitted = fitPatch([{ ...hunk(3), lines }]);
+    expect(fitted.truncated).toBe(true);
+    expect(fitted.patch.split('\n').slice(1)).toEqual([prefix, complete, '+short']);
+  });
+
   it('keeps the patch within the length cap and cuts long lines', () => {
     const wide = fitPatch([{ ...hunk(1), lines: [`+${'w'.repeat(5000)}`] }]);
     expect(wide.truncated).toBe(true);
