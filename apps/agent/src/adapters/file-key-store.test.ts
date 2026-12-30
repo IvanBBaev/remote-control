@@ -219,6 +219,18 @@ describe('createFileKeyStore', () => {
       expect((await stat(dir)).mode & 0o777).toBe(0o700);
     });
 
+    it('keeps the relay that issued the token, as a bare origin (P-4)', async () => {
+      const keys = store();
+      const relayUrl = 'https://eu.example';
+      await keys.writeRelayCredentials({ token: 'tok', userId: USER, relayUrl });
+      expect(await keys.readRelayCredentials()).toMatchObject({ relayUrl });
+      for (const bad of ['https://eu.example/x', 'ftp://eu.example', 'https://u:p@eu.example']) {
+        await expect(
+          keys.writeRelayCredentials({ token: 'tok', userId: USER, relayUrl: bad }),
+        ).rejects.toThrow(/invalid format/);
+      }
+    });
+
     it('refuses invalid credentials and a corrupt file', async () => {
       const keys = store();
       await expect(keys.writeRelayCredentials({ token: '', userId: USER })).rejects.toThrow(

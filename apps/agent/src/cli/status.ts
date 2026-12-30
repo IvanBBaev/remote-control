@@ -12,7 +12,7 @@ import type { AgentConfig } from '../core/agent-config.js';
 import { loadConfig, type LoadConfigResult } from '../core/load-config.js';
 import { isRelayTrusted } from '../core/pairing.js';
 import { pauseStatusText } from '../core/pause-state.js';
-import { relayEndpoints } from '../core/relay-url.js';
+import { relayEndpoints, sameRelay } from '../core/relay-url.js';
 import { resolveRepository } from '../core/resolve-repository.js';
 import { formatStats } from '../core/usage-stats.js';
 import { openAgentHookSeen, openHookSeen, openPause, openStats } from './agent-files.js';
@@ -99,7 +99,9 @@ async function setupChecks(
 ): Promise<Record<SetupCheckId, boolean | undefined>> {
   const credentials = await c.keyStore.readRelayCredentials().catch(() => undefined);
   const relay =
-    config?.relay === undefined || credentials === undefined
+    config?.relay === undefined ||
+    credentials === undefined ||
+    !sameRelay(credentials.relayUrl, config.relay.url)
       ? false
       : await c
           .relayApi(relayEndpoints(config.relay.url).http, credentials.token)

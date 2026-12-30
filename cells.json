@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "default": "eu",
+  "cells": [{ "name": "eu", "host": null, "region": "europe-west4-drams3a", "status": "planned" }]
+}

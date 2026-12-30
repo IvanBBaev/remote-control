@@ -127,15 +127,16 @@ export function createFileKeyStore(options: FileKeyStoreOptions): KeyStore {
     if (text === undefined) return undefined;
     const parsed = RelayCredentialsFile.safeParse(decodeJson(text, RELAY_FILE));
     if (!parsed.success) throw new KeyStoreError(`${RELAY_FILE} has an invalid format`);
-    return { token: parsed.data.token, userId: parsed.data.userId, name: parsed.data.name };
+    const { token, userId, name, relayUrl } = parsed.data;
+    return { token, userId, name, relayUrl };
   }
 
   return {
     readDeviceKey,
     readHookEndpoint,
     readRelayCredentials,
-    async writeRelayCredentials({ token, userId, name }) {
-      const file: RelayCredentialsFile = { version: 1, token, userId, name };
+    async writeRelayCredentials({ token, userId, name, relayUrl }) {
+      const file: RelayCredentialsFile = { version: 1, token, userId, name, relayUrl };
       if (!RelayCredentialsFile.safeParse(file).success) {
         throw new KeyStoreError('relay credentials have an invalid format');
       }

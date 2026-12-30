@@ -1,6 +1,6 @@
 import type { Container } from '../container.js';
 import { relayEndpoints } from '../core/relay-url.js';
-import { EXIT_ERROR, EXIT_OK, UsageError, noArguments, relayUrl } from './common.js';
+import { EXIT_ERROR, EXIT_OK, UsageError, noArguments, relayMismatch, relayUrl } from './common.js';
 
 export const DEVICES_HELP = `  devices                  List paired phones
   devices revoke <id>      Unpair a phone: forget its key here and revoke it at the
@@ -33,6 +33,12 @@ async function revokeDevice(args: readonly string[], c: Container): Promise<numb
       c.output.stderr('remotectl devices revoke: not logged in; the relay was not told\n');
     }
     if (forgotten) c.output.stdout(`Forgot ${id} on this computer.\n`);
+    return EXIT_ERROR;
+  }
+  const mismatch = relayMismatch(credentials, url);
+  if (mismatch !== undefined) {
+    if (forgotten) c.output.stdout(`Forgot ${id} on this computer.\n`);
+    c.output.stderr(`remotectl devices revoke: the relay was not told: ${mismatch}\n`);
     return EXIT_ERROR;
   }
   const result = await c.relayApi(relayEndpoints(url).http, credentials.token).revokeDevice(id);

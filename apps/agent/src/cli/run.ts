@@ -26,6 +26,7 @@ import {
   noArguments,
   reportInvalidConfig,
   type RunCliOptions,
+  relayMismatch,
 } from './common.js';
 import { hooksComplete } from './hooks.js';
 import { startUpdateChecks } from './update.js';
@@ -85,6 +86,12 @@ export async function runCommand(
   const { config } = loaded;
   const key = await c.keyStore.loadOrCreateDeviceKey();
   const credentials = await c.keyStore.readRelayCredentials();
+  const mismatch =
+    credentials === undefined || config.relay === undefined
+      ? undefined
+      : relayMismatch(credentials, config.relay.url);
+  // The hooks keep working: without a relay link every request goes to the terminal.
+  if (mismatch !== undefined) c.output.stderr(`remotectl run: not connecting: ${mismatch}\n`);
   const log = await c.openLog();
   const updates = startUpdateChecks(c, log.logger);
   const statsWarning = (message: string): void =>

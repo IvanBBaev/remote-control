@@ -7,7 +7,7 @@ import type { StatsStore } from '../adapters/file-stats-store.js';
 import type { Container, Logger } from '../container.js';
 import type { AgentAdapter, AgentAdapterId } from '../ports/agent-adapter.js';
 import type { HookSeenStore } from '../ports/hook-seen-store.js';
-import type { DeviceKey, RelayCredentials } from '../ports/key-store.js';
+import type { DeviceKey, Peer, RelayCredentials } from '../ports/key-store.js';
 import type { AgentConfig } from './agent-config.js';
 import type { DemandField } from './demand-stats.js';
 import { projectName } from './approval-view.js';
@@ -22,7 +22,7 @@ import type { PendingRequest } from './pending-request.js';
 import { createPendingStore } from './pending-store.js';
 import { noticeKind, noticeSummaryText } from './push-summary.js';
 import { createRelayLink, type RelayLink } from './relay-link.js';
-import { relayEndpoints } from './relay-url.js';
+import { relayEndpoints, sameRelay } from './relay-url.js';
 import { createSessionFeed } from './session-feed.js';
 import { createSessionRegistry } from './session-registry.js';
 import {
@@ -81,13 +81,34 @@ function snapshotPlatform(platform: NodeJS.Platform): 'darwin' | 'linux' | 'win3
   return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
 }
 
-async function dropAllPeers(c: Container): Promise<void> {
-  for (const peer of await c.keyStore.listPeers()) await c.keyStore.removePeer(peer.deviceId);
+async function dropPeers(c: Container, peers: readonly Peer[]): Promise<void> {
+  for (const peer of peers) await c.keyStore.removePeer(peer.deviceId);
+}
+
+type RelayDisabledReason = 'no_relay_url' | 'not_logged_in' | 'relay_mismatch';
+
+/** The relay to connect to with these credentials, or why there is none (P-4). */
+function relayTarget(
+  config: AgentConfig,
+  credentials: RelayCredentials | undefined,
+): { url: string; credentials: RelayCredentials } | { reason: RelayDisabledReason } {
+  if (config.relay === undefined) return { reason: 'no_relay_url' };
+  if (credentials === undefined) return { reason: 'not_logged_in' };
+  const { url } = config.relay;
+  // The token belongs to the relay that issued it and is sent nowhere else.
+  if (!sameRelay(credentials.relayUrl, url)) return { reason: 'relay_mismatch' };
+  return { url, credentials };
 }
 
 export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<AgentRuntime> {
-  const { container: c, config, deviceKey, credentials, logger, parts } = options;
+  const { container: c, config, deviceKey, logger, parts } = options;
   const { stats, demand, pauseStore, agentSeen, adapterFor } = parts;
+  const target = relayTarget(config, options.credentials);
+  /** The phones paired through the configured relay; one from another relay is unknown (P-4). */
+  const listPeers = async () => {
+    const peers = await c.keyStore.listPeers();
+    return 'url' in target ? peers.filter((peer) => sameRelay(peer.relayUrl, target.url)) : peers;
+  };
   const activity = createActivityTracker();
   let link: RelayLink | undefined;
   // The relay revoked this machine: the link never reconnects, so no phone can answer.
@@ -174,8 +195,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
   const handler = createHookDispatcher({
     store,
     paused,
-    canAnswer: async () =>
-      link !== undefined && !linkRevoked && (await c.keyStore.listPeers()).length > 0,
+    canAnswer: async () => link !== undefined && !linkRevoked && (await listPeers()).length > 0,
     onNoAnswerer: () => logger.info({ event: 'hook_handoff_no_answerer' }),
     onEvent: (input, agent, context) => {
       logger.debug({ event: 'hook', hook: input.hook_event_name, agent });
@@ -229,8 +249,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         }
       : {}),
   });
-  if (config.relay !== undefined && credentials !== undefined) {
-    const endpoints = relayEndpoints(config.relay.url);
+  if ('url' in target) {
+    const { credentials } = target;
+    const endpoints = relayEndpoints(target.url);
     const lock = createPairingLock(c.fs, c.pathPort.join(c.paths.data, PAIRING_LOCK_FILE), c.clock);
     // Follow-ups need `--resume <id> --bg` to keep the session id (04 §2.8); an SDK session
     // takes them as further turns.
@@ -254,7 +275,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
       userId: credentials.userId,
       deviceKey,
       store,
-      listPeers: () => c.keyStore.listPeers(),
+      listPeers,
       recordPasskeyUse: (deviceId, credentialId, counter) =>
         c.keyStore.recordPasskeyUse(deviceId, credentialId, counter),
       decide: (request, decision) => {
@@ -306,7 +327,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
       onRevoked: (reason) => {
         linkRevoked = true;
         // The phones belonged to a revoked machine or a deleted account (M1-10).
-        void dropAllPeers(c).catch(() => logger.warn({ event: 'peer_forget_failed' }));
+        void listPeers()
+          .then((peers) => dropPeers(c, peers))
+          .catch(() => logger.warn({ event: 'peer_forget_failed' }));
         c.output.stderr(
           `remotectl run: the relay revoked this computer (${reason}); requests stay in the ` +
             'terminal. Run `remotectl login` with a new enrolment token to use the phone again.\n',
@@ -320,10 +343,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
       },
     });
   } else {
-    logger.info({
-      event: 'relay_disabled',
-      reason: config.relay === undefined ? 'no_relay_url' : 'not_logged_in',
-    });
+    logger.info({ event: 'relay_disabled', reason: target.reason });
   }
   return {
     handler,

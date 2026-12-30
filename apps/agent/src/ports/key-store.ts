@@ -51,6 +51,11 @@ export interface Peer {
    * signature instead of a passkey assertion; the agent verifies either.
    */
   readonly deviceKey?: PeerDeviceKey;
+  /**
+   * The relay (cell) the phone paired through, as an http(s) origin (P-4). The agent
+   * serves the phone only there; absent for a phone paired before P-4.
+   */
+  readonly relayUrl?: string;
 }
 
 /** The hook endpoint published in `agent.json` for `hook.cjs` (D11). */
@@ -70,6 +75,11 @@ export interface RelayCredentials {
   readonly token: string;
   /** The account's user id, lower-case canonical UUID (bound into the Noise prologues). */
   readonly userId: string;
+  /**
+   * The relay (cell) that issued the token, as an http(s) origin (P-4); the token is sent
+   * nowhere else. Absent for a login from before P-4.
+   */
+  readonly relayUrl?: string | undefined;
 }
 
 /**

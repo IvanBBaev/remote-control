@@ -457,7 +457,9 @@ describe('runCli', () => {
       expect(h.out()).toContain(`QR text:      rc1:127.0.0.1:8787:${r.relay.agent.id}:`);
       expect(h.out()).toContain(`Paired with "Pixel" (${phone.device.id}).`);
       expect(r.questions).toHaveLength(1);
-      expect(await h.c.keyStore.listPeers()).toEqual([phone.peer(r.time.clock.now())]);
+      expect(await h.c.keyStore.listPeers()).toEqual([
+        { ...phone.peer(r.time.clock.now()), relayUrl: 'http://127.0.0.1:8787' },
+      ]);
       // The pairing lock is gone, so `run` may connect.
       await expect(stat(join(h.c.paths.data, 'pairing.lock'))).rejects.toThrow();
 
@@ -574,6 +576,36 @@ describe('runCli', () => {
       expect(await pairing).toBe(EXIT_ERROR);
       expect(h.err()).toContain('remotectl pair: declined; nothing was stored');
       expect(await h.c.keyStore.listPeers()).toEqual([]);
+    });
+
+    it('never uses a login with a relay other than the one that issued it (P-4)', async () => {
+      const r = relayHarness();
+      await writeConfig({ relay: { url: RELAY_URL } });
+      expect(await r.login()).toBe(EXIT_OK);
+      const origin = 'http://127.0.0.1:8787';
+      expect(await h.c.keyStore.readRelayCredentials()).toMatchObject({ relayUrl: origin });
+
+      await writeConfig({ relay: { url: 'https://other.example' } });
+      const relayApi = vi.fn<typeof r.c.relayApi>((...args) => r.c.relayApi(...args));
+      const run = (argv: readonly string[]) =>
+        runCli(argv, { ...r.c, relayApi }, { signal: new AbortController().signal });
+      const phone = '00000000-0000-4000-8000-000000000001';
+      await h.c.keyStore.addPeer({
+        deviceId: phone,
+        name: 'Pixel',
+        publicKey: toBase64Url(new Uint8Array(32).fill(7)),
+        pairedAt: 1,
+        relayUrl: origin,
+      });
+      expect(await run(['pair'])).toBe(EXIT_ERROR);
+      expect(h.err()).toContain(
+        `the config names the relay https://other.example, but this computer is logged in to ${origin}`,
+      );
+      await run(['status']);
+      expect(await run(['devices', 'revoke', phone])).toBe(EXIT_ERROR);
+      expect(h.out()).toContain(`Forgot ${phone} on this computer.`);
+      expect(h.err()).toContain('the relay was not told');
+      expect(relayApi).not.toHaveBeenCalled();
     });
 
     it('devices revoke forgets the phone here and revokes it at the relay (M1-10)', async () => {

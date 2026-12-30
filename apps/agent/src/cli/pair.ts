@@ -2,7 +2,14 @@ import type { Container } from '../container.js';
 import { createPairingLock, PAIRING_LOCK_FILE } from '../core/pairing-lock.js';
 import { runPairing, type PairingOutcome } from '../core/pairing.js';
 import { relayEndpoints } from '../core/relay-url.js';
-import { EXIT_ERROR, EXIT_OK, parse, relayUrl, type RunCliOptions } from './common.js';
+import {
+  EXIT_ERROR,
+  EXIT_OK,
+  parse,
+  relayMismatch,
+  relayUrl,
+  type RunCliOptions,
+} from './common.js';
 
 export const PAIR_HELP = `  pair [--allow-relay-trust]
                            Pair a phone with this agent (--allow-relay-trust accepts a
@@ -40,6 +47,11 @@ export async function pairCommand(
     c.output.stderr('remotectl pair: not logged in; run `remotectl login` first\n');
     return EXIT_ERROR;
   }
+  const mismatch = relayMismatch(credentials, url);
+  if (mismatch !== undefined) {
+    c.output.stderr(`remotectl pair: ${mismatch}\n`);
+    return EXIT_ERROR;
+  }
   const key = await c.keyStore.loadOrCreateDeviceKey();
   const endpoints = relayEndpoints(url);
   const lock = createPairingLock(c.fs, c.pathPort.join(c.paths.data, PAIRING_LOCK_FILE), c.clock);
@@ -61,7 +73,7 @@ export async function pairCommand(
       api: c.relayApi(endpoints.http, credentials.token),
       prompt: c.prompt,
       print: (line) => c.output.stdout(`${line}\n`),
-      addPeer: (peer) => c.keyStore.addPeer(peer),
+      addPeer: (peer) => c.keyStore.addPeer({ ...peer, relayUrl: endpoints.http }),
       signal: options.signal,
       allowRelayTrust: values['allow-relay-trust'] === true,
     });

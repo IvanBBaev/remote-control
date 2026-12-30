@@ -162,7 +162,12 @@ export async function loginCommand(args: readonly string[], c: Container): Promi
     return EXIT_ERROR;
   }
   await relay.record?.();
-  await c.keyStore.writeRelayCredentials({ token: agentToken, userId, name });
+  await c.keyStore.writeRelayCredentials({
+    token: agentToken,
+    userId,
+    name,
+    relayUrl: relayEndpoints(relay.url).http,
+  });
   c.output.stdout(NEXT_STEPS);
   return EXIT_OK;
 }

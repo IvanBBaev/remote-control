@@ -18,3 +18,13 @@ export function relayEndpoints(relayUrl: string): RelayEndpoints {
   http.protocol = secure ? 'https:' : 'http:';
   return { ws: ws.href, http: http.origin, host: url.host };
 }
+
+/**
+ * Whether a record made against `recorded` (a login or a pairing, P-4) may be used with the
+ * relay at `configured`. Records from before P-4 name no relay and stay usable.
+ */
+export function sameRelay(recorded: string | undefined, configured: string): boolean {
+  return (
+    recorded === undefined || relayEndpoints(recorded).http === relayEndpoints(configured).http
+  );
+}

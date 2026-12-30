@@ -8,6 +8,12 @@ const Key32 = z
   .string()
   .refine((value) => fromBase64Url(value)?.length === 32, 'must be 32 bytes of base64url');
 
+/** A relay as a bare http(s) origin (P-4): no path, query or credentials. */
+const RelayOrigin = z
+  .url({ protocol: /^https?$/ })
+  .max(2048)
+  .refine((value) => new URL(value).origin === value, 'must be an origin');
+
 /**
  * `device-key.json` (0600, data dir): the agent's static X25519 key. The private key is
  * stored raw because WebCrypto keeps generated X25519 keys non-extractable; the agent
@@ -48,6 +54,7 @@ export const PeersFile = z
             .max(16)
             .optional(),
           deviceKey: PairedDeviceKey.optional(),
+          relayUrl: RelayOrigin.optional(),
         })
         .strict(),
     ),
@@ -80,6 +87,7 @@ export const RelayCredentialsFile = z
     token: z.string().min(1).max(512),
     userId: DeviceId,
     name: z.string().trim().min(1).max(64).optional(),
+    relayUrl: RelayOrigin.optional(),
   })
   .strict();
 export type RelayCredentialsFile = z.infer<typeof RelayCredentialsFile>;
