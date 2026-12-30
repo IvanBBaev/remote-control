@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createCanaries } from '../canaries.js';
 import { eventually } from '../eventually.js';
+import { assertNoLeaks } from '../privacy-gate.js';
 import { scenario, type Scenario } from '../scenario.js';
 import {
   decisionResult,
@@ -84,6 +85,31 @@ describe('J2 — PermissionRequest allowed with a user-verifying passkey (M0-22)
       const stats = await fs.readText(statsPath);
       expect(stats).toMatch(/"approvals":\s*1\b/u);
       await running.assertNoLeaks();
+    },
+  );
+
+  it(
+    'never lets the request id reach the relay: logs, database rows or pushes (W-S12)',
+    JOURNEY,
+    async () => {
+      running = await scenario();
+      const { phone, agent, clock, relay } = running;
+
+      const hook = agent.fire(permissionRequest(running.canaries));
+      const { request } = await nextRequest(phone);
+      clock.advance(UNACKED_PUSH_MS);
+      await eventually(() => relay.push.received.length > 0, 'no push');
+      await phone.decide('allow', request);
+      expect(await decisionResult(phone, request.id)).toMatchObject({ result: 'accepted' });
+      await hook;
+
+      // The id is the salt of every hash the relay does see; if it leaked, those hashes
+      // would become guessable. The agent's own log may name it, so it is not scanned.
+      const relaySide = (await running.leakSources()).filter(
+        (source) => source.name !== 'agent-log',
+      );
+      expect(relaySide.map((source) => source.name)).toContain('pglite');
+      assertNoLeaks(relaySide, [request.id]);
     },
   );
 
