@@ -106,6 +106,17 @@ describe('repository naming', () => {
 });
 
 describe('createLauncher', () => {
+  it('shortens a folder label at a complete character without changing its path or id', async () => {
+    const prefix = 'x'.repeat(127);
+    const path = '/work/' + prefix + '🪂log';
+    const { launcher } = harness({
+      repositories: [{ path, maxPermissionMode: 'default' }],
+    });
+    expect(await launcher.repositories()).toEqual([
+      { id: await repositoryId(path), name: prefix, path, maxPermissionMode: 'default' },
+    ]);
+  });
+
   it('lists the allow-listed repositories once', async () => {
     const { launcher } = harness();
     const first = await launcher.repositories();

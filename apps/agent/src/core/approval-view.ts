@@ -2,12 +2,11 @@ import { ApprovalRequest, requestHash, toolInfo } from '@remote-control/protocol
 import type { AlwaysDestination, ToolKind } from '@remote-control/protocol';
 
 import type { PendingRequest } from './pending-store.js';
+import { projectLabel } from './project-label.js';
 import { alwaysRuleLabels, alwaysRules } from './session-rules.js';
 
 /** `ApprovalRequest.content` cap (04 §5.2): longer content is cut and flagged. */
 export const MAX_CONTENT_LENGTH = 4000;
-/** `ApprovalRequest.project` cap, as `Repository.name`. */
-const MAX_PROJECT_LENGTH = 128;
 
 /** The tool name and input of a permission hook, as Claude Code sends them. */
 export interface ToolCall {
@@ -40,7 +39,7 @@ export function toolLabel(toolName: string): string {
 export function projectName(cwd: unknown): string | undefined {
   if (typeof cwd !== 'string') return undefined;
   const name = cwd.split(/[\\/]+/).findLast((segment) => segment !== '');
-  return name === undefined ? undefined : name.slice(0, MAX_PROJECT_LENGTH);
+  return name === undefined ? undefined : projectLabel(name);
 }
 
 function stringField(input: unknown, key: string): string | undefined {

@@ -52,6 +52,10 @@ describe('projectName', () => {
     expect(projectName('/Users/me/dev/app/')).toBe('app');
     expect(projectName('C:\\work\\api')).toBe('api');
     expect(projectName('x'.repeat(300))).toHaveLength(128);
+    const prefix = 'x'.repeat(127);
+    expect(projectName('/work/' + prefix + '🪂log')).toBe(prefix);
+    expect(projectName('x'.repeat(126) + '🪂log')).toBe('x'.repeat(126) + '🪂');
+    expect(projectName('x'.repeat(126) + '🪂')).toBe('x'.repeat(126) + '🪂');
   });
 
   it('has nothing to show for a missing or root directory', () => {

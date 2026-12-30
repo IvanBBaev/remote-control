@@ -11,6 +11,7 @@ import { LaunchTimeoutError, type ClaudeCli } from '../ports/claude-cli.js';
 import type { PathPort } from '../ports/path-port.js';
 import type { Random } from '../ports/random.js';
 import type { RepositoryEntry } from './agent-config.js';
+import { projectLabel } from './project-label.js';
 import { resolveRepository } from './resolve-repository.js';
 import type { SessionRegistry } from './session-registry.js';
 
@@ -123,7 +124,7 @@ export function createLauncher(options: LauncherOptions): SessionLauncher {
     catalog ??= Promise.all(
       options.repositories.map(async ({ path, maxPermissionMode }) => ({
         id: await repositoryId(path),
-        name: folderName(path).slice(0, 128),
+        name: projectLabel(folderName(path)),
         path,
         maxPermissionMode,
       })),
