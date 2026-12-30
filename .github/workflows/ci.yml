@@ -58,8 +58,9 @@ jobs:
 
   # The agent runs on the owner's machine: conformance against the fake Claude Code, hook
   # install/uninstall (including corrupt settings JSON), `service --dry-run` and a real
-  # launchd / systemd --user / Task Scheduler round trip, and the pair / allow / expiry
-  # journeys on every OS the daemon supports, on the lowest supported Node (`engines`
+  # launchd / systemd --user / Task Scheduler round trip, and the pair / allow / expiry /
+  # sessions / revoke journeys on every OS the daemon supports (J8 skips itself on Windows:
+  # the harness `claude` shim is a POSIX script), on the lowest supported Node (`engines`
   # >=22) and on the repository's Node (.nvmrc, ADR 0011).
   agent-os-matrix:
     name: agent-os (${{ matrix.os }}, node ${{ matrix.node }})
@@ -84,7 +85,7 @@ jobs:
 
       - run: pnpm typecheck
 
-      - name: Agent, fake Claude Code and journeys J1/J2/J5
+      - name: Agent, fake Claude Code and journeys J1/J2/J5/J8/J12
         env:
           # Real service round trips (temp HOME, stand-in script); each one runs only on its OS.
           RC_TEST_REAL_LAUNCHCTL: '1'
@@ -97,6 +98,8 @@ jobs:
           packages/test-harness/src/journeys/j1-pair.test.ts
           packages/test-harness/src/journeys/j2-allow.test.ts
           packages/test-harness/src/journeys/j5-expiry.test.ts
+          packages/test-harness/src/journeys/j8-sessions.test.ts
+          packages/test-harness/src/journeys/j12-revoke.test.ts
 
       # Load smoke (M1-15, 07 #15): a short soak per OS. Duplicates, leaks and an
       # incomplete run fail the job (RV-QA-14); RSS growth is only reported. The 24 h run is
