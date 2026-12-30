@@ -229,6 +229,37 @@ describe('diff view (M2-02)', () => {
     expect(text()).toContain('2 more lines not shown.');
   });
 
+  it('clears expired lines and waits for a tap before loading another copy', async () => {
+    const { test, answer, asked } = await openFile();
+    answer({ status: 'ready', patch: FIXTURE_PATCH });
+    await settle();
+    expect(all('pre.diff')).toHaveLength(2);
+    act(() => {
+      test.phone.realtime.setState({ diffs: {} });
+    });
+    expect(all('pre.diff')).toHaveLength(0);
+    expect(text()).toContain('The preview has been cleared.');
+    expect(text()).not.toContain('Loading the diff');
+    expect(asked).toHaveBeenCalledTimes(1);
+    await click(mounted!.button('Load diff again'));
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(asked).toHaveBeenLastCalledWith(MAC, 'sess-1', FILE);
+    expect(text()).toContain('Loading the diff…');
+    answer({ status: 'ready', patch: '@@ new @@\n+fresh' });
+    await settle();
+    expect(all('pre.diff')[0]?.textContent).toBe('+fresh\n');
+  });
+
+  it('retries an unavailable preview without closing the file', async () => {
+    const { answer, asked } = await openFile();
+    answer({ status: 'unavailable' });
+    await settle();
+    await click(mounted!.button('Load diff again'));
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(mounted!.button('a.ts').getAttribute('aria-expanded')).toBe('true');
+    expect(text()).not.toContain('Load diff again');
+  });
+
   it('says when the diff is unavailable or empty', async () => {
     const { answer } = await openFile();
     answer({ status: 'unavailable' });

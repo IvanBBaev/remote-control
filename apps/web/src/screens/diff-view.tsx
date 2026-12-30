@@ -83,14 +83,28 @@ export function DiffView(props: {
     phone.realtime,
     (state) => state.diffs[diffKey(machineId, sessionId, file)],
   );
-  useEffect(() => {
+  const [requested, setRequested] = useState(false);
+  const request = useCallback(() => {
     phone.diff(machineId, sessionId, file);
   }, [phone, machineId, sessionId, file]);
-  if (view === undefined || view.status === 'loading') {
+  useEffect(() => {
+    request();
+    setRequested(true);
+  }, [request]);
+  if (!requested || view?.status === 'loading') {
     return <p className="meta diff-status">Loading the diff…</p>;
   }
-  if (view.status === 'unavailable' || view.patch === undefined) {
-    return <p className="meta diff-status">The diff is not available.</p>;
+  // Completed previews expire from the store even with the file still open.
+  // Wait for a tap before fetching another copy.
+  if (view === undefined || view.status === 'unavailable' || view.patch === undefined) {
+    return (
+      <p className="meta diff-status">
+        {view === undefined ? 'The preview has been cleared.' : 'The diff is not available.'}{' '}
+        <button type="button" className="link" onClick={request}>
+          Load diff again
+        </button>
+      </p>
+    );
   }
   return <Patch patch={view.patch} truncated={view.truncated === true} />;
 }
