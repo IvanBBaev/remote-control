@@ -128,8 +128,8 @@ every parallel session reads. The rest follows the collision-free order in
 | RV-ARC-14 | Break the type-only cycle `pending-store` ↔ `ports/agent-adapter` | 08 | — | S | — | done c108fb2 |
 | RV-ARC-11 | `@simplewebauthn/browser` to devDependencies in phone-core | 08 | hotspot | S | — | done 4804620 |
 | RV-ARC-04 | Exhaustive handler table instead of the `apply()` switch | 08 | arch | M | RV-ARC-01 | done 48fc196 |
-| RV-ARC-02 | Extract the daemon graph from `runCommand` (`core/agent-runtime.ts`, `cli/run.ts`) | 08 | arch | L | RV-ARC-01; no evidence/requester/rules item `doing` | doing arch |
-| RV-ARC-03 | Command bodies into `cli/<command>.ts`; per-command help | 08 | arch | M | RV-ARC-02 | todo |
+| RV-ARC-02 | Extract the daemon graph from `runCommand` (`core/agent-runtime.ts`, `cli/run.ts`) | 08 | arch | L | RV-ARC-01; no evidence/requester/rules item `doing` | done b6f59b6 |
+| RV-ARC-03 | Command bodies into `cli/<command>.ts`; per-command help | 08 | arch | M | RV-ARC-02 | doing arch |
 | RV-ARC-05 | Split `session-hub.ts` into `core/session-hub/` | 08 | arch | L | V3-A03 done | todo |
 | RV-ARC-08 | `device-session.ts`, `hub-wire.ts`; rename `notify-hub.ts` | 08 | — | M | before V3-C12 claimed, or after V3-C13 | done 80fec19 |
 | RV-ARC-09 | phone-core exports map; phone-core tests into the package; drop web shims (absorbs RV-WEB-13 test move) | 08, 05 | sec-cards | L | after V3-S13; Q-ARC-3 | todo |

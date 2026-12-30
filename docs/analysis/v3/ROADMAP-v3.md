@@ -20,7 +20,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-S03c | Native app: tool label derived from `toolName` on the phone; inbox, session titles and widget snapshot revealed | 02 §7 | AB | S | done 530c25c |
 | V3-S03d | Mobile `cards.tsx` renders only `ApprovalCardText` (type-enforced reveal, no RN render test) | 02 §7 | AB | S | done dea39e0 |
 | V3-P01 | Vendor-watch script: V-K1…V-K4 strings | 01 §7 | AB | S | gated:v2 watch script (V2-P01) |
-| V3-P02 | Local `remotectl stats` demand counters (no telemetry) | 01 §7 | AB | S | todo |
+| V3-P02 | Local `remotectl stats` demand counters (no telemetry) | 01 §7 | AB | S | doing evidence |
 | V3-P03 | V-G2 demand gate record (`v3/gates.md`) | 01 §7 | AB | S | todo |
 | V3-P06 | README positioning + dated comparison table | 01 §7 | AB | S | todo (Q-V3-5 answered 2026-10-30) |
 | V3-C12 | Version gate (`upgrade_required`, MIN_* versions) | 03 §7 | AB | S | done 864e34c |
@@ -33,7 +33,7 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | ID | Item | Report | Br | Size | Status |
 |---|---|---|---|---|---|
 | V3-S01 | ADR: standing rules amend I1 (+ "Enforcement point" ADR field) | 02 §5.1 | AB | S | gated:v2 W-S1; owner Q-V3-2 |
-| V3-A02 | ADR: requester peer (role, binding, nonce, rate limit, revoke) | 04 §7 | AB | M | todo |
+| V3-A02 | ADR: requester peer (role, binding, nonce, rate limit, revoke) | 04 §7 | AB | M | doing requester |
 | V3-S13 | SECURITY.md 3.0 section | 02 §7 | AB | S | after V3-S01 |
 
 ## Phase C — foundations
