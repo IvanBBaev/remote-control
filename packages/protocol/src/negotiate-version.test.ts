@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { negotiateVersion } from './negotiate-version.js';
-import { MinimumVersions, requiredUpgrade, UpgradeRequired } from './upgrade-required.js';
+import {
+  MinimumVersions,
+  parseUpgradeRequired,
+  requiredUpgrade,
+  UpgradeRequired,
+} from './upgrade-required.js';
 import { VERSION_TABLE } from './version.js';
 
 describe('VERSION_TABLE', () => {
@@ -85,5 +90,12 @@ describe('software version gate', () => {
     expect(UpgradeRequired.safeParse({ ...frame, url: 'https://example.invalid' }).success).toBe(
       false,
     );
+  });
+  it('reads a refusal and nothing else', () => {
+    const frame = requiredUpgrade({ kind: 'agent', version: '0.0.0' }, limits);
+    expect(parseUpgradeRequired(JSON.stringify(frame))).toEqual(frame);
+    for (const text of ['', '{', 'null', '{"kind":"hello_ok"}'])
+      expect(parseUpgradeRequired(text)).toBeNull();
+    expect(parseUpgradeRequired(JSON.stringify({ ...frame, url: 'https://x.invalid' }))).toBeNull();
   });
 });

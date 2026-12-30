@@ -543,6 +543,22 @@ describe('runCli', () => {
       expect(h.err()).toContain(`no phone ${phone.device.id} on this account`);
     });
 
+    it('AC: run prints the npx upgrade line when the relay refuses this version (V3-C12)', async () => {
+      const r = relayHarness();
+      await writeConfig({ relay: { url: RELAY_URL } });
+      expect(await r.login()).toBe(EXIT_OK);
+      r.relay.minimumAgent = '99.0.0';
+      const { controller, running } = startDaemon((signal) => r.run(['run'], signal));
+      await vi.waitFor(() => expect(h.err()).toContain('`npx remotectl@latest run`'));
+      expect(h.err()).toContain('the relay needs remotectl 99.0.0 or newer');
+      expect(r.relay.online(r.relay.agent.id)).toBe(false);
+      controller.abort();
+      expect(await running).toBe(EXIT_OK);
+      const log = await readFile(join(h.c.paths.log, 'agent.1.log'), 'utf8');
+      const refusal = log.split('\n').find((line) => line.includes('"relay_upgrade_required"'));
+      expect(JSON.parse(refusal ?? '{}')).toMatchObject({ minimum: '99.0.0' });
+    });
+
     it('run drops every phone and stays offline when the account is deleted (M1-10)', async () => {
       const r = relayHarness();
       await writeConfig({ relay: { url: RELAY_URL } });

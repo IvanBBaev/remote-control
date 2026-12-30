@@ -26,6 +26,7 @@ describe('realtime store', () => {
       commands: {},
       diffs: {},
       revoked: null,
+      upgradeRequired: null,
     });
   });
 

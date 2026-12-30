@@ -1,6 +1,7 @@
 import {
   encodeFrame,
   parseFrame,
+  parseUpgradeRequired,
   REVOKED_CLOSE_CODE,
   VERSION_TABLE,
   type Envelope,
@@ -26,13 +27,18 @@ export const HOLD_RETRY_MS = 2_000;
 const PING_INTERVAL_MS = 25_000;
 const INBOUND_TIMEOUT_MS = 35_000;
 const HEARTBEAT_TIMEOUT_CODE = 4008;
+/** The attempt from which {@link backoffDelay} stays at its ceiling. */
+const SLOWEST_ATTEMPT = 16;
 
 /**
  * Full-jitter-half backoff: the ceiling doubles per failed attempt from 1 s up to 60 s,
  * and the delay is uniform in `[ceiling / 2, ceiling]` (drawn from the `Random` port).
  */
 export function backoffDelay(attempt: number, random: Random): number {
-  const ceiling = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** Math.min(attempt, 16));
+  const ceiling = Math.min(
+    BACKOFF_MAX_MS,
+    BACKOFF_MIN_MS * 2 ** Math.min(attempt, SLOWEST_ATTEMPT),
+  );
   const bytes = random.bytes(4);
   const fraction = ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
   return Math.round(ceiling / 2 + (fraction / 2 ** 32) * (ceiling / 2));
@@ -76,6 +82,12 @@ export interface RelayClientOptions {
    * the client has stopped and never reconnects.
    */
   readonly onRevoked?: (reason: string) => void;
+  /**
+   * The relay refuses this version of `remotectl` and names the oldest one it accepts.
+   * Reported once per minimum until a hello succeeds. The client keeps retrying at the
+   * slowest pace, because the relay's operator may lower the minimum again.
+   */
+  readonly onUpgradeRequired?: (minimum: string) => void;
 }
 
 export interface RelayClient {
@@ -102,6 +114,7 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
   let attempt = 0;
   let socket: WebSocketConnection | undefined;
   let ready = false;
+  let refusedBelow: string | undefined;
   let pendingTimer: TimerHandle | undefined;
   let helloTimer: TimerHandle | undefined;
   let pingTimer: TimerHandle | undefined;
@@ -213,6 +226,14 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
         },
         onMessage(text) {
           if (!open || stopped) return;
+          const refusal = wasReady ? null : parseUpgradeRequired(text);
+          if (refusal !== null) {
+            attempt = SLOWEST_ATTEMPT;
+            if (refusedBelow === refusal.minimum) return;
+            refusedBelow = refusal.minimum;
+            options.onUpgradeRequired?.(refusal.minimum);
+            return;
+          }
           const parsed = parseFrame(text);
           if (!parsed.ok) return;
           const frame = parsed.frame;
@@ -222,6 +243,7 @@ export function createRelayClient(options: RelayClientOptions): RelayClient {
             wasReady = true;
             ready = true;
             attempt = 0;
+            refusedBelow = undefined;
             pingTimer = timer.after(PING_INTERVAL_MS, ping);
             watchInbound();
             options.onReady(frame);

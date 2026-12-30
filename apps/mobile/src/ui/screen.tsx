@@ -22,10 +22,25 @@ export function Screen({
           <Text style={styles.title}>{title}</Text>
           {subtitle !== undefined && <Text style={styles.subtitle}>{subtitle}</Text>}
         </View>
+        <UpgradeBanner />
         <SampleBanner />
         {children}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** The relay refuses this version of the app until it is updated (V3-C12). */
+function UpgradeBanner() {
+  const minimum = useInbox((state) => state.upgradeRequired);
+  if (minimum === null) return null;
+  return (
+    <View accessibilityRole="alert" style={styles.banner}>
+      <Text style={styles.bannerText}>
+        This app is too old for the relay, which needs {minimum} or newer. Update it in the App
+        Store.
+      </Text>
+    </View>
   );
 }
 

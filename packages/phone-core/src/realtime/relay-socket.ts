@@ -1,6 +1,7 @@
 import {
   encodeFrame,
   parseFrame,
+  parseUpgradeRequired,
   REVOKED_CLOSE_CODE,
   VERSION_TABLE,
 } from '@remote-control/protocol';
@@ -28,6 +29,9 @@ export const BACKOFF_MAX_MS = 30_000;
 /** Without `hello_ok` by then the attempt counts as failed. */
 export const CONNECT_TIMEOUT_MS = 10_000;
 
+/** The attempt from which {@link backoffDelay} stays at its cap. */
+const SLOWEST_ATTEMPT = 5;
+
 export type SocketStatus = 'connecting' | 'open' | 'reconnecting' | 'stopped';
 
 export interface RelaySocketEvents {
@@ -42,6 +46,11 @@ export interface RelaySocketEvents {
    * The socket stops for good; `reason` is the close reason.
    */
   onRevoked?(reason: string): void;
+  /**
+   * The relay refuses this version of the app and names the oldest one it accepts. The
+   * socket keeps retrying at the slowest pace: the relay's operator may lower the minimum.
+   */
+  onUpgradeRequired?(minimum: string): void;
 }
 
 export interface RelaySocketOptions extends RelaySocketEvents {
@@ -155,6 +164,12 @@ export function createRelaySocket(options: RelaySocketOptions): RelaySocket {
   };
 
   const onMessage = (data: string): void => {
+    const refusal = open ? null : parseUpgradeRequired(data);
+    if (refusal !== null) {
+      attempt = SLOWEST_ATTEMPT;
+      options.onUpgradeRequired?.(refusal.minimum);
+      return;
+    }
     const parsed = parseFrame(data);
     if (!parsed.ok) return;
     const frame = parsed.frame;

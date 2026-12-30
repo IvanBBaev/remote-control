@@ -131,8 +131,12 @@ it('resets and expires sample data without changing live sessions', async () => 
 it('records live outcomes only for the current phone and offers recovery when needed', async () => {
   await connect(connection);
   const show = mocks.subscribe.mock.calls[0]![0];
-  show({ machines: { one: { name: 'first' }, two: { machine: { name: 'second' } } } });
+  show({
+    machines: { one: { name: 'first' }, two: { machine: { name: 'second' } } },
+    upgradeRequired: '2.0.0',
+  });
   expect(useInbox.getState().machines.map((m) => m.name)).toEqual(['first', 'second']);
+  expect(useInbox.getState().upgradeRequired).toBe('2.0.0');
   const { decide } = useInbox.getState();
   const input = { sessionId: 's-api', kind: 'deny' } as const;
   decide({ ...input, sessionId: 'missing' });
@@ -154,6 +158,7 @@ it('records live outcomes only for the current phone and offers recovery when ne
   decide(input);
   await signOut();
   expect(mocks.alert).toHaveBeenCalledTimes(2);
+  expect(useInbox.getState().upgradeRequired).toBeNull();
 });
 it('disconnects after persistence failure and reports a failed logout on Android', async () => {
   for (const error of [new Error('locked'), 'locked']) {

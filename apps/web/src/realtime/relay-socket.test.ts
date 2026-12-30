@@ -17,7 +17,7 @@ import type { SocketStatus } from './relay-socket.js';
 const PHONE = '0d6f8a52-3c5e-4f0b-9a4e-111111111111';
 const AGENT = '0d6f8a52-3c5e-4f0b-9a4e-222222222222';
 
-function setup() {
+function setup(extra: { onUpgradeRequired?: (minimum: string) => void } = {}) {
   const timer = createManualTimer();
   const sockets = fakeSockets();
   const statuses: [SocketStatus, number][] = [];
@@ -34,6 +34,7 @@ function setup() {
     onFrame: (frame) => frames.push(frame),
     onStatus: (status, failures) => statuses.push([status, failures]),
     onRevoked: (reason) => revoked.push(reason),
+    ...extra,
   });
   const connect = () => {
     sockets.last.open();
@@ -134,6 +135,31 @@ describe('relay socket', () => {
     t.timer.advance(1_200);
     t.sockets.last.onerror?.({});
     expect(t.statuses.at(-1)).toEqual(['reconnecting', 2]);
+  });
+
+  it('reports a refused version and retries at the cap until it is accepted (V3-C12)', () => {
+    const minimums: string[] = [];
+    const t = setup({ onUpgradeRequired: (minimum) => minimums.push(minimum) });
+    const refusal = JSON.stringify({
+      v: VERSION_TABLE.v,
+      kind: 'upgrade_required',
+      minimum: '2.0.0',
+      hint: 'store',
+    });
+    t.socket.start();
+    t.sockets.last.open();
+    t.sockets.last.onmessage?.({ data: refusal });
+    t.sockets.last.onclose?.({ code: 4426, reason: 'upgrade_required' });
+    expect(minimums).toEqual(['2.0.0']);
+    expect(t.statuses.at(-1)).toEqual(['reconnecting', 1]);
+    t.timer.advance(BACKOFF_MAX_MS - 1);
+    expect(t.sockets.all).toHaveLength(1);
+    t.timer.advance(1);
+    t.connect();
+    // On an open socket the frame means nothing.
+    t.sockets.last.onmessage?.({ data: refusal });
+    expect(minimums).toEqual(['2.0.0']);
+    expect(t.socket.status).toBe('open');
   });
 
   it('stops for good when the relay closes with 4002 (M1-10)', () => {

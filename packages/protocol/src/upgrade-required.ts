@@ -69,6 +69,20 @@ export const UpgradeRequired = z.strictObject({
 });
 export type UpgradeRequired = z.infer<typeof UpgradeRequired>;
 
+/**
+ * Reads the relay's refusal of a hello. It is not a member of `Frame`: it can only come
+ * before `hello_ok`, so a client checks for it there and nowhere else.
+ */
+export function parseUpgradeRequired(text: string): UpgradeRequired | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return UpgradeRequired.safeParse(value).data ?? null;
+}
+
 /** A missing floor keeps older clients with non-SemVer development labels compatible. */
 export function requiredUpgrade(
   client: Hello['client'],

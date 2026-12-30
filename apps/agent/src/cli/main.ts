@@ -475,6 +475,12 @@ async function runCommand(
             'terminal. Run `remotectl login` with a new enrolment token to use the phone again.\n',
         );
       },
+      onUpgradeRequired: (minimum) => {
+        c.output.stderr(
+          `remotectl run: the relay needs remotectl ${minimum} or newer (this is ${c.version}); ` +
+            'requests stay in the terminal. Stop this and run `npx remotectl@latest run`.\n',
+        );
+      },
     });
   } else {
     log.logger.info({

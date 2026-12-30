@@ -127,6 +127,8 @@ export interface RealtimeState {
    * `account_deleted`. The app signs out; a new connect clears it.
    */
   readonly revoked: string | null;
+  /** The oldest app version the relay accepts, while it refuses this one (V3-C12). */
+  readonly upgradeRequired: string | null;
 }
 
 export type RealtimeStore = StoreApi<RealtimeState>;
@@ -144,6 +146,7 @@ export function createRealtimeStore(): RealtimeStore {
     commands: {},
     diffs: {},
     revoked: null,
+    upgradeRequired: null,
   }));
 }
 

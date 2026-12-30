@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createTestPhone } from './realtime/test-phone.js';
 import { fixtures } from './test-fixtures.js';
 import { renderApp } from './test-render.js';
 import { watchUpdates } from './updates.js';
@@ -57,6 +58,40 @@ describe('service worker updates', () => {
       app.button('Reload').click();
       expect(t.reload).toHaveBeenCalledOnce();
       expect(t.worker.postMessage).not.toHaveBeenCalled();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it('says the app is too old when the relay refuses it, and reloads it (V3-C12)', async () => {
+    const t = setup();
+    const reload = vi.fn();
+    const test = createTestPhone();
+    vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    const app = await renderApp('/sessions', fixtures.onboarded, {
+      platform: { ...t.platform, reload },
+      phone: test.phone,
+    });
+    try {
+      act(() => test.phone.realtime.setState({ upgradeRequired: '2.0.0' }));
+      expect(app.container.textContent).toContain('needs 2.0.0 or newer');
+      app.button('Reload').click();
+      expect(reload).toHaveBeenCalledOnce();
+
+      // A waiting update is applied in place of a plain reload, under the same notice.
+      t.registration.waiting = t.worker;
+      act(() => {
+        t.registration.installing = new EventTarget();
+        t.registration.dispatchEvent(new Event('updatefound'));
+        t.registration.installing.dispatchEvent(new Event('statechange'));
+      });
+      expect(app.container.textContent).not.toContain('A new version');
+      app.button('Reload').click();
+      expect(t.worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
+      expect(reload).toHaveBeenCalledOnce();
+
+      act(() => test.phone.realtime.setState({ upgradeRequired: null }));
+      expect(app.container.textContent).not.toContain('or newer');
     } finally {
       app.unmount();
     }

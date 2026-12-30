@@ -26,6 +26,8 @@ export interface PlatformActions {
   readonly setBadge?: (count: number) => void;
   /** Where the service worker posts `navigate` after a notification tap. */
   readonly serviceWorker?: NavigationSource;
+  /** Loads the app again, for a version the relay refuses with no update waiting. */
+  readonly reload?: () => void;
   readonly watchUpdates?: (offer: (reload: () => void) => void) => () => void;
   /** Reads the pairing QR with the camera (M2-04); missing without a camera API. */
   readonly qrScanner?: QrScanner;

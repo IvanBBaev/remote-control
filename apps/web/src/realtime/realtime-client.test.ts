@@ -1144,6 +1144,20 @@ describe('realtime client', () => {
     expect(t.store.getState().requests).toEqual({});
   });
 
+  it('keeps the minimum version in the store while the relay refuses this one (V3-C12)', async () => {
+    const t = await setup();
+    await t.client.start();
+    t.sockets.last.open();
+    t.sockets.last.onmessage?.({
+      data: JSON.stringify({ v: 1, kind: 'upgrade_required', minimum: '2.0.0', hint: 'store' }),
+    });
+    t.sockets.last.onclose?.({ code: 4426, reason: 'upgrade_required' });
+    expect(t.store.getState().upgradeRequired).toBe('2.0.0');
+    t.client.wake();
+    await t.connect();
+    expect(t.store.getState().upgradeRequired).toBeNull();
+  });
+
   it('forgets every machine and flags the store on close 4002 (M1-10)', async () => {
     const t = await setup();
     await t.client.start();

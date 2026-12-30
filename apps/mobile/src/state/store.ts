@@ -37,6 +37,8 @@ interface InboxStore extends Inbox {
   /** The signed-in relay API while live (APNs token registration, M4-05). */
   readonly relay: RelayApi | undefined;
   readonly machines: readonly MachineRow[];
+  /** The oldest app version the relay accepts, while it refuses this one (V3-C12). */
+  readonly upgradeRequired: string | null;
   decide: (input: DecisionInput) => void;
   expire: () => void;
   reset: () => void;
@@ -55,6 +57,7 @@ export const useInbox = create<InboxStore>()((set, get) => ({
   phone: undefined,
   relay: undefined,
   machines: [],
+  upgradeRequired: null,
   decide: (input) => {
     const { phone, sessions } = get();
     if (phone === undefined) {
@@ -112,6 +115,7 @@ export const useInbox = create<InboxStore>()((set, get) => ({
       phone: undefined,
       relay: undefined,
       machines: [],
+      upgradeRequired: null,
       live: { state: 'connecting' },
     });
     try {
@@ -128,6 +132,7 @@ export const useInbox = create<InboxStore>()((set, get) => ({
       const show = (state = phone.realtime.getState()) => {
         set({
           sessions: sessionsFromRealtime(state, systemNow()),
+          upgradeRequired: state.upgradeRequired,
           machines: Object.values(state.machines).map(({ deviceId, machine, name, online }) => ({
             deviceId,
             name: machine?.name ?? name,
@@ -164,6 +169,7 @@ export const useInbox = create<InboxStore>()((set, get) => ({
       phone: undefined,
       relay: undefined,
       machines: [],
+      upgradeRequired: null,
       live: { state: 'signing_out' },
     });
 

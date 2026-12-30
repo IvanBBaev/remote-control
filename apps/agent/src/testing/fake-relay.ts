@@ -6,6 +6,7 @@ import {
   type Envelope,
   type Frame,
   type RelayErrorCode,
+  type UpgradeRequired,
 } from '@remote-control/protocol';
 
 import type { FetchFn } from '../adapters/npm-registry.js';
@@ -65,6 +66,8 @@ export interface FakeRelay {
   readonly errors: { readonly deviceId: string; readonly code: RelayErrorCode }[];
   /** Holds `hello_ok` back (for timeout tests). */
   silent: boolean;
+  /** Refuses every agent hello and names this as the oldest accepted version (V3-C12). */
+  minimumAgent: string | null;
   /** Closes a device's socket from the relay side. */
   disconnect(deviceId: string, code?: number): void;
   online(deviceId: string): boolean;
@@ -145,6 +148,16 @@ export function createFakeRelay(clock: Clock, enrolledName?: string): FakeRelay 
       return close(socket, 4001, 'unsupported version');
     }
     if (relay.silent) return;
+    if (relay.minimumAgent !== null && socket.device.kind === 'agent') {
+      const refusal: UpgradeRequired = {
+        v: VERSION_TABLE.v,
+        kind: 'upgrade_required',
+        minimum: relay.minimumAgent,
+        hint: 'npx',
+      };
+      later(() => socket.handlers.onMessage(JSON.stringify(refusal)));
+      return close(socket, 4426, 'upgrade_required');
+    }
     const previous = sockets.get(socket.device.id);
     if (previous !== undefined) {
       sockets.delete(socket.device.id);
@@ -376,6 +389,7 @@ export function createFakeRelay(clock: Clock, enrolledName?: string): FakeRelay 
     routed: [],
     errors: [],
     silent: false,
+    minimumAgent: null,
     disconnect(deviceId, code = 1012) {
       const socket = sockets.get(deviceId);
       if (socket !== undefined) close(socket, code, 'relay closed');

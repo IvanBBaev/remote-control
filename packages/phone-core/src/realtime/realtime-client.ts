@@ -290,11 +290,16 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     onStatus: (status, failures) => {
       update(() => ({ connection: status, failures }));
       if (status !== 'open') resetSessions();
-      if (status === 'open') stopPolling();
-      else if (status !== 'stopped' && failures >= POLL_AFTER_FAILURES) startPolling();
+      if (status === 'open') {
+        update(() => ({ upgradeRequired: null }));
+        stopPolling();
+      } else if (status !== 'stopped' && failures >= POLL_AFTER_FAILURES) startPolling();
     },
     onRevoked: (reason) => {
       enqueue(() => onRevoked(reason));
+    },
+    onUpgradeRequired: (minimum) => {
+      update(() => ({ upgradeRequired: minimum }));
     },
   });
 
@@ -793,7 +798,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     async start() {
       if (running) return;
       running = true;
-      update(() => ({ revoked: null }));
+      update(() => ({ revoked: null, upgradeRequired: null }));
       await reloadMachines();
       pruneViews();
       socket.start();

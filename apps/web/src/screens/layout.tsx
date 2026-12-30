@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
 
@@ -56,9 +57,19 @@ export function ErrorNotice({
 }
 
 function UpdatePrompt() {
-  const { platform } = useAppState();
+  const { platform, phone } = useAppState();
+  const minimum = useStore(phone.realtime, (state) => state.upgradeRequired);
   const [reload, setReload] = useState<() => void>();
   useEffect(() => platform.watchUpdates?.((apply) => setReload(() => apply)), [platform]);
+  if (minimum !== null) {
+    const apply = reload ?? platform.reload;
+    return (
+      <ErrorNotice>
+        This version of the app is too old for the relay, which needs {minimum} or newer.{' '}
+        {apply && <button onClick={apply}>Reload</button>}
+      </ErrorNotice>
+    );
+  }
   if (!reload) return null;
   return (
     <p className="notice" role="status">

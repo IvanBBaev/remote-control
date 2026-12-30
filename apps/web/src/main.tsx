@@ -42,14 +42,16 @@ bindLifecycle(phone, { window, document });
 // `cameraQrScanner` also copes with `mediaDevices` missing outside a secure context.
 const qrScanner = cameraQrScanner(navigator.mediaDevices);
 
+const reload = () => window.location.reload();
+
 void bootstrap({
   container,
   env: readBrowserEnvironment(window),
   notifications: 'Notification' in window ? Notification : undefined,
+  reload,
   ...('serviceWorker' in navigator && {
     serviceWorker: navigator.serviceWorker,
-    watchUpdates: (offer) =>
-      watchUpdates(navigator.serviceWorker, offer, () => window.location.reload()),
+    watchUpdates: (offer) => watchUpdates(navigator.serviceWorker, offer, reload),
   }),
   badge: navigator,
   ...(qrScanner && { qrScanner }),

@@ -356,4 +356,56 @@ describe('createRelayClient', () => {
     ready.last().handlers.onClose(1006, '');
     expect(ready.events.at(-1)).toBe('retry 1006 500');
   });
+
+  describe('a refused version (V3-C12)', () => {
+    const refusal = (minimum: string) =>
+      JSON.stringify({ v: 1, kind: 'upgrade_required', minimum, hint: 'npx' });
+
+    async function refuse(t: ReturnType<typeof setup>, minimum: string): Promise<void> {
+      t.last().handlers.onOpen();
+      t.last().handlers.onMessage(refusal(minimum));
+      t.last().handlers.onClose(4426, 'upgrade_required');
+      await flush();
+    }
+
+    async function retryNow(t: ReturnType<typeof setup>): Promise<void> {
+      t.time.advance(BACKOFF_MAX_MS);
+      await flush();
+    }
+
+    it('names each minimum once and keeps retrying at the slowest pace', async () => {
+      const minimums: string[] = [];
+      const t = setup({ onUpgradeRequired: (minimum) => minimums.push(minimum) });
+      t.client.start();
+      await flush();
+      await refuse(t, '2.0.0');
+      expect(t.events).toEqual([`retry 4426 ${BACKOFF_MAX_MS / 2}`]);
+      await retryNow(t);
+      await refuse(t, '2.0.0');
+      expect(minimums).toEqual(['2.0.0']);
+      await retryNow(t);
+      await refuse(t, '3.0.0');
+      expect(minimums).toEqual(['2.0.0', '3.0.0']);
+      expect(t.sockets).toHaveLength(3);
+    });
+
+    it('connects and starts over once the relay accepts the version again', async () => {
+      const minimums: string[] = [];
+      const t = setup({ onUpgradeRequired: (minimum) => minimums.push(minimum) });
+      t.client.start();
+      await flush();
+      await refuse(t, '2.0.0');
+      await retryNow(t);
+      t.last().handlers.onOpen();
+      t.deliver(HELLO_OK);
+      // After hello_ok the frame means nothing.
+      t.last().handlers.onMessage(refusal('9.0.0'));
+      expect(t.client.ready).toBe(true);
+      t.last().handlers.onClose(1012, 'restart');
+      expect(t.events.at(-1)).toBe('retry 1012 500');
+      await retryNow(t);
+      await refuse(t, '2.0.0');
+      expect(minimums).toEqual(['2.0.0', '2.0.0']);
+    });
+  });
 });

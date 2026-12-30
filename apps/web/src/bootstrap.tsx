@@ -51,6 +51,7 @@ export interface ClipboardApi {
 export interface PlatformApis {
   readonly relay: Pick<RelayApi, 'pushKey' | 'savePushSubscription'>;
   readonly serviceWorker?: ServiceWorkerApi;
+  readonly reload?: PlatformActions['reload'];
   readonly watchUpdates?: PlatformActions['watchUpdates'];
   readonly badge?: BadgeApi;
   readonly qrScanner?: QrScanner;
@@ -64,6 +65,7 @@ export function createPlatformActions(
   api: NotificationApi | undefined,
   {
     relay,
+    reload,
     watchUpdates,
     serviceWorker,
     badge,
@@ -76,6 +78,7 @@ export function createPlatformActions(
 ): PlatformActions {
   const copyText = clipboard?.writeText?.bind(clipboard);
   return {
+    ...(reload && { reload }),
     ...(watchUpdates && { watchUpdates }),
     ...(qrScanner && { qrScanner }),
     ...(wideLayout && { wideLayout }),
@@ -104,6 +107,7 @@ export interface BootstrapOptions {
   readonly env: BrowserEnvironment;
   readonly notifications: NotificationApi | undefined;
   readonly serviceWorker?: ServiceWorkerApi;
+  readonly reload?: PlatformActions['reload'];
   readonly watchUpdates?: PlatformActions['watchUpdates'];
   readonly badge?: BadgeApi;
   readonly qrScanner?: QrScanner;
@@ -150,6 +154,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<Root> {
           platform={createPlatformActions(options.notifications, {
             relay,
             ...(options.serviceWorker && { serviceWorker: options.serviceWorker }),
+            reload: options.reload,
             watchUpdates: options.watchUpdates,
             ...(options.badge && { badge: options.badge }),
             ...(options.qrScanner && { qrScanner: options.qrScanner }),

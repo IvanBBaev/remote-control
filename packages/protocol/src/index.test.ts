@@ -131,6 +131,7 @@ describe('@remote-control/protocol barrel', () => {
         'encodeFrame',
         'negotiateVersion',
         'MinimumVersions',
+        'parseUpgradeRequired',
         'requiredUpgrade',
         'UpgradeRequired',
         'parseFrame',

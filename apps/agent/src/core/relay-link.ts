@@ -33,6 +33,8 @@ export interface RelayLinkOptions extends Omit<SessionHubOptions, 'send' | 'log'
    * owner drops every peer (they belong to a gone account) and stays offline.
    */
   readonly onRevoked?: (reason: string) => void;
+  /** See {@link RelayClientOptions.onUpgradeRequired}. */
+  readonly onUpgradeRequired?: (minimum: string) => void;
 }
 
 export interface RelayLink {
@@ -88,6 +90,10 @@ export function createRelayLink(options: RelayLinkOptions): RelayLink {
       log('relay_revoked', { reason });
       hub.relayDown();
       options.onRevoked?.(reason);
+    },
+    onUpgradeRequired(minimum) {
+      log('relay_upgrade_required', { minimum });
+      options.onUpgradeRequired?.(minimum);
     },
   });
   return {
