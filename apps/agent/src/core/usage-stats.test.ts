@@ -126,6 +126,24 @@ describe('usage stats', () => {
     );
   });
 
+  it('keeps multiline folder names on one status line and preserves history keys', () => {
+    const name = 'café\r\napi\t\u001b\u0085\u2028\u2029\u202e';
+    const stats = recordStats(emptyStats(), name, { approvals: 1 }, 1);
+    const label = String.raw`café\u000d\u000aapi\u0009\u001b\u0085\u2028\u2029\u202e`;
+
+    expect(formatStats(stats)[1]).toBe(`  ${label}  ${statsSummary(counts({ approvals: 1 }))}`);
+    expect(statsHistory(stats)[0]?.project).toBe(name);
+  });
+
+  it('distinguishes a literal escape in stored stats from a newline', () => {
+    let stats = recordStats(emptyStats(), 'app\ntest', { sessionsStarted: 1 }, 1);
+    stats = recordStats(stats, String.raw`app\u000atest`, { sessionsStarted: 1 }, 1);
+    const lines = formatStats(stats).slice(1);
+
+    expect(lines).toContainEqual(expect.stringContaining(String.raw`  app\u000atest  `));
+    expect(lines).toContainEqual(expect.stringContaining(String.raw`  app\u005cu000atest  `));
+  });
+
   it('writes active time in minutes and hours', () => {
     expect(activeTimeText(59_999)).toBe('under a minute');
     expect(activeTimeText(12 * 60_000)).toBe('12 min');

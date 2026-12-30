@@ -161,13 +161,19 @@ export function statsSummary(stats: ProjectStats): string {
   ].join(', ');
 }
 
+/** Keep each folder on one terminal line without changing the project's stored name. */
+function statusProjectName(name: string): string {
+  const escape = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+  return name.replace(/[\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, escape);
+}
+
 /** `remotectl status` lines: the totals, then one indented line per project by name. */
 export function formatStats(stats: StatsFile): string[] {
   const projects = Object.entries(stats.projects).sort(([a], [b]) => a.localeCompare(b));
   if (projects.length === 0) return ['(none yet)'];
   return [
     statsSummary(totalStats(stats)),
-    ...projects.map(([name, project]) => `  ${name}  ${statsSummary(project)}`),
+    ...projects.map(([name, project]) => `  ${statusProjectName(name)}  ${statsSummary(project)}`),
   ];
 }
 
