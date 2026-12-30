@@ -64,10 +64,10 @@ claim an item by setting `doing <lane>` here on `main` before branching.
 | V3-A07 | Cloud recipe emitting the managed-settings snippet (repo hook = labelled experiment) | 04 §7 | AB | S | after V3-S09 |
 | V3-A09 | Phone dispatch to `claude --cloud` | 04 §7 | AB | S | after V3-A01 |
 | V3-A10 | On-device dictation | 04 §7 | AB | S | done b2a0807 (message field only: the native app has no start field yet; device pass open, docs/verification/dictation.md) |
-| V3-C14 | Watch Deny verification | 03 §7 | AB | S | todo |
+| V3-C14 | Watch Deny verification | 03 §7 | AB | S | gated:M4-05 (partial; needs a paired iPhone and Watch) |
 | V3-C15 | Desktop PWA install + badge | 03 §7 | AB | S | done 2cba5ac |
 | V3-C15a | Desktop installation page and verification steps for the existing manifest and badge | 03 §7 | AB | S | done 87d1554 |
-| V3-A11 | Spike: Copilot CLI / Cursor CLI | 04 §7 | AB | S | todo |
+| V3-A11 | Spike: Copilot CLI / Cursor CLI | 04 §7 | AB | S | gated:owner (needs both CLIs installed and signed in to record fixtures) |
 | V3-A12 | Copilot CLI adapter | 04 §7 | AB | M | gated:V3-A11 go |
 | V3-C05…C10 | Native Android (build, Keystore key, FCM, actions, passkeys, Play closed test) | 03 §7 | AB | L+ (+14 d) | gated:owner Q-V3-7 named demand |
 

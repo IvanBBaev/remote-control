@@ -47,7 +47,7 @@ any other, and only while no live branch edits that file.
 |---|---|
 | `packages/protocol/src/messages.ts`, `packages/protocol/src/index.ts` | **Append-only.** New schemas live in the lane's own file (§2); here only one import, one union member, one export line, added at the end of the list. A conflict is resolved by keeping both sides. |
 | `apps/agent/src/cli/main.ts` | Only a dispatch branch of ≤ 3 lines per new command; the command body lives in `apps/agent/src/cli/<command>.ts`. |
-| `apps/agent/src/cli/main.ts` (`runCommand`, `HELP_TEXT`), later `apps/agent/src/core/agent-runtime.ts` | `runCommand`: one wiring line per feature, next to the related ones; the behaviour lives in its own module. `HELP_TEXT`: add lines, do not reflow existing ones. Once RV-ARC-02 has moved the wiring to `agent-runtime.ts`, the same rule holds there. |
+| `apps/agent/src/cli/main.ts` (`runCommand`, `HELP_TEXT`), later `apps/agent/src/core/agent-runtime.ts` | `runCommand`: one wiring line per feature, next to the related ones; the behaviour lives in its own module. `HELP_TEXT`: add lines, do not reflow existing ones. RV-ARC-02 has moved the wiring to `agent-runtime.ts`; the same rule holds there. |
 | `apps/agent/src/core/session-hub.ts` | Additive only: one handler or one call into the lane's own module per item. Splitting or reordering it is an `arch` item. |
 | `apps/agent/src/core/relay-client.ts` | Owned by `version-gate` for the hello and its refusals. Other lanes add a callback option and its call, and leave the reconnect state machine alone. |
 | `packages/phone-core/src/realtime/realtime-client.ts` | No message handling: it lives in the table that `createMessageHandlers` in `apply-message.ts` (next to it) returns, which takes one entry per message kind; the reducer lives in the lane's own module. A missing kind fails the typecheck. |
@@ -62,7 +62,7 @@ any other, and only while no live branch edits that file.
 ## 4. Reserved names (decided here so lanes never collide)
 | Kind | Reservation |
 |---|---|
-| ADR numbers | 0018 standing rules (V3-S01) · 0019 requester peer (V3-A02) · 0020 push-gateway contract (V3-C01) · 0021 cloud-session mode (V3-S09) · 0022 version gate and skew policy (V3-C12, only if needed) · 0023+ first come, after these |
+| ADR numbers | 0018 standing rules (V3-S01) · 0019 requester peer (V3-A02) · 0020 push-gateway contract (V3-C01) · 0021 cloud-session mode (V3-S09) · 0022 version gate and skew policy (V3-C12, only if needed) · 0023 taken · 0024–0027 team policy, quorum, audit chain, enrolment (W-S1) · 0028+ first come |
 | Protocol `t` values | `upgrade_required` (version-gate) · `requester_request`, `requester_result` (requester) · `rule_grant`, `rule_revoke`, `rule_used` (rules) · `elicitation`, `elicitation_answer` (claude-surface) |
 | Agent config keys | `requesters:` · `rules:` · `notify:` (exceptions preset, rules lane) · `cloud:` · `stats:` |
 | CLI commands | `remotectl stats` · `approve` · `clients` · `pair --role requester` · `mcp` · `rules` · `init-hook --cloud` |
