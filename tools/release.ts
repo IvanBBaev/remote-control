@@ -2,9 +2,11 @@
 //
 //   tsx tools/release.ts version <x.y.z>          bump package.json + src/version.ts
 //   tsx tools/release.ts verify <tag> [tarball]   pre-publish checks run by release.yml
+//   node tools/release.ts npm <version>           npm new enough for trusted publishing
 //
 // The pure functions are exported for tools/release.test.ts; the CLI at the bottom only
-// does file I/O around them.
+// does file I/O around them. Only node: imports, so release.yml's gate job runs this file with
+// plain `node`, before any install.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +52,14 @@ export function isNewer(next: string, current: string): boolean {
     if (a[i] !== b[i]) return (a[i] ?? 0) > (b[i] ?? 0);
   }
   return false;
+}
+
+/** npm trusted publishing (OIDC) needs this version or later. */
+export const MIN_NPM_VERSION = '11.5.1';
+
+/** True when this npm can publish through trusted publishing. */
+export function supportsTrustedPublishing(npmVersion: string): boolean {
+  return npmVersion === MIN_NPM_VERSION || isNewer(npmVersion, MIN_NPM_VERSION);
 }
 
 /** The git tag a version is released under. */
@@ -177,7 +187,13 @@ function main(argv: readonly string[]): number {
     return problems.length === 0 ? 0 : 1;
   }
 
-  console.error('usage: release.ts version <x.y.z> | verify <tag> [tarball]');
+  if (command === 'npm' && arg !== undefined) {
+    if (supportsTrustedPublishing(arg)) return 0;
+    console.error(`npm ${arg} < ${MIN_NPM_VERSION}: no trusted publishing`);
+    return 1;
+  }
+
+  console.error('usage: release.ts version <x.y.z> | verify <tag> [tarball] | npm <version>');
   return 2;
 }
 

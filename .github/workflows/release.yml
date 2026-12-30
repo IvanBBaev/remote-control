@@ -35,7 +35,7 @@ jobs:
 
       # Trusted publishing needs npm >= 11.5.1; Node 24 (.nvmrc) ships npm 11.
       - name: Check npm for trusted publishing
-        run: node -e "const [a,b]=process.argv[1].split('.').map(Number);if(a<11||(a===11&&b<5)){console.error('npm '+process.argv[1]+' < 11.5.1');process.exit(1)}" "$(npm --version)"
+        run: node tools/release.ts npm "$(npm --version)"
 
       - run: pnpm install --frozen-lockfile
 
@@ -59,7 +59,7 @@ jobs:
           version="${GITHUB_REF_NAME#remotectl-v}"
           mkdir -p "$RUNNER_TEMP/verify" && cd "$RUNNER_TEMP/verify"
           npm init -y > /dev/null
-          for attempt in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             npm install --ignore-scripts "remotectl@$version" && break
             sleep 20
           done

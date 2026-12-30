@@ -11,6 +11,7 @@ import {
   REPOSITORY_URL,
   rewriteManifestVersion,
   rewriteVersionSource,
+  supportsTrustedPublishing,
   tagFor,
   tarballProblems,
 } from './release.js';
@@ -143,6 +144,16 @@ describe('release tarball check (M1-09)', () => {
         devDependencies: { x: 'workspace:*' },
       }),
     ).toEqual(['packed manifest still has workspace: ranges', 'packed exports point into src/']);
+  });
+});
+
+describe('npm version gate (RV-OPS-10)', () => {
+  it.each(['10.9.9', '11.4.9', '11.5.0', '11.5.1-pre.0', ''])('rejects npm %s', (version) => {
+    expect(supportsTrustedPublishing(version)).toBe(false);
+  });
+
+  it.each(['11.5.1', '11.6.0', '12.0.0'])('accepts npm %s', (version) => {
+    expect(supportsTrustedPublishing(version)).toBe(true);
   });
 });
 
