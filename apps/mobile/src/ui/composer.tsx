@@ -1,14 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { canDictate, dictate, type Dictation } from '../adapters/dictation';
 import { QUICK_REPLIES } from '../core/inbox';
 import { colors, radius } from './theme';
 
 /**
  * Instruct the agent: quick-reply chips over a text field (Coucou). Disabled while the
- * session waits on an approval or a question, which have to be answered first.
+ * session waits on an approval or a question, which have to be answered first. Dictation
+ * only fills the field; sending stays a separate, signed step.
  */
 export function Composer({
   disabled,
@@ -18,8 +20,38 @@ export function Composer({
   onSend: (text: string) => void;
 }) {
   const [text, setText] = useState('');
+  const [listening, setListening] = useState(false);
+  const dictation = useRef<Dictation | null>(null);
+  const cancelDictation = () => {
+    dictation.current?.cancel();
+    dictation.current = null;
+    setListening(false);
+  };
+  // Leaving the screen or a new request must not leave the microphone on.
+  useEffect(() => {
+    if (disabled) return;
+    return () => {
+      dictation.current?.cancel();
+      dictation.current = null;
+      setListening(false);
+    };
+  }, [disabled]);
+  const toggleDictation = () => {
+    if (listening) {
+      dictation.current?.stop();
+      return;
+    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setListening(true);
+    dictation.current = dictate(text, setText, (problem) => {
+      dictation.current = null;
+      setListening(false);
+      if (problem !== undefined) Alert.alert('Dictation', problem);
+    });
+  };
   const send = (value: string) => {
     if (disabled || !value.trim()) return;
+    cancelDictation();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onSend(value);
     setText('');
@@ -46,9 +78,19 @@ export function Composer({
       <View style={styles.inputRow}>
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(value) => {
+            // Typing takes over: later dictated words would overwrite the edit.
+            if (listening) cancelDictation();
+            setText(value);
+          }}
           editable={!disabled}
-          placeholder={disabled ? 'Answer the request first' : 'Tell the agent what to do'}
+          placeholder={
+            disabled
+              ? 'Answer the request first'
+              : listening
+                ? 'Listening…'
+                : 'Tell the agent what to do'
+          }
           placeholderTextColor={colors.textTertiary}
           style={styles.input}
           multiline
@@ -56,6 +98,27 @@ export function Composer({
           submitBehavior="submit"
           onSubmitEditing={() => send(text)}
         />
+        {canDictate && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
+            accessibilityState={{ selected: listening }}
+            disabled={disabled}
+            onPress={toggleDictation}
+            style={({ pressed }) => [
+              styles.mic,
+              listening && styles.micOn,
+              pressed && styles.pressed,
+            ]}
+          >
+            <SymbolView
+              name={listening ? 'stop.fill' : 'mic.fill'}
+              tintColor={colors.text}
+              size={18}
+              fallback={<Text style={styles.sendText}>{listening ? '■' : '●'}</Text>}
+            />
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send"
@@ -120,6 +183,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.brand,
   },
+  mic: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceRaised,
+  },
+  micOn: { backgroundColor: colors.red },
   sendOff: { backgroundColor: colors.surfaceRaised },
   sendText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   pressed: { opacity: 0.7 },
