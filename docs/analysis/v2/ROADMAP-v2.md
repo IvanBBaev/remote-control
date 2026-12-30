@@ -31,7 +31,7 @@ Work-package ids are the report ids; the report holds scope and machine-checkabl
 ## Phase C — 2.0 foundations
 | ID | Item | Report | Size | Status |
 |---|---|---|---|---|
-| W-S1 | ADR set (principals, quorum, audit, rules/I1, enroll) | 02 | S | todo |
+| W-S1 | ADR set (principals, quorum, audit, rules/I1, enroll) | 02 | S | doing sec |
 | V2-AG-01 | Fixtures spike for Claude fleet/subagent payloads | 04 | S | gated:needs real claude CLI |
 | V2-AG-02 | Protocol fields + event kinds | 04 | M | after V2-AG-01 |
 | V2-AG-03 | Adapter port split | 04 | M | after V2-AG-02 |
