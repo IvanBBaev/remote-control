@@ -53,10 +53,11 @@ function isHunk(value: unknown): value is Hunk {
     count(hunk['newStart']) &&
     count(hunk['newLines']) &&
     Array.isArray(hunk['lines']) &&
-    hunk['lines'].length > 0 &&
     hunk['lines'].every(
       (line) => typeof line === 'string' && /^[ +\-\\]/.test(line) && !line.includes('\n'),
-    )
+    ) &&
+    // Context and no-newline markers alone would hide the edit in the input.
+    hunk['lines'].some((line: string) => /^[+-]/.test(line))
   );
 }
 

@@ -82,6 +82,22 @@ describe('fileHunks (M2-02)', () => {
     }
   });
 
+  it('reconstructs a change when the reported body has no added or removed lines', () => {
+    const path = { file_path: '/a.ts' };
+    const input = { ...path, old_string: 'before', new_string: 'after' };
+    for (const lines of [[' shared'], ['\\ No newline at end of file']]) {
+      const response = { structuredPatch: [{ ...hunk(1), lines }] };
+      expect(fileHunks('Edit', input, response)?.hunks[0]?.lines).toEqual(['-before', '+after']);
+      expect(fileHunks('Edit', path, response)).toBeUndefined();
+    }
+  });
+
+  it('preserves a reported blank-line insertion and its file position', () => {
+    const reported = { ...hunk(1, 23), oldLines: 0, lines: ['+'] };
+    const found = fileHunks('Edit', { file_path: '/a.ts' }, { structuredPatch: [reported] });
+    expect(found?.hunks).toEqual([reported]);
+  });
+
   it('reconstructs the edit when one reported entry contains multiple lines', () => {
     const structuredPatch = [{ ...hunk(1), lines: ['-before', '+after\n+more'] }];
     const found = fileHunks(
