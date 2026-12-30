@@ -160,6 +160,17 @@ function clipLine(line: string): string {
   return line.slice(0, splitsPair ? MAX_DIFF_LINE_LENGTH - 1 : MAX_DIFF_LINE_LENGTH);
 }
 
+/** Apply the phone's line cap before a single wide line can evict the entire edit. */
+function clipHunks(hunks: readonly Hunk[]): { hunks: Hunk[]; truncated: boolean } {
+  let truncated = false;
+  const clipped = hunks.map((hunk) => {
+    if (hunk.lines.every((line) => line.length <= MAX_DIFF_LINE_LENGTH)) return hunk;
+    truncated = true;
+    return { ...hunk, lines: hunk.lines.map(clipLine) };
+  });
+  return { hunks: clipped, truncated };
+}
+
 /**
  * The patch text a phone gets (`DiffMessage.patch`): the newest hunks within
  * `MAX_DIFF_LINES` lines and `MAX_DIFF_LENGTH` characters, each line cut to
@@ -170,16 +181,12 @@ export function fitPatch(
   maxLines: number = MAX_DIFF_LINES,
   maxLength: number = MAX_DIFF_LENGTH,
 ): { readonly patch: string; readonly truncated: boolean } {
-  let truncated = false;
-  const clipped = hunks.map((hunk) => {
-    if (hunk.lines.every((line) => line.length <= MAX_DIFF_LINE_LENGTH)) return hunk;
-    truncated = true;
-    return { ...hunk, lines: hunk.lines.map(clipLine) };
-  });
+  const clipped = clipHunks(hunks);
+  let truncated = clipped.truncated;
   const kept: Hunk[] = [];
   let lines = 0;
-  for (let index = clipped.length - 1; index >= 0; index -= 1) {
-    const hunk = clipped[index]!;
+  for (let index = clipped.hunks.length - 1; index >= 0; index -= 1) {
+    const hunk = clipped.hunks[index]!;
     if (lines + hunk.lines.length + 1 <= maxLines) {
       kept.unshift(hunk);
       lines += hunk.lines.length + 1;
@@ -226,7 +233,7 @@ interface FileDiff {
 
 export interface StoredDiff {
   readonly hunks: readonly Hunk[];
-  /** Older hunks were dropped to fit the store's caps. */
+  /** Some hunks or parts of lines were left out to fit the preview. */
   readonly truncated: boolean;
 }
 
@@ -273,14 +280,15 @@ export function createDiffStore(limits: DiffStoreLimits = {}): DiffStore {
       const id = input.session_id;
       const files = sessions.get(id) ?? new Map<string, FileDiff>();
       const before = files.get(found.file);
-      const fitted = newestWithin([...(before?.hunks ?? []), ...found.hunks], fileLength);
+      const incoming = clipHunks(found.hunks);
+      const fitted = newestWithin([...(before?.hunks ?? []), ...incoming.hunks], fileLength);
       const length = fitted.hunks.reduce((sum, hunk) => sum + hunkLength(hunk), 0);
       total += length - (before?.length ?? 0);
       files.delete(found.file);
       files.set(found.file, {
         hunks: fitted.hunks,
         length,
-        truncated: (before?.truncated ?? false) || fitted.truncated,
+        truncated: (before?.truncated ?? false) || incoming.truncated || fitted.truncated,
       });
       // Re-inserted, so the map's order is least recently updated first.
       sessions.delete(id);

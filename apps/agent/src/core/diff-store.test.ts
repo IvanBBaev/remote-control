@@ -183,6 +183,21 @@ describe('createDiffStore (M2-02)', () => {
     expect(store.get(SESSION, '/b.ts')).toBeUndefined();
   });
 
+  it('keeps a clipped preview when a single source line exceeds the file budget', () => {
+    const store = createDiffStore({ fileLength: MAX_DIFF_LINE_LENGTH + 80 });
+    const removed = '-' + 'w'.repeat(MAX_DIFF_LINE_LENGTH + 200);
+    const structuredPatch = [{ ...hunk(1), lines: [removed, '+short'] }];
+    store.observe(post('Edit', { file_path: '/a.ts' }, { structuredPatch }));
+    const saved = store.get(SESSION, '/a.ts');
+    expect(saved?.hunks[0]?.lines).toEqual([removed.slice(0, MAX_DIFF_LINE_LENGTH), '+short']);
+    expect(structuredPatch[0]?.lines[0]).toBe(removed);
+    const message = diffMessage({ ...REQUEST, sessionId: SESSION, file: '/a.ts' }, saved);
+    expect(message.patch).toContain('+short');
+    expect(message.truncated).toBe(true);
+    store.observe(edit('/a.ts', 'next'));
+    expect(store.get(SESSION, '/a.ts')?.truncated).toBe(true);
+  });
+
   it('drops a file’s oldest hunks over its cap and marks it truncated', () => {
     const store = createDiffStore({ fileLength: 40 });
     store.observe(edit('/a.ts', 'first'));
