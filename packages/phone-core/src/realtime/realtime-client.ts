@@ -173,6 +173,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let seq = 0;
   let chain: Promise<void> = Promise.resolve();
   let pollTimer: TimerHandle | undefined;
+  let pollGeneration = 0;
   let running = false;
 
   const views = createViewUpdates(store, timer);
@@ -515,9 +516,12 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
 
   async function poll(): Promise<void> {
     pollTimer = undefined;
+    // wake() may start another request before this one settles. Only the
+    // latest poll in the current fallback period owns presence and retries.
+    const generation = ++pollGeneration;
     try {
       const state = await options.relay.state();
-      confirm(state.relayTs);
+      if (generation !== pollGeneration) return;
       update((current) => {
         const machines = { ...current.machines };
         for (const device of state.devices) {
@@ -529,13 +533,16 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
             lastSeen: device.lastSeen ?? machine.lastSeen,
           };
         }
-        return { machines };
+        return { machines, relayOffset: state.relayTs - timer.now(), confirmedAt: state.relayTs };
       });
     } catch (error) {
+      if (generation !== pollGeneration) return;
       // Offline or relay down: the label goes stale on its own; try again next round.
       fail(error);
     }
-    if (store.getState().polling && pollTimer === undefined) scheduleNextPoll();
+    if (generation === pollGeneration && store.getState().polling && pollTimer === undefined) {
+      scheduleNextPoll();
+    }
   }
 
   function scheduleNextPoll(): void {
@@ -552,6 +559,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   }
 
   function stopPolling(): void {
+    // Cancelling the timer alone cannot invalidate an in-flight /api/state.
+    pollGeneration += 1;
     pollTimer?.cancel();
     pollTimer = undefined;
     if (store.getState().polling) update(() => ({ polling: false }));

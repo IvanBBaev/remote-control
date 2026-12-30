@@ -952,6 +952,84 @@ describe('realtime client', () => {
   });
 
   describe('polling', () => {
+    async function startPendingPoll() {
+      const t = await setup();
+      let respond!: (state: RelayState) => void;
+      let rejectPoll!: (error: Error) => void;
+      const pending = new Promise<RelayState>((resolve, reject) => {
+        respond = resolve;
+        rejectPoll = reject;
+      });
+      t.state.mockReturnValueOnce(pending);
+      await t.client.start();
+      t.sockets.last.onclose?.({});
+      t.timer.advance(FIRST_RETRY_MAX_MS);
+      t.sockets.last.onclose?.({});
+      expect(t.state).toHaveBeenCalledTimes(1);
+      const relayTs = t.timer.now();
+      const reply = async (online: boolean) => {
+        respond({
+          relayTs,
+          cursor: 1,
+          devices: [
+            { deviceId: AGENT, kind: 'agent', name: 'Mac', online, lastSeen: 3, revoked: false },
+          ],
+        });
+        await pending;
+      };
+      return { ...t, reply, rejectPoll, pending };
+    }
+
+    it('ignores a delayed poll after hello_ok restores socket presence', async () => {
+      const t = await startPendingPoll();
+      t.timer.advance(FIRST_RETRY_MAX_MS * 2);
+      const socket = t.sockets.last;
+      socket.open();
+      const relayTs = t.timer.now() + 500;
+      socket.helloOk(PHONE, relayTs, [
+        { deviceId: AGENT, kind: 'agent', name: 'Mac', online: false, lastSeen: 41 },
+      ]);
+      await t.client.framesProcessed();
+      await t.reply(true);
+      expect(t.store.getState()).toMatchObject({
+        polling: false,
+        confirmedAt: relayTs,
+        relayOffset: 500,
+      });
+      expect(t.store.getState().machines[AGENT]).toMatchObject({ online: false, lastSeen: 41 });
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).toHaveBeenCalledTimes(1);
+      t.client.stop();
+    });
+
+    it('keeps the newer wake poll when the previous request settles last', async () => {
+      const t = await startPendingPoll();
+      t.client.wake();
+      await expect.poll(() => t.store.getState().machines[AGENT]?.lastSeen).toBe(42);
+      expect(t.state).toHaveBeenCalledTimes(2);
+      await t.reply(false);
+      expect(t.store.getState()).toMatchObject({
+        polling: true,
+        confirmedAt: t.timer.now() + 1_000,
+        relayOffset: 1_000,
+      });
+      expect(t.store.getState().machines[AGENT]).toMatchObject({ online: true, lastSeen: 42 });
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).toHaveBeenCalledTimes(3);
+      t.client.stop();
+    });
+
+    it('discards a late polling error after the client stops', async () => {
+      const t = await startPendingPoll();
+      t.client.stop();
+      const failure = new Error('stale request');
+      t.rejectPoll(failure);
+      await expect(t.pending).rejects.toBe(failure);
+      expect(t.errors).toEqual([]);
+      t.timer.advance(POLL_INTERVAL_MS);
+      expect(t.state).toHaveBeenCalledTimes(1);
+    });
+
     it('polls /api/state every 15 s after two failed attempts, while visible', async () => {
       let visible = true;
       const t = await setup({ visible: () => visible });
