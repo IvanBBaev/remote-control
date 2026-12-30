@@ -141,6 +141,16 @@ export const AgentConfig = z
       })
       .strict()
       .default({ backfill: false }),
+    stats: z
+      .object({
+        /**
+         * Count held requests and phone approvals per day and kind of tool for
+         * `remotectl stats` (V3-P02). Off by default; the counts stay on this computer.
+         */
+        demand: z.boolean().default(false),
+      })
+      .strict()
+      .default({ demand: false }),
     relay: z
       .object({
         /** Relay origin; `wss:` or `https:` (`ws:`/`http:` on loopback for development). */

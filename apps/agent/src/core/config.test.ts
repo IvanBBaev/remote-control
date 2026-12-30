@@ -28,6 +28,7 @@ describe('parseConfig', () => {
         always: { destinations: ['session'] },
         notifications: { turnFinished: false, needsInput: false },
         transcripts: { backfill: false },
+        stats: { demand: false },
       },
     });
   });

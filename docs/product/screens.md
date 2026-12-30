@@ -195,6 +195,11 @@ screens through their accessible names, which are part of the screen contract:
   line per repository — sessions, tool calls, active time, approved, denied and "last
   active … ago" in relay time. The phone keeps them in memory only.
 
+- Demand counter (V3-P02, opt-in with `stats.demand` in the config): `demand.json` in the
+  data directory counts held requests and phone approvals per UTC day and kind of tool, for
+  the last 7 days. It holds no command, folder or tool input. `remotectl stats [--json]`
+  prints it, and nothing sends it, not even to a phone.
+
 ### New session and follow-up (M1-04, D7)
 
 - New session (`/new`) picks a paired computer (the first online one by default; others

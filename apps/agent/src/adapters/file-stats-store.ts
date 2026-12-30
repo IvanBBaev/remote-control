@@ -3,7 +3,7 @@ import type { StatDelta, StatsFile } from '../core/usage-stats.js';
 import type { Clock } from '../ports/clock.js';
 import type { FileSystem } from '../ports/file-system.js';
 import type { PathPort } from '../ports/path-port.js';
-import { SECRET_DIR_MODE, SECRET_FILE_MODE } from './file-key-store.js';
+import { createCounterFile } from './counter-file.js';
 
 export const STATS_FILE = 'stats.json';
 
@@ -29,37 +29,19 @@ export interface FileStatsStoreOptions {
   readonly onWarning?: (message: string) => void;
 }
 
-/**
- * `stats.json` in the data directory: 0600 in a 0700 directory, written atomically (D22).
- * Writes are serialised, so concurrent hooks never lose a count.
- */
+/** `stats.json` in the data directory. */
 export function createFileStatsStore(options: FileStatsStoreOptions): StatsStore {
-  const { dir, fs } = options;
-  const path = options.paths.join(dir, STATS_FILE);
-  let queue: Promise<void> = Promise.resolve();
-
-  async function read(): Promise<StatsFile> {
-    const text = await fs.readText(path);
-    return (text === undefined ? undefined : parseStats(text)) ?? emptyStats();
-  }
-
-  async function write(project: string | undefined, delta: StatDelta): Promise<void> {
-    const next = recordStats(await read(), project, delta, options.clock.now());
-    await fs.ensureDir(dir, SECRET_DIR_MODE);
-    await fs.writeTextAtomic(path, `${JSON.stringify(next, null, 2)}\n`, SECRET_FILE_MODE);
-  }
-
+  const { clock, ...rest } = options;
+  const file = createCounterFile({
+    ...rest,
+    file: STATS_FILE,
+    parse: parseStats,
+    empty: emptyStats,
+  });
   return {
-    read,
-    flush: () => queue,
-    record(project, delta) {
-      const run = queue.then(() => write(project, delta));
-      queue = run.catch((error: unknown) => {
-        options.onWarning?.(
-          `could not update ${path}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      });
-      return queue;
-    },
+    read: () => file.read(),
+    flush: () => file.flush(),
+    record: (project, delta) =>
+      file.update((stats) => recordStats(stats, project, delta, clock.now())),
   };
 }

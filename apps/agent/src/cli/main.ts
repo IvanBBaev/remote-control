@@ -16,6 +16,7 @@ import { LOGS_HELP, logsCommand } from './logs.js';
 import { PAIR_HELP, pairCommand } from './pair.js';
 import { PAUSE_HELP, RESUME_HELP, pauseCommand, resumeCommand } from './pause.js';
 import { RUN_HELP, runCommand } from './run.js';
+import { STATS_HELP, statsCommand } from './stats.js';
 import { STATUS_HELP, statusCommand } from './status.js';
 import { UPDATE_HELP, updateCommand } from './update.js';
 
@@ -36,6 +37,7 @@ const COMMANDS: Readonly<Record<string, CommandEntry>> = {
   install: { run: installCommand, help: INSTALL_HELP },
   uninstall: { run: uninstallCommand, help: UNINSTALL_HELP },
   status: { run: statusCommand, help: STATUS_HELP },
+  stats: { run: statsCommand, help: STATS_HELP },
   login: { run: loginCommand, help: LOGIN_HELP },
   pair: { run: pairCommand, help: PAIR_HELP },
   devices: { run: devicesCommand, help: DEVICES_HELP },

@@ -2,12 +2,14 @@
 // `cli/run.ts` supplies the adapters and owns the process (files, receiver, signals).
 import type { SdkClaudeCli, SdkSessionsOptions } from '../adapters/claude-sdk/sdk-sessions.js';
 import type { PauseStore } from '../adapters/file-pause-store.js';
+import type { DemandStore } from '../adapters/file-demand-store.js';
 import type { StatsStore } from '../adapters/file-stats-store.js';
 import type { Container, Logger } from '../container.js';
 import type { AgentAdapter, AgentAdapterId } from '../ports/agent-adapter.js';
 import type { HookSeenStore } from '../ports/hook-seen-store.js';
 import type { DeviceKey, RelayCredentials } from '../ports/key-store.js';
 import type { AgentConfig } from './agent-config.js';
+import type { DemandField } from './demand-stats.js';
 import { projectName } from './approval-view.js';
 import { createDiffStore } from './diff-store.js';
 import { createHookDispatcher, type HookHandler } from './hook-dispatcher.js';
@@ -16,6 +18,7 @@ import { createLauncher, FOLLOW_UP_MIN_VERSION, versionAtLeast } from './launche
 import { createPairingLock, PAIRING_LOCK_FILE } from './pairing-lock.js';
 import { isPaused } from './pause-state.js';
 import { createPauseWatch } from './pause-watch.js';
+import type { PendingRequest } from './pending-request.js';
 import { createPendingStore } from './pending-store.js';
 import { noticeKind, noticeSummaryText } from './push-summary.js';
 import { createRelayLink, type RelayLink } from './relay-link.js';
@@ -35,6 +38,8 @@ export const SELF_TEST_SESSION_ID = 'remotectl-self-test';
 /** The adapters the graph needs beyond the container's ports. */
 export interface AgentRuntimeParts {
   readonly stats: StatsStore;
+  /** Present only when the owner opted in (`stats.demand`, V3-P02). */
+  readonly demand: DemandStore | undefined;
   readonly pauseStore: PauseStore;
   /** The repositories Claude Code ran a hook in (M1-07). */
   readonly hookSeen: HookSeenStore;
@@ -82,7 +87,7 @@ async function dropAllPeers(c: Container): Promise<void> {
 
 export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<AgentRuntime> {
   const { container: c, config, deviceKey, credentials, logger, parts } = options;
-  const { stats, pauseStore, agentSeen, adapterFor } = parts;
+  const { stats, demand, pauseStore, agentSeen, adapterFor } = parts;
   const activity = createActivityTracker();
   let link: RelayLink | undefined;
   // The relay revoked this machine: the link never reconnects, so no phone can answer.
@@ -92,6 +97,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     void stats.record(projectName(cwd), delta).then(() => {
       if (Object.keys(delta).some((field) => field !== 'toolCalls')) link?.hub.historyChanged();
     });
+  };
+  const countDemand = (request: PendingRequest, field: DemandField): void => {
+    if (request.sessionId !== SELF_TEST_SESSION_ID) void demand?.record(request, field);
   };
   // `remotectl pause` is re-read per blocking hook (and polled while requests are held),
   // so a running agent follows pause and resume without a restart.
@@ -108,6 +116,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
       // Ids, kinds and outcomes only: hook payloads never reach the log.
       const { id, kind, sessionId } = event.request;
       if (event.type === 'added') {
+        if (!event.duplicate) countDemand(event.request, 'prompts');
         logger.info({
           event: 'pending_added',
           id,
@@ -251,6 +260,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
       decide: (request, decision) => {
         const field = decisionStat(decision.behavior);
         if (field !== undefined) count(request.payload['cwd'], { [field]: 1 });
+        if (field === 'approvals') countDemand(request, 'approvals');
         return adapterFor(request.agent).decide(request, decision);
       },
       machine: {

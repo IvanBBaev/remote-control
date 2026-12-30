@@ -121,6 +121,7 @@ cut: [docs/release-checklist.md](docs/release-checklist.md).
 | Command                         | What it does                                                                     |
 | ------------------------------- | -------------------------------------------------------------------------------- |
 | `remotectl status`              | Config, allowed folders, keys, hooks, the setup checklist and the local counters |
+| `remotectl stats [--json]`      | Requests and approvals of the last 7 days by kind of tool (opt-in, see below)    |
 | `remotectl pause [--for 2h]`    | Hand every request straight back to the terminal; nothing reaches the phones     |
 | `remotectl resume`              | End a pause                                                                      |
 | `remotectl devices`             | List paired phones                                                               |
@@ -142,6 +143,7 @@ Optional settings in `config.json`:
 | `agent.sessions`                            | `"cli"`       | `"sdk"`: run phone-started sessions through the Agent SDK (API-key users, see below)    |
 | `notifications.turnFinished` / `needsInput` | `false`       | Also push when a turn ends / the agent waits for input                                  |
 | `transcripts.backfill`                      | `false`       | Rebuild a session's view from its Claude Code transcript when the agent first sees it   |
+| `stats.demand`                              | `false`       | Count held and approved requests for `remotectl stats`; stays on this computer          |
 
 Run `remotectl hooks install --agent gemini` to apply the shorter window to existing
 Gemini hooks or after changing the setting.

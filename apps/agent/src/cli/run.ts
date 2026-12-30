@@ -13,7 +13,13 @@ import { createAgentRuntime } from '../core/agent-runtime.js';
 import { defaultConfigText } from '../core/default-config-text.js';
 import { loadConfig } from '../core/load-config.js';
 import type { AgentAdapter, AgentAdapterId } from '../ports/agent-adapter.js';
-import { openAgentHookSeen, openHookSeen, openPause, openStats } from './agent-files.js';
+import {
+  openAgentHookSeen,
+  openDemand,
+  openHookSeen,
+  openPause,
+  openStats,
+} from './agent-files.js';
 import {
   EXIT_ERROR,
   EXIT_OK,
@@ -81,9 +87,10 @@ export async function runCommand(
   const credentials = await c.keyStore.readRelayCredentials();
   const log = await c.openLog();
   const updates = startUpdateChecks(c, log.logger);
-  const stats = openStats(c, (message) =>
-    log.logger.warn({ event: 'stats_write_failed' }, message),
-  );
+  const statsWarning = (message: string): void =>
+    log.logger.warn({ event: 'stats_write_failed' }, message);
+  const stats = openStats(c, statsWarning);
+  const demand = config.stats.demand ? openDemand(c, statsWarning) : undefined;
   const runtime = await createAgentRuntime({
     container: c,
     config,
@@ -92,6 +99,7 @@ export async function runCommand(
     logger: log.logger,
     parts: {
       stats,
+      demand,
       pauseStore: openPause(c),
       hookSeen: openHookSeen(c),
       agentSeen: {
@@ -141,6 +149,7 @@ export async function runCommand(
     runtime.stop();
     await receiver?.close();
     await stats.flush();
+    await demand?.flush();
     await updates.stop();
     await log.close();
   }

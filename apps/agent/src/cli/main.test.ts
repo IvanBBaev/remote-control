@@ -177,6 +177,7 @@ describe('runCli', () => {
         'install',
         'uninstall',
         'status',
+        'stats',
         'pair',
         'devices',
         'hooks install',
@@ -205,6 +206,9 @@ describe('runCli', () => {
           status [--self-test]     Show configuration, allowed repositories, keys and the
                                    setup checklist (--self-test sends a test request to the
                                    paired phones and waits for an answer)
+          stats [--json]           Show how many requests reached your phones in the last 7 days
+                                   and how many you approved, by kind of tool (counted on this
+                                   computer only, after "stats": { "demand": true } in the config)
           login [--relay <url>] <rc-enroll:token> [--user-id <uuid>]
                                    Store the relay credentials from the enrolment token
                                    (--relay records the relay URL in the config)
@@ -441,7 +445,7 @@ describe('runCli', () => {
 
     it('pairs a phone, then `run` gives that phone a KK session with the snapshot', async () => {
       const r = relayHarness(true, 'Work laptop');
-      await writeConfig({ relay: { url: RELAY_URL } });
+      await writeConfig({ relay: { url: RELAY_URL }, stats: { demand: true } });
       expect(await r.login()).toBe(EXIT_OK);
       const phone = await createFakePhone(r.relay, 'Pixel', r.time.clock, r.random);
       await phone.connect();
@@ -524,6 +528,10 @@ describe('runCli', () => {
       );
       controller.abort();
       expect(await running).toBe(EXIT_OK);
+      // V3-P02: with `stats.demand` on, the held request and its approval are counted.
+      expect(await r.run(['stats', '--json'])).toBe(EXIT_OK);
+      expect(h.out()).toContain('"prompts_7d": 1');
+      expect(h.out()).toContain('"approvals_7d": 1');
       expect(r.relay.online(r.relay.agent.id)).toBe(false);
       const log = await readFile(join(h.c.paths.log, 'agent.1.log'), 'utf8');
       expect(log).toContain('"event":"relay_ready"');
