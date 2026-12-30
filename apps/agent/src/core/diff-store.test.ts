@@ -69,6 +69,18 @@ describe('fileHunks (M2-02)', () => {
     ]);
   });
 
+  it('reconstructs the edit when one reported entry contains multiple lines', () => {
+    const structuredPatch = [{ ...hunk(1), lines: ['-before', '+after\n+more'] }];
+    const found = fileHunks(
+      'Edit',
+      { file_path: '/a.ts', old_string: 'before', new_string: 'after\nmore' },
+      { structuredPatch },
+    );
+    expect(found?.hunks).toEqual([
+      { oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-before', '+after', '+more'] },
+    ]);
+  });
+
   it('computes each MultiEdit edit and a Write against the original file', () => {
     const multi = fileHunks(
       'MultiEdit',

@@ -53,7 +53,9 @@ function isHunk(value: unknown): value is Hunk {
     count(hunk['newStart']) &&
     count(hunk['newLines']) &&
     Array.isArray(hunk['lines']) &&
-    hunk['lines'].every((line) => typeof line === 'string' && /^[ +\-\\]/.test(line))
+    hunk['lines'].every(
+      (line) => typeof line === 'string' && /^[ +\-\\]/.test(line) && !line.includes('\n'),
+    )
   );
 }
 
