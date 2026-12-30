@@ -149,6 +149,25 @@ describe('two-pane layout (M2-05)', () => {
     expect(detail()?.querySelector('h1')?.textContent).toBe('docs');
   });
 
+  it('requires a new tap for the same file in another session', async () => {
+    const { test } = await open('/sessions/sess-1', 1280);
+    const asked = vi.spyOn(test.phone, 'diff').mockImplementation(() => undefined);
+    const file = { name: '/repo/shared.ts', added: 1, removed: 0 };
+    const sessions = machine.sessions.map((s) => ({ ...s, changedFiles: [file] }));
+    act(() => {
+      test.phone.realtime.setState({ machines: { [MAC]: { ...machine, sessions } } });
+    });
+    await click(mounted!.button('shared.ts'));
+    expect(asked).toHaveBeenCalledExactlyOnceWith(MAC, 'sess-1', file.name);
+    await click(list()!.querySelectorAll<HTMLElement>('.session-list a')[1]!);
+    expect(mounted!.path()).toBe('/sessions/sess-2');
+    expect(mounted!.button('shared.ts').getAttribute('aria-expanded')).toBe('false');
+    expect(text()).not.toContain(file.name);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await click(mounted!.button('shared.ts'));
+    expect(asked).toHaveBeenLastCalledWith(MAC, 'sess-2', file.name);
+  });
+
   it('asks to pick a session on the right while none is open', async () => {
     await open('/sessions', 1280);
     expect(list()?.textContent).toContain('fix-tests');

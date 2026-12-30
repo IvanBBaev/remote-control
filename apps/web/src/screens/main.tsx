@@ -7,7 +7,7 @@ import { useStore } from 'zustand';
 import { useAppState } from '../app-state.js';
 import type { DeleteAccountResult } from '../auth/delete-account.js';
 import { RelayError } from '../auth/relay-api.js';
-import { presenceLabel } from '../realtime/realtime-store.js';
+import { diffKey, presenceLabel } from '../realtime/realtime-store.js';
 import type { MachineView, RealtimeState } from '../realtime/realtime-store.js';
 import { historySummary, machineUsage, usageSummary } from '../realtime/usage-stats.js';
 import { DiffView } from './diff-view.js';
@@ -369,7 +369,7 @@ export function SessionScreen() {
           <ul className="changed-files">
             {session.changedFiles.map((file) => (
               <ChangedFileItem
-                key={file.name}
+                key={diffKey(machineId, session.id, file.name)}
                 machineId={machineId}
                 sessionId={session.id}
                 file={file}

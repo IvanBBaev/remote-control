@@ -137,6 +137,24 @@ describe('diff view (M2-02)', () => {
     expect(all('pre.diff span').map((line) => line.textContent)).toEqual(['-removed\n']);
   });
 
+  it('keeps expansion for a refresh but closes the file if the machine changes', async () => {
+    const { test, asked } = await openFile();
+    const update = (deviceId: string) => {
+      const sessions = [{ ...SESSION, machineId: deviceId, statusText: 'Updated' }];
+      act(() => {
+        test.phone.realtime.setState({
+          machines: { [deviceId]: { ...MACHINE, deviceId, sessions } },
+        });
+      });
+    };
+    update(MAC);
+    expect(mounted!.button('a.ts').getAttribute('aria-expanded')).toBe('true');
+    update('another-machine');
+    expect(mounted!.button('a.ts').getAttribute('aria-expanded')).toBe('false');
+    expect(asked).toHaveBeenCalledExactlyOnceWith(MAC, 'sess-1', FILE);
+    expect(text()).not.toContain(FILE);
+  });
+
   it('AC: collapses and expands a hunk', async () => {
     const { answer } = await openFile();
     answer({ status: 'ready', patch: FIXTURE_PATCH, truncated: false });
