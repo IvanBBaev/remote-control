@@ -48,6 +48,27 @@ cover.
 | History and cost per project     | Not documented ([cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web) show usage limits only)                                                                             | Sessions, tool calls, active time, approvals per repository (kept on the computer); no token costs |
 | Maturity                         | Shipped, supported by Anthropic                                                                                                                                                              | Pre-release, one maintainer                                                                        |
 
+### Other tools
+
+Each row was checked against the product's own public pages on the date shown. These
+products change quickly, so check the linked page before you decide.
+
+| Product                                                                                                           | Agents and setup                                                                                | Approve from the phone                                              | Where the session lives                                    | Checked            |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
+| [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control)                                      | Claude Code, on a claude.ai plan; API keys are not supported                                    | Yes, with push                                                      | On Anthropic's servers                                     | (as of 2026-12-30) |
+| [Claude Code Channels](https://code.claude.com/docs/en/channels)                                                  | Claude Code; research preview, custom channels need a development flag                          | Yes, through a chat plugin such as Telegram or Discord              | Prompts pass through the chat service you connect          | (as of 2026-12-30) |
+| [Codex on mobile](https://learn.chatgpt.com/docs/remote-connections)                                              | Codex on a Mac or Windows computer running the ChatGPT desktop app; no setup from the Codex CLI | Yes, including "Always approve"                                     | Work runs on your computer; the phone goes through ChatGPT | (as of 2026-12-30) |
+| [Cursor](https://docs.grok.com/build/agents-window/cloud-agent/mobile) (its docs now call the product Grok Build) | Its own agents, in the cloud or handed over from your computer; paid plans                      | Not documented on the mobile page                                   | The agent loop and conversation state run in its cloud     | (as of 2026-12-30) |
+| [Coucou](https://github.com/Louis-CFM/coucou)                                                                     | Claude Code, Codex, Cursor, Gemini CLI and more; phone apps for iPhone (beta) and Android       | Yes, Face ID on every Allow on iPhone                               | iPhone app syncs through your own iCloud, encrypted        | (as of 2026-12-30) |
+| [Happy](https://github.com/slopus/happy)                                                                          | Claude, Codex, Grok, Gemini and more; self-hostable server                                      | Yes, [Allow/Deny prompts](https://happy.engineering/docs/features/) | End-to-end encrypted between your devices                  | (as of 2026-12-30) |
+| [Grass](https://codeongrass.com)                                                                                  | Claude Code and OpenCode, on a hosted VM or your own machine                                    | Yes, with push                                                      | On the hosted VM, unless you use your own machine          | (as of 2026-12-30) |
+
+What remote-control does differently: each approval is signed on the phone for one exact
+request, your computer verifies the signature before acting, and the relay in between
+cannot read or forge it. We found no signed approval described on the pages above; that
+is not proof that a product lacks one. Coucou and Happy already ship
+and have far more users, so try them first if you want an app you can install today.
+
 Sources: the linked Claude Code docs pages and the
 [hooks reference](https://code.claude.com/docs/en/hooks), as summarised in
 [the product analysis](docs/analysis/reports/01-product.md) (§2.1–2.3, §4.2). If Remote
