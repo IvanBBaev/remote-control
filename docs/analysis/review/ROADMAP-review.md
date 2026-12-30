@@ -104,7 +104,7 @@ deploy, and has no CI on its Swift code. M4-08 gains a dependency on this phase.
 | RV-RLY-03 | APNs: log the rejection reason, retry the other environment on BadDeviceToken | 02 F2 | — | M | M4-05 | done e9843bf |
 | RV-RLY-05 | Push budget spent only on a final result; one bounded retry | 02 | — | S | RV-RLY-03 | done d2a3576 |
 | RV-MOB-08 | ADR 0017 amendment: Live Activity buttons under D23; M4-06 prerequisites | 04 | — | S | Q-MOB-4; before M4-06 | done c216bb2 |
-| RV-MOB-09 | macOS CI job: prebuild, compile all targets, Swift tests on shared TS↔Swift vectors | 04 | sec-cards | L | — | doing sec-cards |
+| RV-MOB-09 | macOS CI job: prebuild, compile all targets, Swift tests on shared TS↔Swift vectors | 04 | sec-cards | L | — | done dfcf706 |
 | RV-MOB-10 | Correct the native verification record; physical-device checklist for M4-08 | 04 | — | S | — | done 154e13f |
 | RV-MOB-11 | Honesty fixes: time-sensitive entitlement, iOS floor, live Face ID row, key-less pairing | 04 | — | S | Q-MOB-5 | done dff58dc |
 | RV-SEC-07 | Noise vectors, handshake, pairing, push-summary tests on both backends | 01 F5 | — | S | — | done 674b462 |
