@@ -39,7 +39,7 @@ Work-package ids are the report ids; the report holds scope and machine-checkabl
 | W-S5 | Hash-chained audit log + verify | 02 | M | after W-S2 |
 | W-S3 | Monotone policy + signed bundle | 02 | M | after W-S2 |
 | V2-AG-05/06 | Guardrails; deterministic summaries and risk tags | 04 | M+S | after V2-AG-03 |
-| P-4 | Cells config, per-pairing `relayUrl` | 03 §7 #4 | M | todo |
+| P-4 | Cells config, per-pairing `relayUrl` | 03 §7 #4 | M | doing platform |
 | P-6/7 | Team schema; cross-tenant property test | 03 §7 #6–7 | M+M | after W-S1 |
 | P-12 | Mobile release workflow + version gate | 03 §7 #12 | M | after M4-08 |
 
