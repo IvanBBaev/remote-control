@@ -1,5 +1,3 @@
-import { parseArgs } from 'node:util';
-
 import {
   HOOK_SEEN,
   NO_HOOK_SEEN,
@@ -9,72 +7,41 @@ import {
   type SetupCheckId,
 } from '@remote-control/protocol';
 
-import { CLAUDE_CODE_CAPABILITIES, claudeCodeAdapter } from '../adapters/claude-code/adapter.js';
-import { NO_DECISION_MESSAGE } from '../adapters/claude-code/decide.js';
-import { createSdkClaudeCli } from '../adapters/claude-sdk/sdk-sessions.js';
-import { CODEX_CAPABILITIES, codexAdapter } from '../adapters/codex/adapter.js';
-import {
-  CODEX_HOOK_SEEN_FILE,
-  GEMINI_HOOK_SEEN_FILE,
-  createFileHookSeenStore,
-} from '../adapters/file-hook-seen-store.js';
-import { GEMINI_CAPABILITIES, geminiAdapter } from '../adapters/gemini/adapter.js';
-import { AGENT_ENDPOINT_FILE, KeyStoreError } from '../adapters/file-key-store.js';
-import { createFilePauseStore, type PauseStore } from '../adapters/file-pause-store.js';
-import { createFileStatsStore, type StatsStore } from '../adapters/file-stats-store.js';
-import { HookReceiverBindError, type HookReceiver } from '../adapters/hook-receiver.js';
-import { DEFAULT_HOLD_SECONDS, type AgentConfig } from '../core/agent-config.js';
-import { projectName } from '../core/approval-view.js';
-import { defaultConfigText } from '../core/default-config-text.js';
-import { createHookDispatcher } from '../core/hook-dispatcher.js';
-import { createHookSeenTracker } from '../core/hook-seen.js';
-import { createLauncher, FOLLOW_UP_MIN_VERSION, versionAtLeast } from '../core/launcher.js';
-import {
-  HooksSettingsError,
-  createHooksInstaller,
-  type HookStateEntry,
-  type HooksAgent,
-} from '../core/hooks-installer.js';
+import type { Container } from '../container.js';
+import type { AgentConfig } from '../core/agent-config.js';
+import { KeyStoreError } from '../core/key-store-error.js';
 import { loadConfig, type LoadConfigResult } from '../core/load-config.js';
 import { createPairingLock, PAIRING_LOCK_FILE } from '../core/pairing-lock.js';
 import { isRelayTrusted, runPairing, type PairingOutcome } from '../core/pairing.js';
 import { isPaused, parseDuration, pauseAt, pauseStatusText } from '../core/pause-state.js';
-import { createPauseWatch } from '../core/pause-watch.js';
-import { createPendingStore } from '../core/pending-store.js';
-import { noticeKind, noticeSummaryText } from '../core/push-summary.js';
-import { createRelayLink, type RelayLink } from '../core/relay-link.js';
 import { relayEndpoints } from '../core/relay-url.js';
 import { resolveRepository } from '../core/resolve-repository.js';
-import { createDiffStore } from '../core/diff-store.js';
-import { createSessionFeed } from '../core/session-feed.js';
-import { createSessionRegistry } from '../core/session-registry.js';
+import { formatStats } from '../core/usage-stats.js';
+import { openAgentHookSeen, openHookSeen, openPause, openStats } from './agent-files.js';
 import {
-  createActivityTracker,
-  decisionStat,
-  formatStats,
-  statsHistory,
-  type StatDelta,
-} from '../core/usage-stats.js';
-import type { Container } from '../container.js';
-import { runHook } from '../hook/run-hook.js';
+  EXIT_ERROR,
+  EXIT_OK,
+  EXIT_USAGE,
+  UsageError,
+  noArguments,
+  parse,
+  reportInvalidConfig,
+  type RunCliOptions,
+} from './common.js';
+import { hooksCommand, hooksComplete } from './hooks.js';
 import { loginCommand } from './login.js';
+import { runCommand } from './run.js';
+import { runSelfTest } from './self-test.js';
 import { installService, serviceStatusLine, uninstallService } from './service.js';
-import type { AgentAdapter, AgentAdapterId } from '../ports/agent-adapter.js';
-import { startUpdateChecks, updateCommand, updateStatusLine } from './update.js';
+import { updateCommand, updateStatusLine } from './update.js';
 
-export const EXIT_OK = 0;
-export const EXIT_ERROR = 1;
-export const EXIT_USAGE = 2;
+export { EXIT_ERROR, EXIT_OK, EXIT_USAGE, type RunCliOptions } from './common.js';
+export { CODEX_TRUST_HINT, GEMINI_HINT, TRUST_HINT } from './hooks.js';
 
-/** Owner-only modes for the config directory and file. */
-const CONFIG_DIR_MODE = 0o700;
-const CONFIG_FILE_MODE = 0o600;
 const DEFAULT_LOG_LINES = 50;
 const MAX_LOG_LINES = 10_000;
 const LOG_TAIL_BYTES = 1024 * 1024;
 const LOG_POLL_MS = 500;
-/** Random bytes of the hook bearer token (D11). */
-const HOOK_TOKEN_BYTES = 32;
 
 export const HELP_TEXT = `Usage: remotectl <command> [options]
 
@@ -116,15 +83,6 @@ Options:
 Environment:
   REMOTECTL_NO_UPDATE_CHECK=1   No automatic update check in \`run\` and \`status\`
 `;
-
-export interface RunCliOptions {
-  /** Aborted on SIGINT/SIGTERM; ends `run` and `logs --follow`. */
-  readonly signal: AbortSignal;
-}
-
-class UsageError extends Error {
-  override readonly name = 'UsageError';
-}
 
 type Command = (args: readonly string[], c: Container, options: RunCliOptions) => Promise<number>;
 
@@ -184,356 +142,6 @@ export async function runCli(
     }
     throw error;
   }
-}
-
-function parse(
-  args: readonly string[],
-  config: Parameters<typeof parseArgs>[0] = {},
-): ReturnType<typeof parseArgs> {
-  try {
-    return parseArgs({ ...config, args: [...args], strict: true });
-  } catch (error) {
-    throw new UsageError((error as Error).message);
-  }
-}
-
-function noArguments(args: readonly string[]): void {
-  parse(args);
-}
-
-function reportInvalidConfig(
-  c: Container,
-  loaded: Extract<LoadConfigResult, { status: 'invalid' }>,
-): void {
-  c.output.stderr(`remotectl: invalid config file ${loaded.path}\n`);
-  for (const error of loaded.errors) c.output.stderr(`  ${error}\n`);
-}
-
-/** Largest delay a Node timer accepts. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
-
-/**
- * Blocks until `signal` aborts. A pending timer (not a bare promise) keeps the event
- * loop alive while nothing else does yet.
- */
-async function waitForAbort(c: Container, signal: AbortSignal): Promise<void> {
-  while (!signal.aborted) {
-    try {
-      await c.sleep(MAX_TIMER_MS, signal);
-    } catch {
-      // Aborted; the loop condition ends the wait.
-    }
-  }
-}
-
-async function runCommand(
-  args: readonly string[],
-  c: Container,
-  options: RunCliOptions,
-): Promise<number> {
-  noArguments(args);
-  let loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
-  if (loaded.status === 'missing') {
-    await c.fs.ensureDir(c.paths.config, CONFIG_DIR_MODE);
-    await c.fs.writeTextAtomic(loaded.path, defaultConfigText(), CONFIG_FILE_MODE);
-    c.output.stdout(
-      `Wrote a default config to ${loaded.path}; add repository paths to "repositories".\n`,
-    );
-    loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
-  }
-  if (loaded.status !== 'ok') {
-    if (loaded.status === 'invalid') reportInvalidConfig(c, loaded);
-    return EXIT_ERROR;
-  }
-  const { config } = loaded;
-  const key = await c.keyStore.loadOrCreateDeviceKey();
-  const credentials = await c.keyStore.readRelayCredentials();
-  const log = await c.openLog();
-  const updates = startUpdateChecks(c, log.logger);
-  const stats = openStats(c, (message) =>
-    log.logger.warn({ event: 'stats_write_failed' }, message),
-  );
-  const activity = createActivityTracker();
-  let link: RelayLink | undefined;
-  // The relay revoked this machine: the link never reconnects, so no phone can answer.
-  let linkRevoked = false;
-  /** Counts `delta`; a phone hears of it unless only a tool call was added (M2-06). */
-  const count = (cwd: unknown, delta: StatDelta): void => {
-    void stats.record(projectName(cwd), delta).then(() => {
-      if (Object.keys(delta).some((field) => field !== 'toolCalls')) link?.hub.historyChanged();
-    });
-  };
-  // `remotectl pause` is re-read per blocking hook (and polled while requests are held),
-  // so a running agent follows pause and resume without a restart.
-  const pauseStore = openPause(c);
-  const paused = async (): Promise<boolean> => isPaused(await pauseStore.read(), c.clock.now());
-  const pending: { changed?: () => void } = {};
-  const store = createPendingStore({
-    clock: c.clock,
-    timer: c.timer,
-    random: c.random,
-    isShowable: (request) => link?.hub.isShowable(request) ?? false,
-    onEvent: (event) => {
-      link?.hub.pendingEvent(event);
-      pending.changed?.();
-      // Ids, kinds and outcomes only: hook payloads never reach the log.
-      const { id, kind, sessionId } = event.request;
-      if (event.type === 'added') {
-        log.logger.info({
-          event: 'pending_added',
-          id,
-          kind,
-          sessionId,
-          duplicate: event.duplicate,
-        });
-      } else {
-        const outcome = event.outcome.type === 'decided' ? 'decided' : event.outcome.reason;
-        log.logger.info({ event: 'pending_removed', id, kind, sessionId, outcome });
-      }
-    },
-  });
-  const pauseWatch = createPauseWatch({ store, timer: c.timer, paused });
-  pending.changed = () => pauseWatch.pendingChanged();
-  // `agent.sessions: "sdk"` (04 W15, ADR 0015): phone sessions run through the Agent SDK,
-  // whose callbacks reach the same dispatcher as `hook.js`.
-  const sdkCli =
-    config.agent.sessions === 'sdk'
-      ? createSdkClaudeCli({
-          sdk: () => c.agentSdk(),
-          cli: c.claude,
-          dispatch: (input, context) => handler(input, context),
-          holdSeconds: config.hooks.holdSeconds,
-          apiKeySet: c.apiKeySet,
-          timer: c.timer,
-          // Event names and ids only (I3).
-          log: (event, fields) => log.logger.info({ ...fields, event }),
-        })
-      : undefined;
-  const claude = sdkCli ?? c.claude;
-  // Sessions on this machine, from hooks and the CLI roster (M1-04, 04 §5.3).
-  const sessions = createSessionRegistry({
-    clock: c.clock,
-    timer: c.timer,
-    cli: claude,
-    onChange: () => link?.hub.sessionsChanged(),
-  });
-  // The live feed (M1-05): per-session content from hook events, kept in memory only.
-  const feed = createSessionFeed();
-  // The transcript backfill (M3, 04 W11): off unless the config turns it on.
-  const transcripts = config.transcripts.backfill
-    ? c.transcripts((event, fields) => log.logger.info({ ...fields, event }))
-    : undefined;
-  // Which repositories Claude Code runs the hooks in, i.e. trusts (M1-07, 04 §2.6).
-  const hookSeen = createHookSeenTracker({
-    roots: config.repositories.map((entry) => entry.path),
-    paths: c.pathPort,
-    clock: c.clock,
-    store: createFileHookSeenStore({ dir: c.paths.data, fs: c.fs, paths: c.pathPort }),
-    onChange: () => link?.hub.sessionsChanged(),
-  });
-  // Diffs of changed files (M2-02): memory only, sent when a phone asks for one.
-  const diffs = createDiffStore();
-  // The Codex `/hooks` trust canary (M2-01): the first Codex hook of each kind is recorded;
-  // Gemini's the same way, so `status` shows its hooks run (04 W14).
-  const agentSeen = {
-    codex: openAgentHookSeen(c, 'codex'),
-    gemini: openAgentHookSeen(c, 'gemini'),
-  };
-  const handler = createHookDispatcher({
-    store,
-    paused,
-    canAnswer: async () =>
-      link !== undefined && !linkRevoked && (await c.keyStore.listPeers()).length > 0,
-    onNoAnswerer: () => log.logger.info({ event: 'hook_handoff_no_answerer' }),
-    onEvent: (input, agent, context) => {
-      log.logger.debug({ event: 'hook', hook: input.hook_event_name, agent });
-      // `remotectl status --self-test` is a request, not a session: nothing else to track.
-      if (input.session_id === SELF_TEST_SESSION_ID) return;
-      const cwd = input['cwd'];
-      if (agent !== 'claude-code') {
-        agentSeen[agent].record(input.hook_event_name, c.clock.now()).catch((error: unknown) => {
-          log.logger.warn({ event: 'hook_seen_write_failed' }, (error as Error).message);
-        });
-      }
-      if (typeof cwd === 'string') {
-        sessions.observe(input.session_id, cwd, input.hook_event_name === 'SessionEnd', agent);
-        // Claude Code trust is per folder (04 §2.6); Codex trust is per hook (`/hooks`), and
-        // Gemini user hooks need none. An SDK session runs no settings-file hook at all.
-        if (agent === 'claude-code' && context.origin !== 'sdk') {
-          hookSeen.observe(cwd).catch((error: unknown) => {
-            log.logger.warn({ event: 'hook_seen_write_failed' }, (error as Error).message);
-          });
-        }
-      }
-      // A Claude Code session the feed has not seen yet: its history is in the transcript.
-      const transcriptPath = input['transcript_path'];
-      const backfill =
-        transcripts !== undefined &&
-        agent === 'claude-code' &&
-        typeof transcriptPath === 'string' &&
-        transcriptPath !== '' &&
-        feed.startBackfill(input.session_id);
-      const update = feed.observe(input);
-      if (update !== undefined) link?.hub.feedEvent(input.session_id, update.seq, update.event);
-      if (backfill) {
-        const sessionId = input.session_id;
-        void transcripts.history(transcriptPath).then((history) => {
-          if (feed.backfill(sessionId, history) !== undefined) link?.hub.sessionsChanged();
-        });
-      }
-      diffs.observe(input);
-      const delta = activity.observe(input, c.clock.now());
-      if (delta !== undefined) count(cwd, delta);
-      const notice = noticeKind(input, config.notifications);
-      if (notice !== undefined) link?.hub.notice(noticeSummaryText(input, notice));
-    },
-    ...(config.agent.onExpire === 'deny'
-      ? {
-          onDeadline: (request) =>
-            adapterFor(request.agent).decide(request, {
-              behavior: 'deny',
-              message: NO_DECISION_MESSAGE,
-            }),
-        }
-      : {}),
-  });
-  if (config.relay !== undefined && credentials !== undefined) {
-    const endpoints = relayEndpoints(config.relay.url);
-    const lock = createPairingLock(c.fs, c.pathPort.join(c.paths.data, PAIRING_LOCK_FILE), c.clock);
-    // Follow-ups need `--resume <id> --bg` to keep the session id (04 §2.8); an SDK session
-    // takes them as further turns.
-    const claudeVersion = await c.claude.version();
-    const followUps = sdkCli !== undefined || versionAtLeast(claudeVersion, FOLLOW_UP_MIN_VERSION);
-    log.logger.info({ event: 'claude_cli', version: claudeVersion ?? null, followUps });
-    const launcher = createLauncher({
-      repositories: config.repositories,
-      paths: c.pathPort,
-      cli: claude,
-      registry: sessions,
-      random: c.random,
-      followUps,
-      // Ids and codes only, never a prompt or a path (I3).
-      log: (event, fields) => log.logger.info({ ...fields, event }),
-    });
-    link = createRelayLink({
-      clock: c.clock,
-      random: c.random,
-      timer: c.timer,
-      userId: credentials.userId,
-      deviceKey: key.keyPair,
-      store,
-      listPeers: () => c.keyStore.listPeers(),
-      recordPasskeyUse: (deviceId, credentialId, counter) =>
-        c.keyStore.recordPasskeyUse(deviceId, credentialId, counter),
-      decide: (request, decision) => {
-        const field = decisionStat(decision.behavior);
-        if (field !== undefined) count(request.payload['cwd'], { [field]: 1 });
-        return adapterFor(request.agent).decide(request, decision);
-      },
-      machine: {
-        name: credentials.name ?? c.hostname,
-        platform: snapshotPlatform(c.platform),
-        agentVersion: c.version,
-      },
-      capabilities: [
-        { ...CLAUDE_CODE_CAPABILITIES, startSession: true, instructions: followUps },
-        // Codex approvals only, offered once its hooks are installed (M2-01).
-        ...((await hooksComplete(c, config.hooks, 'codex')) === true ? [CODEX_CAPABILITIES] : []),
-        // Gemini observe and deny only, offered once its hooks are installed (04 W14).
-        ...((await hooksComplete(c, config.hooks, 'gemini')) === true ? [GEMINI_CAPABILITIES] : []),
-      ],
-      launcher,
-      feed: (sessionId) => feed.get(sessionId),
-      diff: (sessionId, file) => diffs.get(sessionId, file),
-      alwaysDestinations: config.always.destinations,
-      allowSupported: (agent) => adapterFor(agent).capabilities.allow !== false,
-      history: async () => statsHistory(await stats.read()),
-      setup: async () => ({
-        hookSeen: await hookSeen.seen(),
-        hooksInstalled: await hooksComplete(c, config.hooks),
-      }),
-      url: endpoints.ws,
-      token: credentials.token,
-      version: c.version,
-      webSocket: c.webSocket,
-      // `remotectl pair` owns the device's relay socket while it runs.
-      canConnect: async () => !(await lock.held()),
-      // Event names, ids and codes only (I3).
-      log: (event, fields) => log.logger.info({ ...fields, event }),
-      forgetPeer: (phoneId) => c.keyStore.removePeer(phoneId),
-      // A refused upgrade is only a dropped socket: the token's 401 tells revocation apart.
-      isRevoked: async () => {
-        const me = await c.relayApi(endpoints.http, credentials.token).whoami();
-        return !me.ok && me.status === 401;
-      },
-      onRevoked: (reason) => {
-        linkRevoked = true;
-        // The phones belonged to a revoked machine or a deleted account (M1-10).
-        void dropAllPeers(c).catch(() => log.logger.warn({ event: 'peer_forget_failed' }));
-        c.output.stderr(
-          `remotectl run: the relay revoked this computer (${reason}); requests stay in the ` +
-            'terminal. Run `remotectl login` with a new enrolment token to use the phone again.\n',
-        );
-      },
-      onUpgradeRequired: (minimum) => {
-        c.output.stderr(
-          `remotectl run: the relay needs remotectl ${minimum} or newer (this is ${c.version}); ` +
-            'requests stay in the terminal. Stop this and run `npx remotectl@latest run`.\n',
-        );
-      },
-    });
-  } else {
-    log.logger.info({
-      event: 'relay_disabled',
-      reason: config.relay === undefined ? 'no_relay_url' : 'not_logged_in',
-    });
-  }
-  const token = toBase64Url(c.random.bytes(HOOK_TOKEN_BYTES));
-  let receiver: HookReceiver | undefined;
-  try {
-    receiver = await c.startHookReceiver({
-      port: config.hooks.port,
-      token,
-      handler,
-      defaultHookTimeoutMs: config.hooks.holdSeconds * 1000,
-    });
-    // Published only after the bind succeeded: a second agent never overwrites it.
-    const endpoint = await c.keyStore.publishHookEndpoint({ port: receiver.port, token });
-    log.logger.info(
-      {
-        event: 'agent_start',
-        version: c.version,
-        repositories: config.repositories.length,
-        keyCreated: key.created,
-        hookPort: endpoint.port,
-        generation: endpoint.generation,
-      },
-      'agent started',
-    );
-    link?.start();
-    c.output.stdout(
-      `remotectl ${c.version} running; hooks on 127.0.0.1:${endpoint.port}; press Ctrl-C to stop.\n`,
-    );
-    await waitForAbort(c, options.signal);
-    log.logger.info({ event: 'agent_stop' }, 'agent stopped');
-  } catch (error) {
-    if (!(error instanceof HookReceiverBindError)) throw error;
-    log.logger.error({ event: 'hook_bind_failed', port: config.hooks.port }, error.message);
-    c.output.stderr(`remotectl run: ${error.message}\n`);
-    return EXIT_ERROR;
-  } finally {
-    link?.stop();
-    sdkCli?.close();
-    sessions.close();
-    pauseWatch.stop();
-    // Held hooks get `{}` (handoff) instead of a dropped connection.
-    store.releaseAll('shutdown');
-    await receiver?.close();
-    await stats.flush();
-    await updates.stop();
-    await log.close();
-  }
-  return EXIT_OK;
 }
 
 async function statusCommand(args: readonly string[], c: Container): Promise<number> {
@@ -625,98 +233,6 @@ async function setupChecks(
   };
 }
 
-/** The session id of the self-test request; the agent tracks no session for it. */
-export const SELF_TEST_SESSION_ID = 'remotectl-self-test';
-/** The self-test's hook timeout: the agent holds the request for about two minutes. */
-const SELF_TEST_TIMEOUT_SECONDS = 130;
-
-/**
- * `status --self-test` (M1-07): one harmless permission request through the running
- * agent, exactly as `hook.cjs` sends it, answered on a paired phone. Nothing runs either
- * way; the command only reports whether an answer came back.
- */
-async function runSelfTest(
-  c: Container,
-  config: AgentConfig | undefined,
-  out: (line: string) => void,
-): Promise<number> {
-  if (isPaused(await openPause(c).read(), c.clock.now())) {
-    out('self-test: the agent is paused; run `remotectl resume` first.');
-    return EXIT_ERROR;
-  }
-  if (!(await c.agentAlive())) {
-    out(`self-test: the agent is not running. ${SETUP_CHECKLIST[0]!.fix}`);
-    return EXIT_ERROR;
-  }
-  out('self-test: sent a test request; answer it on a paired phone (Allow or Deny).');
-  let stdout = '';
-  await runHook({
-    argv: [String(SELF_TEST_TIMEOUT_SECONDS)],
-    readStdin: () =>
-      Promise.resolve(
-        JSON.stringify({
-          hook_event_name: 'PermissionRequest',
-          session_id: SELF_TEST_SESSION_ID,
-          cwd: c.paths.data,
-          transcript_path: '',
-          permission_mode: 'default',
-          tool_name: 'Bash',
-          tool_input: {
-            command: 'echo "remotectl self-test"',
-            description: 'remotectl self-test: nothing runs, whatever you answer',
-          },
-        }),
-      ),
-    readEndpoint: async () =>
-      (await c.fs.readText(c.pathPort.join(c.paths.data, AGENT_ENDPOINT_FILE))) ?? '',
-    write: (text) => {
-      stdout += text;
-      return Promise.resolve();
-    },
-  });
-  const behavior = selfTestAnswer(stdout, config);
-  if (behavior === undefined) {
-    out('self-test: no answer from a phone. Is a phone paired and online? See the checklist.');
-    return EXIT_ERROR;
-  }
-  out(`self-test: ok — the phone answered ${behavior}.`);
-  return EXIT_OK;
-}
-
-/** The phone's answer in the hook output; the agent's own deadline deny is no answer. */
-function selfTestAnswer(stdout: string, config: AgentConfig | undefined): string | undefined {
-  let decision: unknown;
-  try {
-    const output = JSON.parse(stdout) as {
-      hookSpecificOutput?: { decision?: { behavior?: unknown; message?: unknown } };
-    };
-    decision = output.hookSpecificOutput?.decision;
-  } catch {
-    return undefined;
-  }
-  if (typeof decision !== 'object' || decision === null) return undefined;
-  const { behavior, message } = decision as { behavior?: unknown; message?: unknown };
-  if (behavior !== 'allow' && behavior !== 'deny') return undefined;
-  if (behavior === 'deny' && message === NO_DECISION_MESSAGE && config?.agent.onExpire === 'deny') {
-    return undefined;
-  }
-  return behavior;
-}
-
-/** `hooks-seen.json`: the repositories a hook came from (M1-07). */
-function openHookSeen(c: Container) {
-  return createFileHookSeenStore({ dir: c.paths.data, fs: c.fs, paths: c.pathPort });
-}
-
-function openAgentHookSeen(c: Container, agent: 'codex' | 'gemini') {
-  return createFileHookSeenStore({
-    dir: c.paths.data,
-    fs: c.fs,
-    paths: c.pathPort,
-    file: agent === 'codex' ? CODEX_HOOK_SEEN_FILE : GEMINI_HOOK_SEEN_FILE,
-  });
-}
-
 /** `remotectl status`: whether the Codex (M2-01) or Gemini (04 W14) hooks are installed and ran. */
 async function agentHooksStatusText(
   c: Container,
@@ -739,29 +255,6 @@ async function agentHooksStatusText(
   return agent === 'codex'
     ? 'installed; no Codex hook yet (trust them in `/hooks`)'
     : 'installed; no Gemini hook yet (restart running `gemini` sessions)';
-}
-
-/** The adapter that decodes and answers a held request; absent means Claude Code. */
-function adapterFor(agent: AgentAdapterId | undefined): AgentAdapter {
-  if (agent === 'codex') return codexAdapter;
-  if (agent === 'gemini') return geminiAdapter;
-  return claudeCodeAdapter;
-}
-
-/** The local usage counters (M1-11): this computer only, never sent to the relay (I1/I3). */
-function openStats(c: Container, onWarning: (message: string) => void): StatsStore {
-  return createFileStatsStore({
-    dir: c.paths.data,
-    fs: c.fs,
-    paths: c.pathPort,
-    clock: c.clock,
-    onWarning,
-  });
-}
-
-/** The `remotectl pause` switch (M1-03) in the data directory. */
-function openPause(c: Container): PauseStore {
-  return createFilePauseStore({ dir: c.paths.data, fs: c.fs, paths: c.pathPort });
 }
 
 /**
@@ -796,11 +289,6 @@ async function resumeCommand(args: readonly string[], c: Container): Promise<num
   await pause.clear();
   c.output.stdout(was ? 'Resumed: requests reach your phones again.\n' : 'Not paused.\n');
   return EXIT_OK;
-}
-
-/** The snapshot's platform (D-protocol `Machine.platform`); other Unixes report `linux`. */
-function snapshotPlatform(platform: NodeJS.Platform): 'darwin' | 'linux' | 'win32' {
-  return platform === 'darwin' || platform === 'win32' ? platform : 'linux';
 }
 
 /** The relay URL from a valid config, or an error message. */
@@ -881,10 +369,6 @@ async function pairCommand(
   return EXIT_ERROR;
 }
 
-async function dropAllPeers(c: Container): Promise<void> {
-  for (const peer of await c.keyStore.listPeers()) await c.keyStore.removePeer(peer.deviceId);
-}
-
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -944,135 +428,6 @@ async function devicesCommand(args: readonly string[], c: Container): Promise<nu
     );
   }
   return EXIT_OK;
-}
-
-const HOOK_ACTIONS = new Set(['install', 'remove', 'status']);
-
-/** Hooks run only in folders Claude Code trusts (04 §2.6). */
-export const TRUST_HINT =
-  'Claude Code runs hooks only in folders you have trusted: open each repository once\n' +
-  'with `claude` and accept the trust prompt. Sessions started before an install pick\n' +
-  'up the hooks after a restart (or a review in `/hooks`).\n';
-
-/** Codex runs user hooks only after they are trusted in its `/hooks` view (04 §2.11). */
-export const CODEX_TRUST_HINT =
-  'Codex runs these hooks only after you trust them: start `codex`, open `/hooks` and\n' +
-  'trust the remotectl entries. `remotectl status` shows whether a Codex hook arrived.\n';
-
-/** Gemini can only be stopped from the phone, never approved (04 A6, ADR 0013). */
-export const GEMINI_HINT =
-  'Gemini sessions started before an install pick up the hooks after a restart. The phone\n' +
-  "can deny a shell command or a file edit; an allow leaves the call to Gemini's own\n" +
-  'confirmation in the terminal. `remotectl status` shows whether a Gemini hook arrived.\n';
-
-const HOOKS_AGENTS: readonly HooksAgent[] = ['claude-code', 'codex', 'gemini'];
-const HOOKS_DIRS: Readonly<Record<HooksAgent, (c: Container) => string>> = {
-  'claude-code': (c) => c.claudeConfigDir,
-  codex: (c) => c.codexConfigDir,
-  gemini: (c) => c.geminiConfigDir,
-};
-const HOOKS_HINTS: Readonly<Record<HooksAgent, string>> = {
-  'claude-code': TRUST_HINT,
-  codex: CODEX_TRUST_HINT,
-  gemini: GEMINI_HINT,
-};
-
-function describeHook(entry: HookStateEntry): string {
-  const name = entry.matcher === undefined ? entry.event : `${entry.event} (${entry.matcher})`;
-  return `  ${name.padEnd(34)}${entry.state}`;
-}
-
-function hooksInstaller(
-  c: Container,
-  hooks: AgentConfig['hooks'] | undefined,
-  agent: HooksAgent = 'claude-code',
-) {
-  return createHooksInstaller({
-    fs: c.fs,
-    paths: c.pathPort,
-    clock: c.clock,
-    settingsDir: HOOKS_DIRS[agent](c),
-    dataDir: c.paths.data,
-    hookSource: c.hookSource,
-    execPath: c.execPath,
-    holdSeconds: hooks?.holdSeconds ?? DEFAULT_HOLD_SECONDS,
-    geminiHoldSeconds: hooks?.gemini.holdSeconds,
-    agent,
-  });
-}
-
-function installComplete(status: Awaited<ReturnType<ReturnType<typeof hooksInstaller>['status']>>) {
-  return status.script === 'current' && status.hooks.every((entry) => entry.state === 'installed');
-}
-
-/** Whether the current hooks are installed; `undefined` when the settings cannot be read. */
-async function hooksComplete(
-  c: Container,
-  hooks: AgentConfig['hooks'] | undefined,
-  agent: HooksAgent = 'claude-code',
-): Promise<boolean | undefined> {
-  try {
-    return installComplete(await hooksInstaller(c, hooks, agent).status());
-  } catch {
-    return undefined;
-  }
-}
-
-async function hooksCommand(args: readonly string[], c: Container): Promise<number> {
-  const [action, ...rest] = args;
-  if (action === undefined || !HOOK_ACTIONS.has(action)) {
-    throw new UsageError('expected one of: install, remove, status');
-  }
-  const { values } = parse(rest, { options: { agent: { type: 'string' } } });
-  const agent = HOOKS_AGENTS.find((id) => id === (values['agent'] ?? 'claude-code'));
-  if (agent === undefined) {
-    throw new UsageError('--agent must be claude-code, codex or gemini');
-  }
-  const trustHint = HOOKS_HINTS[agent];
-  const agentFlag = agent === 'claude-code' ? '' : ` --agent ${agent}`;
-  const loaded = await loadConfig(c.paths.config, c.fs, c.pathPort);
-  if (loaded.status === 'invalid') {
-    reportInvalidConfig(c, loaded);
-    return EXIT_ERROR;
-  }
-  const installer = hooksInstaller(
-    c,
-    loaded.status === 'ok' ? loaded.config.hooks : undefined,
-    agent,
-  );
-  const out = (line: string): void => c.output.stdout(`${line}\n`);
-  try {
-    if (action === 'status') {
-      const status = await installer.status();
-      out(`settings:     ${status.settingsPath}${status.settingsExists ? '' : ' (missing)'}`);
-      out(`hook script:  ${status.scriptPath} (${status.script})`);
-      for (const entry of status.hooks) out(describeHook(entry));
-      out(
-        installComplete(status)
-          ? 'Hooks are installed.'
-          : `Run \`remotectl hooks install${agentFlag}\` to install or update them.`,
-      );
-      c.output.stdout(`\n${trustHint}`);
-      return EXIT_OK;
-    }
-    const change = action === 'install' ? await installer.install() : await installer.remove();
-    if (!change.changed) {
-      out(
-        action === 'install'
-          ? `Hooks already installed in ${change.settingsPath}.`
-          : `No remotectl hooks in ${change.settingsPath}.`,
-      );
-    } else {
-      out(`${action === 'install' ? 'Installed' : 'Removed'} the hooks in ${change.settingsPath}.`);
-      if (change.backupPath !== undefined) out(`Backup: ${change.backupPath}`);
-    }
-    if (action === 'install') c.output.stdout(`\n${trustHint}`);
-    return EXIT_OK;
-  } catch (error) {
-    if (!(error instanceof HooksSettingsError)) throw error;
-    c.output.stderr(`remotectl hooks ${action}: ${error.message}\n`);
-    return EXIT_ERROR;
-  }
 }
 
 function parseLineCount(value: unknown): number {

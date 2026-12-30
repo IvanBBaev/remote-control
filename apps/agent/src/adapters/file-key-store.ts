@@ -2,6 +2,7 @@ import { X25519_KEY_LENGTH, bytesEqual, x25519KeyPairFromPrivateKey } from '@rem
 import { toBase64Url } from '@remote-control/protocol';
 
 import { fromBase64Url } from '../core/from-base64url.js';
+import { KeyStoreError } from '../core/key-store-error.js';
 import {
   AgentEndpointFile,
   DeviceKeyFile,
@@ -31,10 +32,7 @@ export const AGENT_ENDPOINT_FILE = 'agent.json';
 /** The relay bearer token and user id (`remotectl login`). */
 export const RELAY_FILE = 'relay.json';
 
-/** A key file exists but cannot be used; the agent refuses to start rather than re-key. */
-export class KeyStoreError extends Error {
-  override readonly name = 'KeyStoreError';
-}
+export { KeyStoreError };
 
 export interface FileKeyStoreOptions {
   /** The env-paths `data` directory. */
