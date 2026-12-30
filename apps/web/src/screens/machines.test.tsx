@@ -6,6 +6,7 @@ import type { DeleteAccountResult } from '../auth/delete-account.js';
 import { OfflineError, RelayError } from '../auth/relay-api.js';
 import type { RelayApi } from '../auth/relay-api.js';
 import { fakeRelay } from '../auth/test-credentials.js';
+import { PRESENCE_STALE_MS } from '../realtime/realtime-store.js';
 import type { MachineView } from '../realtime/realtime-store.js';
 import { createTestPhone } from '../realtime/test-phone.js';
 import { fixtures } from '../test-fixtures.js';
@@ -80,6 +81,60 @@ describe('machines screen', () => {
       ['offline', 'Work laptopMachine offline — last seen 5 minutes ago'],
     ]);
     expect(mounted.container.querySelector('a.button')?.textContent).toBe('Add a computer');
+  });
+
+  it('expires stale presence and ages last seen without a new relay message', async () => {
+    const test = createTestPhone();
+    vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    const relayOffset = 120_000;
+    const confirmedAt = test.timer.now() + relayOffset;
+    test.phone.realtime.setState({
+      confirmedAt,
+      relayOffset,
+      machines: {
+        a: machine('a', 'Studio Mac', true, null),
+        b: machine('b', 'Work laptop', false, confirmedAt - 55_000),
+      },
+    });
+    mounted = await renderApp('/machines', fixtures.onboarded, { phone: test.phone });
+    const rows = [...mounted.container.querySelectorAll('.machine-list li')];
+    expect(test.timer.pending).toBe(1);
+    act(() => test.timer.advance(5_000));
+    expect(rows[1]!.textContent).toContain('last seen 1 minute ago');
+    act(() => test.timer.advance(PRESENCE_STALE_MS - 5_000));
+    expect(rows[0]!.className).toBe('online');
+    act(() => test.timer.advance(1));
+    expect(rows[0]!.className).toBe('offline');
+    expect(rows[0]!.textContent).toContain('last seen less than a minute ago');
+    act(() => test.timer.advance(60_000 - PRESENCE_STALE_MS - 1));
+    expect(rows[0]!.textContent).toContain('last seen 1 minute ago');
+    expect(test.phone.realtime.getState().machines['a']?.online).toBe(true);
+    mounted.unmount();
+    mounted = undefined;
+    expect(test.timer.pending).toBe(0);
+  });
+
+  it('reschedules on confirmation and stops when last seen is unknown', async () => {
+    const test = createTestPhone();
+    vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    test.phone.realtime.setState({
+      confirmedAt: test.timer.now(),
+      machines: { a: machine('a', 'Studio Mac', true, null) },
+    });
+    mounted = await renderApp('/machines', fixtures.onboarded, { phone: test.phone });
+    act(() => {
+      test.timer.advance(PRESENCE_STALE_MS);
+      test.phone.realtime.setState({ confirmedAt: test.timer.now() });
+    });
+    expect(test.timer.pending).toBe(1);
+    act(() => test.timer.advance(1));
+    expect(mounted.container.querySelector('.machine-list .online')).not.toBeNull();
+    act(() => test.timer.advance(PRESENCE_STALE_MS));
+    expect(mounted.container.querySelector('.machine-list .offline')).not.toBeNull();
+    act(() => {
+      test.phone.realtime.setState({ machines: { a: machine('a', 'Studio Mac', false, null) } });
+    });
+    expect(test.timer.pending).toBe(0);
   });
 
   it("shows the computer's own history per repository (M2-06)", async () => {

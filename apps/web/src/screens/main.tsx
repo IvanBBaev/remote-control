@@ -1,13 +1,13 @@
 import { HOOK_SEEN, NO_HOOK_SEEN, SETUP_CHECKLIST } from '@remote-control/protocol';
 import type { ChangedFile, PairedDevice, Repository } from '@remote-control/protocol';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
 import type { DeleteAccountResult } from '../auth/delete-account.js';
 import { RelayError } from '../auth/relay-api.js';
-import { diffKey, presenceLabel } from '../realtime/realtime-store.js';
+import { diffKey, presenceLabel, PRESENCE_STALE_MS } from '../realtime/realtime-store.js';
 import type { MachineView, RealtimeState } from '../realtime/realtime-store.js';
 import { historySummary, machineUsage, usageSummary } from '../realtime/usage-stats.js';
 import { DiffView } from './diff-view.js';
@@ -15,6 +15,24 @@ import { ErrorNotice, Notice, Screen } from './layout.js';
 import { ComposeBox } from './session-commands.js';
 import { SessionList, sessionName } from './session-list.js';
 import { useWideLayout } from './use-wide-layout.js';
+
+/** One local wake-up for all computers, even when the relay has gone quiet. */
+function presenceDelay(machines: MachineView[], confirmedAt: number | null, relayNow: number) {
+  let delay = Infinity;
+  for (const machine of machines) {
+    const seen = machine.online ? confirmedAt : machine.lastSeen;
+    if (seen === null) continue;
+    const age = relayNow - seen;
+    // At exactly two heartbeats the label is still online. Once offline,
+    // update "last seen" on the minute relative to that computer's timestamp.
+    const next =
+      machine.online && age <= PRESENCE_STALE_MS
+        ? PRESENCE_STALE_MS - age + 1
+        : 60_000 - (Math.max(0, age) % 60_000);
+    delay = Math.min(delay, next, 60_000);
+  }
+  return delay;
+}
 
 /**
  * Paired computers and their online state, from relay timestamps (M0-20), with this
@@ -28,7 +46,17 @@ export function MachinesScreen() {
   const realtime = useStore(phone.realtime);
   const usage = useStore(phone.usage);
   const machines = Object.values(realtime.machines).sort((a, b) => a.name.localeCompare(b.name));
-  const relayNow = phone.now() + realtime.relayOffset;
+  const [, refresh] = useState(0);
+  const localNow = phone.now();
+  const relayNow = localNow + realtime.relayOffset;
+  const delay = presenceDelay(machines, realtime.confirmedAt, relayNow);
+  useEffect(() => {
+    if (!Number.isFinite(delay)) return;
+    const handle = phone.after(Math.max(1, localNow + delay - phone.now()), () => {
+      refresh((tick) => tick + 1);
+    });
+    return () => handle.cancel();
+  }, [phone, localNow, delay]);
   return (
     <Screen title="Computers">
       {machines.length === 0 ? (
@@ -36,7 +64,7 @@ export function MachinesScreen() {
       ) : (
         <ul className="machine-list">
           {machines.map((machine) => {
-            const presence = presenceLabel(machine, realtime, phone.now());
+            const presence = presenceLabel(machine, realtime, localNow);
             const totals = machineUsage(usage, machine.deviceId);
             const projects = Object.entries(usage.machines[machine.deviceId] ?? {}).sort(
               ([a], [b]) => a.localeCompare(b),
