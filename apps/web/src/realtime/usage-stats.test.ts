@@ -222,6 +222,34 @@ describe('trackUsage', () => {
     expect(machineUsage(stats.getState(), AGENT)?.sessions).toBe(2);
   });
 
+  it('counts a visible session once when its decisions fill the replay history', () => {
+    const realtime = createRealtimeStore();
+    const stats = createUsageStatsStore(memoryUsageStorage());
+    const sent = new Map<string, 'allow' | 'deny'>();
+    const stop = trackUsage(realtime, stats, sent);
+    for (let i = 0; i < MAX_COUNTED; i += 1) {
+      const id = `r${i}`;
+      sent.set(id, 'deny');
+      realtime.setState({ requests: { [id]: accepted(view(id)) } });
+    }
+    const before = stats.getState();
+    expect(before.counted).toHaveLength(MAX_COUNTED);
+    expect(machineUsage(before, AGENT)).toEqual({
+      approvals: 0,
+      denials: MAX_COUNTED,
+      sessions: 1,
+    });
+    expect(sent.size).toBe(0);
+
+    realtime.setState({ requests: { next: view('next') } });
+    expect(stats.getState()).toBe(before);
+    const other = { ...view('another'), machineId: 'agent-2' };
+    realtime.setState({ requests: { next: view('next'), another: other } });
+    expect(machineUsage(stats.getState(), 'agent-2')?.sessions).toBe(1);
+    expect(machineUsage(stats.getState(), AGENT)?.sessions).toBe(1);
+    stop();
+  });
+
   it('does not count a rejected decision', () => {
     const realtime = createRealtimeStore();
     const stats = createUsageStatsStore(memoryUsageStorage());

@@ -182,12 +182,24 @@ export function trackUsage(
   stats: UsageStatsStore,
   sent: Map<string, 'allow' | 'deny'>,
 ): () => void {
+  // A long-running session can outlive its key in the bounded replay history.
+  // Remember it only while visible, including across changes of request id.
+  let visibleSessions = new Set<string>();
   const update = (): void => {
     let next = stats.getState();
+    const sessions = new Set<string>();
     for (const view of Object.values(realtime.getState().requests)) {
-      for (const event of usageEvents(view, sent)) next = countUsage(next, event);
+      for (const event of usageEvents(view, sent)) {
+        if (event.field === 'sessions') {
+          const seen = visibleSessions.has(event.key) || sessions.has(event.key);
+          sessions.add(event.key);
+          if (seen) continue;
+        }
+        next = countUsage(next, event);
+      }
       if (view.result !== undefined) sent.delete(view.request.id);
     }
+    visibleSessions = sessions;
     if (next !== stats.getState()) stats.setState(next, true);
   };
   update();
