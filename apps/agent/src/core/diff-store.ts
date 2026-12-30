@@ -80,7 +80,7 @@ function countedHunk(hunk: Hunk): Hunk {
 /**
  * The hunks of an `Edit`, `Write` or `MultiEdit`: Claude Code's `structuredPatch` from the
  * response when it is well formed (real line numbers), else computed from `tool_input`.
- * `undefined` for any other tool or a payload without a file.
+ * `undefined` for other tools, missing paths or incomplete fallback inputs.
  */
 export function fileHunks(
   toolName: string,
@@ -97,16 +97,24 @@ export function fileHunks(
   }
   if (toolName === 'Write') {
     const before = text(record(response)['originalFile']) ?? '';
-    return { file, hunks: hunksOf(before, text(fields['content']) ?? '') };
+    const after = text(fields['content']);
+    return after === undefined ? undefined : { file, hunks: hunksOf(before, after) };
   }
   const edits = toolName === 'Edit' ? [fields] : fields['edits'];
   if (!Array.isArray(edits)) return undefined;
-  // An edit is a fragment, not a whole file: its end is no file's end.
-  const hunks = edits.flatMap((edit) =>
-    hunksOf(text(record(edit)['old_string']) ?? '', text(record(edit)['new_string']) ?? '').map(
-      (hunk) => ({ ...hunk, lines: hunk.lines.filter((line) => !line.startsWith('\\')) }),
-    ),
-  );
+  const hunks: Hunk[] = [];
+  for (const edit of edits) {
+    const before = text(record(edit)['old_string']);
+    const after = text(record(edit)['new_string']);
+    // Missing text cannot establish an insertion or deletion. Don't present a
+    // partial MultiEdit as a complete change either.
+    if (before === undefined || after === undefined) return undefined;
+    for (const hunk of hunksOf(before, after)) {
+      // The end of an edit fragment is not the end of the file.
+      const lines = hunk.lines.filter((line) => !line.startsWith('\\'));
+      hunks.push({ ...hunk, lines });
+    }
+  }
   return { file, hunks };
 }
 

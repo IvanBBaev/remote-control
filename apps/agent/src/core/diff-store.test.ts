@@ -120,6 +120,29 @@ describe('fileHunks (M2-02)', () => {
     expect(created?.hunks[0]?.lines).toEqual(['+new']);
   });
 
+  it('does not invent a deletion from a missing Write body or an incomplete edit', () => {
+    const path = { file_path: '/a.ts' };
+    const previous = { originalFile: 'keep\n' };
+    expect(fileHunks('Write', path, previous)).toBeUndefined();
+    expect(fileHunks('Write', { ...path, content: null }, previous)).toBeUndefined();
+    expect(fileHunks('Edit', { ...path, old_string: 'keep' }, {})).toBeUndefined();
+    expect(fileHunks('Edit', { ...path, new_string: 'new' }, {})).toBeUndefined();
+    const edits = [{ old_string: 'one', new_string: 'two' }, { old_string: 'keep' }];
+    expect(fileHunks('MultiEdit', { ...path, edits }, {})).toBeUndefined();
+  });
+
+  it('preserves explicit empty strings for deletions and insertions', () => {
+    const path = { file_path: '/a.ts' };
+    const write = fileHunks('Write', { ...path, content: '' }, { originalFile: 'old\n' });
+    expect(write?.hunks[0]?.lines).toEqual(['-old']);
+    const edits = [
+      { old_string: 'old', new_string: '' },
+      { old_string: '', new_string: 'new' },
+    ];
+    const multi = fileHunks('MultiEdit', { ...path, edits }, {});
+    expect(multi?.hunks.map((h) => h.lines)).toEqual([['-old'], ['+new']]);
+  });
+
   it('ignores other tools, a missing path and a MultiEdit without edits', () => {
     expect(fileHunks('Bash', { file_path: '/a.ts' }, {})).toBeUndefined();
     expect(fileHunks('Edit', { old_string: 'a' }, {})).toBeUndefined();
