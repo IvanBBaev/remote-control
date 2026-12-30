@@ -22,11 +22,12 @@ import { agentTokens, devices, sessions, users } from '../db/schema.js';
 import { startServer } from '../main.js';
 import { MIGRATIONS_DIR } from '../package-paths.js';
 import type { Db } from '../ports/db.js';
+import type { DeviceDirectory } from '../ports/device-directory.js';
 import type { CommandGate, PendingRequestSink } from '../ports/relay-seams.js';
 import { createFakeTime, type FakeTime } from '../testing/fake-time.js';
 import { WsPeer } from '../testing/ws-peer.js';
 import { STATE_LIMIT, type StateBody } from '../http/state-route.js';
-import { rawText } from './ws-route.js';
+import { FAILED_UPGRADE_LIMIT, rawText } from './ws-route.js';
 
 const ORIGIN = 'https://rc.example.test';
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,6 +54,7 @@ interface Relay {
   readonly time: FakeTime;
   readonly router: RelayRouter;
   readonly hub: LocalHub;
+  readonly directory: DeviceDirectory;
   readonly drain: DrainState;
   readonly logs: MemoryDestination;
   readonly pending: { undelivered: ReturnType<typeof vi.fn>; unacked: ReturnType<typeof vi.fn> };
@@ -109,6 +111,7 @@ async function startRelay(options: { commandGate?: CommandGate } = {}): Promise<
     time,
     router,
     hub,
+    directory,
     drain,
     logs,
     pending,
@@ -274,6 +277,52 @@ describe('GET /ws upgrade authentication (D15, D8)', () => {
     const again = await WsPeer.open(relay.url, agents[0]!.headers);
     await again.hello('agent');
     expect(await peers[0]!.closed).toEqual({ code: 4000, reason: 'superseded' });
+  });
+
+  it('two concurrent upgrades at cap-1 admit exactly one (RV-RLY-08)', async () => {
+    const relay = await startRelay();
+    const userId = await addUser();
+    const now = relay.time.clock.now();
+    const agents = await Promise.all(
+      Array.from({ length: DEVICE_CAP + 1 }, (_, i) => addAgent(userId, now, `m${i}`)),
+    );
+    for (const agent of agents.slice(0, DEVICE_CAP - 1)) {
+      await (await WsPeer.open(relay.url, agent.headers)).hello('agent');
+    }
+    // Both upgrades pass the early check before either socket says hello.
+    const rivals = await Promise.all(
+      agents.slice(DEVICE_CAP - 1).map((agent) => WsPeer.open(relay.url, agent.headers)),
+    );
+    const outcomes = await Promise.all(
+      rivals.map((peer) =>
+        Promise.race([
+          peer.hello('agent').then(() => 'admitted'),
+          peer.closed.then(({ reason }) => reason),
+        ]),
+      ),
+    );
+    expect(outcomes.sort()).toEqual(['admitted', 'device cap']);
+    expect(relay.hub.count(userId)).toBe(DEVICE_CAP);
+  });
+
+  it('the 31st failed bearer upgrade per minute from one IP gets 429 without a DB lookup (RV-RLY-08)', async () => {
+    const relay = await startRelay();
+    const agent = await addAgent(await addUser(), relay.time.clock.now());
+    const lookup = vi.spyOn(relay.directory, 'authenticateAgent');
+    const bad = { authorization: 'Bearer nope' };
+    // Neither a refused origin nor a good token spends the budget.
+    expect(await WsPeer.rejection(relay.url, {})).toBe(403);
+    await WsPeer.open(relay.url, agent.headers);
+    lookup.mockClear();
+    for (let n = 0; n < 30; n += 1) expect(await WsPeer.rejection(relay.url, bad)).toBe(401);
+    expect(lookup).toHaveBeenCalledTimes(30);
+
+    expect(await WsPeer.rejection(relay.url, bad)).toBe(429);
+    expect(lookup).toHaveBeenCalledTimes(30);
+    expect(relay.logs.lines().join('\n')).toContain('"reason":"rate_limited"');
+
+    relay.time.advance(FAILED_UPGRADE_LIMIT.windowMs);
+    expect(await WsPeer.rejection(relay.url, bad)).toBe(401);
   });
 });
 

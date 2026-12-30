@@ -13,6 +13,7 @@ import type { RawData, WebSocket } from 'ws';
 import type { AccountService } from '../core/account-service.js';
 import type { DrainState } from '../core/drain-state.js';
 import { DEVICE_CAP, MAX_FRAME_BYTES } from '../core/hub-limits.js';
+import type { FixedWindowRateLimiter, RateLimit } from '../core/rate-limiter.js';
 import type { RelayRouter } from '../core/relay-router.js';
 import { sessionCookie } from '../core/session-cookie.js';
 import type { DeviceDirectory, DeviceIdentity } from '../ports/device-directory.js';
@@ -25,9 +26,16 @@ export interface WsRouteDeps {
   readonly accounts: AccountService;
   readonly drain: DrainState;
   readonly clock: Clock;
+  readonly limiter: FixedWindowRateLimiter;
   /** The PWA origin (`RC_ORIGIN`) a phone's upgrade must come from (D8). */
   readonly origin: string;
 }
+
+/**
+ * Upgrades with a bad token or session one IP may attempt. Only failures count, so devices
+ * behind one address reconnect freely; past the limit nothing is looked up for that address.
+ */
+export const FAILED_UPGRADE_LIMIT: RateLimit = { max: 30, windowMs: 60_000 };
 
 /** Longest bearer token accepted (the real ones are far shorter). */
 const MAX_TOKEN_LENGTH = 512;
@@ -44,13 +52,14 @@ function header(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-type Rejection = 'draining' | 'unauthenticated' | 'origin' | 'device_cap';
+type Rejection = 'draining' | 'unauthenticated' | 'origin' | 'device_cap' | 'rate_limited';
 
 const STATUS: Record<Rejection, number> = {
   draining: 503,
   unauthenticated: 401,
   origin: 403,
   device_cap: 429,
+  rate_limited: 429,
 };
 
 /**
@@ -101,9 +110,18 @@ export async function registerWsRoute(app: FastifyInstance, deps: WsRouteDeps): 
   async function authorize(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     // A plain GET (no upgrade) falls through to the plugin's 404.
     if (!request.ws) return;
-    let outcome: DeviceIdentity | Rejection = deps.drain.isDraining()
-      ? 'draining'
-      : await identify(request);
+    let outcome: DeviceIdentity | Rejection;
+    const failures = `ws-failed:ip:${request.ip}`;
+    if (deps.drain.isDraining()) {
+      outcome = 'draining';
+    } else if (!deps.limiter.hasCapacity(failures, FAILED_UPGRADE_LIMIT)) {
+      outcome = 'rate_limited';
+    } else {
+      outcome = await identify(request);
+      if (outcome === 'unauthenticated') deps.limiter.hit(failures, FAILED_UPGRADE_LIMIT);
+    }
+    // An early answer only: sockets that have not said hello are not counted yet, and
+    // `hub.attach` decides on hello, in one synchronous step.
     if (
       typeof outcome !== 'string' &&
       deps.hub.connection(outcome.userId, outcome.deviceId) === undefined &&

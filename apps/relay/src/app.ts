@@ -200,6 +200,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         accounts: deps.auth.service,
         drain: deps.drain,
         clock: deps.clock,
+        limiter: new FixedWindowRateLimiter(deps.clock),
         origin: deps.auth.origin,
       });
       if (deps.admin !== undefined) {
