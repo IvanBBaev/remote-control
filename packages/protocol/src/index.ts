@@ -152,3 +152,10 @@ export {
   requiredUpgrade,
   UpgradeRequired,
 } from './upgrade-required.js';
+export {
+  MAX_REQUESTER_DETAIL_BYTES,
+  peerAcceptsDecision,
+  RequesterRequestMessage,
+  requesterRequestHash,
+} from './requester.js';
+export type { PeerRole } from './requester.js';

@@ -771,6 +771,32 @@ describe('realtime client', () => {
       });
     });
 
+    it('refuses everything but Allow and Deny for a requester (ADR 0019)', async () => {
+      const t = await setup();
+      t.setPaired(t.paired().map((machine) => ({ ...machine, role: 'requester' })));
+      await t.client.start();
+      const socket = await t.connect();
+      const sent = socket.of('data').length;
+      const now = t.timer.now();
+      const start = {
+        t: 'start',
+        start: { machineId: AGENT, repositoryId: REPO.id, prompt: 'Fix it' },
+        decision: { ...decision(now, 'start'), payload: REPO.id },
+      } as const;
+      const refused = 'A requester takes only Allow or Deny';
+      expect(() => t.client.command(AGENT, start, { decisionHash: HASH })).toThrow(refused);
+      expect(() => t.client.decide(AGENT, decision(now, 'always'))).toThrow(refused);
+      expect(() => t.client.decide(AGENT, decision(now, 'terminal'))).toThrow(refused);
+      expect(() => t.client.requestDiff(AGENT, 's-1', 'a.ts')).toThrow(refused);
+      await t.client.framesProcessed();
+      expect(socket.of('data')).toHaveLength(sent);
+      expect(t.store.getState().commands).toEqual({});
+
+      t.client.decide(AGENT, decision(now));
+      await t.client.framesProcessed();
+      expect(socket.of('data')).toHaveLength(sent + 1);
+    });
+
     it('records an instruction rejection and a relay error', async () => {
       const t = await setup();
       await t.client.start();

@@ -7,7 +7,13 @@ import {
   XXPSK0,
 } from '@remote-control/crypto';
 import type { X25519KeyPair } from '@remote-control/crypto';
-import { AgentMessage, HANDSHAKE_TAG, PairingHello, VERSION_TABLE } from '@remote-control/protocol';
+import {
+  AgentMessage,
+  HANDSHAKE_TAG,
+  PairingHello,
+  peerAcceptsDecision,
+  VERSION_TABLE,
+} from '@remote-control/protocol';
 import type {
   CanonicalDecision,
   DecisionAssertion,
@@ -499,6 +505,14 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     }
   }
 
+  /** A requester peer takes Allow and Deny only (ADR 0019), whatever a screen asks for. */
+  function assertAccepted(machineId: string, kind?: CanonicalDecision['kind']): void {
+    const role = peers.get(machineId)?.paired.role ?? 'agent';
+    if (kind === undefined ? role !== 'agent' : !peerAcceptsDecision(role, kind)) {
+      throw new Error('A requester takes only Allow or Deny');
+    }
+  }
+
   function queue(machineId: string, message: QueuedMessage, signed: Signed): void {
     const { decisionHash, assertion, deviceSignature } = signed;
     decided.set(message.decision.request_id, message.decision.kind);
@@ -665,9 +679,11 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       return result;
     },
     decide(machineId, decision, signed = {}) {
+      assertAccepted(machineId, decision.kind);
       queue(machineId, { t: 'decision', decision }, signed);
     },
     command(machineId, message, signed = {}) {
+      assertAccepted(machineId, message.decision.kind);
       const requestId = message.decision.request_id;
       update((state) => ({
         commands: { ...state.commands, [requestId]: commandView(machineId, message) },
@@ -675,6 +691,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       queue(machineId, message, signed);
     },
     requestDiff(machineId, sessionId, file) {
+      assertAccepted(machineId);
       const requestId = uuidV7(timer.now(), random);
       const key = diffKey(machineId, sessionId, file);
       update((state) => ({

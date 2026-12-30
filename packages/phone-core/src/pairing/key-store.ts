@@ -1,6 +1,7 @@
 import type { X25519KeyPair } from '@remote-control/crypto';
+import type { PeerRole } from '@remote-control/protocol';
 
-/** A computer this phone completed pairing with (D6). */
+/** A computer or requester this phone completed pairing with (D6). */
 export interface PairedMachine {
   /** The agent's relay device id. */
   readonly deviceId: string;
@@ -9,6 +10,8 @@ export interface PairedMachine {
   /** The agent's static X25519 key: the KK responder's `rs` (D3). */
   readonly publicKey: Uint8Array;
   readonly pairedAt: number;
+  /** Fixed at pairing (ADR 0019); absent means `agent`. */
+  readonly role?: PeerRole;
 }
 
 /** The phone's own identity: its static key pair and the relay device id it is bound to. */
