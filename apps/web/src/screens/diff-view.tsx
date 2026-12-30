@@ -102,7 +102,13 @@ const Patch = memo(function Patch({
   readonly truncated: boolean;
 }) {
   const hunks = parseHunks(patch);
-  if (hunks.length === 0) return <p className="meta diff-status">No changes to show.</p>;
+  if (hunks.length === 0) {
+    return (
+      <p className="meta diff-status">
+        {truncated ? 'The changes were too large to preview.' : 'No changes to show.'}
+      </p>
+    );
+  }
   let budget = MAX_DIFF_LINES;
   let hidden = 0;
   const shown = hunks.map((hunk) => {
@@ -114,7 +120,7 @@ const Patch = memo(function Patch({
   return (
     <div className="diff-view">
       {truncated && (
-        <p className="meta">Only the latest changes are shown; older ones were left out.</p>
+        <p className="meta">Only the latest changes are shown. Long lines may be shortened.</p>
       )}
       {hunks.map((hunk, index) => (
         <Hunk key={index} hunk={hunk} lines={shown[index]!} />

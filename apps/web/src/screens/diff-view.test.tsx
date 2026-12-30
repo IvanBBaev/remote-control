@@ -194,6 +194,18 @@ describe('diff view (M2-02)', () => {
     expect(text()).toContain('Only the latest changes are shown');
   });
 
+  it('distinguishes a truncated empty preview from a file without changes', async () => {
+    const { answer } = await openFile();
+    answer({ status: 'ready', patch: '', truncated: true });
+    await settle();
+    expect(text()).toContain('The changes were too large to preview.');
+    expect(text()).not.toContain('No changes to show.');
+    expect(all('.diff-header')).toHaveLength(0);
+    answer({ status: 'ready', patch: '', truncated: false });
+    await settle();
+    expect(text()).toContain('No changes to show.');
+  });
+
   it('says when the diff is unavailable or empty', async () => {
     const { answer } = await openFile();
     answer({ status: 'unavailable' });
