@@ -3,6 +3,7 @@
 //   tsx tools/release.ts version <x.y.z>          bump package.json + src/version.ts
 //   tsx tools/release.ts verify <tag> [tarball]   pre-publish checks run by release.yml
 //   node tools/release.ts npm <version>           npm new enough for trusted publishing
+//   node tools/release.ts checks <name>...        check-runs JSON on stdin: all green?
 //
 // The pure functions are exported for tools/release.test.ts; the CLI at the bottom only
 // does file I/O around them. Only node: imports, so release.yml's gate job runs this file with
@@ -60,6 +61,31 @@ export const MIN_NPM_VERSION = '11.5.1';
 /** True when this npm can publish through trusted publishing. */
 export function supportsTrustedPublishing(npmVersion: string): boolean {
   return npmVersion === MIN_NPM_VERSION || isNewer(npmVersion, MIN_NPM_VERSION);
+}
+
+/** One entry of GitHub's `GET /repos/{repo}/commits/{sha}/check-runs`. */
+export interface CheckRun {
+  readonly id: number;
+  readonly name: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly app?: { readonly slug?: string } | null;
+}
+
+/**
+ * Problems with the required checks of a commit; empty when each one last ended in success.
+ * Only GitHub Actions runs count, and the newest run (highest id) of a name decides.
+ */
+export function checkRunProblems(runs: readonly CheckRun[], required: readonly string[]): string[] {
+  if (required.length === 0) return ['no required checks named'];
+  return required.flatMap((name) => {
+    const latest = runs
+      .filter((run) => run.name === name && run.app?.slug === 'github-actions')
+      .sort((a, b) => b.id - a.id)[0];
+    if (latest === undefined) return [`${name} did not run`];
+    if (latest.status !== 'completed') return [`${name} is ${latest.status}`];
+    return latest.conclusion === 'success' ? [] : [`${name} ended in ${String(latest.conclusion)}`];
+  });
 }
 
 /** The git tag a version is released under. */
@@ -193,7 +219,20 @@ function main(argv: readonly string[]): number {
     return 1;
   }
 
-  console.error('usage: release.ts version <x.y.z> | verify <tag> [tarball] | npm <version>');
+  if (command === 'checks' && arg !== undefined) {
+    // One `check_runs` page per line (`gh api --paginate --jq '.check_runs'`).
+    const runs = readFileSync(0, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) => JSON.parse(line) as CheckRun[]);
+    const problems = checkRunProblems(runs, argv.slice(1));
+    for (const problem of problems) console.error(`release gate: ${problem}`);
+    return problems.length === 0 ? 0 : 1;
+  }
+
+  console.error(
+    'usage: release.ts version <x.y.z> | verify <tag> [tarball] | npm <version> | checks <name>...',
+  );
   return 2;
 }
 

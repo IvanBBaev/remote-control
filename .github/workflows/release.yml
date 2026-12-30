@@ -16,7 +16,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Only a commit that is on `main` and passed the checks branch protection names may be
+  # published (docs/ops/runbook.md). Checks still running fail the gate: re-run it later.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$(git rev-parse HEAD)" origin/main \
+            || { echo "::error::the tagged commit is not on main"; exit 1; }
+
+      - name: The required checks passed on it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --jq '.check_runs' \
+            "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)/check-runs?per_page=100" \
+            > "$RUNNER_TEMP/check-runs.jsonl"
+          node tools/release.ts checks ci agent-os image < "$RUNNER_TEMP/check-runs.jsonl"
+
   publish:
+    needs: gate
     runs-on: ubuntu-latest
     permissions:
       contents: write # GitHub release for the tag

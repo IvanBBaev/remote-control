@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type AgentManifest,
+  type CheckRun,
+  checkRunProblems,
   isNewer,
   manifestProblems,
   packedManifestProblems,
@@ -157,7 +159,63 @@ describe('npm version gate (RV-OPS-10)', () => {
   });
 });
 
+describe('required checks gate (RV-OPS-04)', () => {
+  const required = ['ci', 'agent-os', 'image'];
+  const run = (id: number, name: string, rest: Partial<CheckRun> = {}): CheckRun => ({
+    id,
+    name,
+    status: 'completed',
+    conclusion: 'success',
+    app: { slug: 'github-actions' },
+    ...rest,
+  });
+  const green = required.map((name, index) => run(index + 1, name));
+
+  it('passes when every required check ended in success', () => {
+    expect(
+      checkRunProblems([...green, run(9, 'webkit', { conclusion: 'failure' })], required),
+    ).toEqual([]);
+  });
+
+  it('names a check that is missing, unfinished, failed or cancelled', () => {
+    expect(checkRunProblems([], required)).toHaveLength(3);
+    expect(
+      checkRunProblems(
+        [
+          run(1, 'ci', { status: 'in_progress', conclusion: null }),
+          run(2, 'agent-os', { conclusion: 'failure' }),
+          run(3, 'image', { conclusion: 'cancelled' }),
+        ],
+        required,
+      ),
+    ).toEqual(['ci is in_progress', 'agent-os ended in failure', 'image ended in cancelled']);
+  });
+
+  it('lets the newest run of a name decide, in any order', () => {
+    const rerun = run(20, 'ci', { conclusion: 'failure' });
+    expect(checkRunProblems([rerun, ...green], required)).toEqual(['ci ended in failure']);
+    expect(checkRunProblems([...green, run(30, 'ci'), rerun], required)).toEqual([]);
+  });
+
+  it('ignores a check of the same name from another app, and an empty requirement', () => {
+    const foreign = run(20, 'ci', { app: { slug: 'other' } });
+    expect(checkRunProblems([foreign], ['ci'])).toEqual(['ci did not run']);
+    expect(checkRunProblems(green, [])).toEqual(['no required checks named']);
+  });
+});
+
 describe('release workflow (M1-09)', () => {
+  it('publishes only behind the gate job (RV-OPS-04)', async () => {
+    const workflow = await read('.github/workflows/release.yml');
+    const [gate, publish] = workflow.split(/^ {2}publish:$/m);
+    expect(gate).toMatch(/^ {2}gate:$/m);
+    expect(gate).toContain('git merge-base --is-ancestor');
+    expect(gate).toContain('/check-runs');
+    expect(gate).toContain('tools/release.ts checks ci agent-os image');
+    expect(publish).toMatch(/^ {4}needs: gate$/m);
+    expect(publish).toContain('tools/release.ts npm "$(npm --version)"');
+  });
+
   it('publishes with OIDC provenance and never with a token', async () => {
     const workflow = await read('.github/workflows/release.yml');
     expect(workflow).toMatch(/tags:\s*\n\s*- 'remotectl-v\*'/);
