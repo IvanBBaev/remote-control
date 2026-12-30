@@ -28,7 +28,7 @@ the cheapest way to stay conflict-free: put new code in a new module, not in an 
 |---|---|---|---|
 | `sec-cards` | V3-S03 → V3-S03b → V3-S03c → V3-S03d → V3-S13 | new `packages/phone-core/src/card-safety/**`; card rendering: `apps/web/src/screens/{approval,question}.tsx`, `apps/mobile/src/ui/cards.tsx`; `SECURITY.md`; for the S03 follow-ups also `packages/protocol/src/hidden-characters.ts` (new), `apps/agent/src/core/push-summary.ts`, `apps/mobile/targets/notification-service/**`, `apps/mobile/src/core/{realtime-inbox,inbox,widget-snapshot}.ts` | relay; agent and protocol outside the files listed |
 | `evidence` | V3-P02, V3-P03 → V3-P01, V3-P06 → V3-P08 | `apps/agent/src/cli/stats.ts` (new), `apps/agent/src/core/usage-stats.ts`, `apps/agent/src/adapters/file-stats-store.ts`; `docs/analysis/v3/gates.md` (new); `tools/vendor-watch*`; `README.md` (P06 only) | protocol, phone UI |
-| `version-gate` | V3-C12 → V3-C13 | `packages/protocol/src/negotiate-version.ts`, new `packages/protocol/src/upgrade-required.ts`; `apps/relay/src/ws/**` handshake; `.github/workflows/ci.yml` | cards, agent core |
+| `version-gate` | V3-C12 → V3-C12c → V3-C13 | `packages/protocol/src/{negotiate-version,upgrade-required}.ts`; the version check of each hello: `apps/relay/src/core/device-session.ts` (`#hello`), `apps/relay/src/ws/ws-route.ts`, `apps/agent/src/core/relay-client.ts` (hello and refusal only), `packages/phone-core/src/realtime/relay-socket.ts`; `.github/workflows/ci.yml` | cards, the rest of agent core |
 | `push-gateway` | V3-C01 → V3-C04, V3-C02 → V3-C16 → V3-C03 | `apps/push-gateway/**` (new app); `apps/relay/src/adapters/gateway-push-sender*.ts` (new); `docs/ops/push-gateway.md` (new) | `apps/relay/src/ports/push.ts` signature (implement it, do not change it) |
 | `requester` | V3-A02 (ADR) → V3-A03 → V3-A04 → V3-A05, V3-S05 → gated V3-A08+V3-S06 | `packages/decision-verify/**` (new); while V3-A03 is open also `apps/agent/src/core/{decision-check,device-signature-check,assertion-check}.ts`; `apps/agent/src/requester/**` (new); `apps/agent/src/cli/{approve,clients,mcp}.ts` (new); `packages/protocol/src/requester.ts` (new) | cards, launcher |
 | `rules` | V3-S01 (ADR) → V3-S02 → V3-S04, V3-P07 | `apps/agent/src/core/rules/**` (new); `apps/agent/src/core/session-rules.ts`; `apps/agent/src/cli/rules.ts` (new); `packages/protocol/src/standing-rule.ts` (new); rule screens `apps/web/src/screens/rules*.tsx`, `apps/mobile/src/app/rules*` (new) | decision-verify internals (consume its API) |
@@ -38,13 +38,19 @@ the cheapest way to stay conflict-free: put new code in a new module, not in an 
 | `android` (gated Q-V3-7) | V3-C05 → … → V3-C10 | `apps/mobile/android/**`, `apps/mobile/modules/*-android/**`, Android branch of `apps/mobile/src/adapters/device-signer.ts` | iOS targets |
 | `org` (branch A, gated Q-V3-8) | Phase E | decided when the gate opens | — |
 
-Only one item per lane is `doing` at a time; several lanes run in parallel.
+Only one item per lane is `doing` at a time; several lanes run in parallel. A refactor of a
+hotspot (§3) that no lane owns runs in the pseudo-lane `arch`: one item at a time, claimed like
+any other, and only while no live branch edits that file.
 
 ## 3. Shared hotspots — the only files several lanes may edit
 | File / area | Rule |
 |---|---|
 | `packages/protocol/src/messages.ts`, `packages/protocol/src/index.ts` | **Append-only.** New schemas live in the lane's own file (§2); here only one import, one union member, one export line, added at the end of the list. A conflict is resolved by keeping both sides. |
 | `apps/agent/src/cli/main.ts` | Only a dispatch branch of ≤ 3 lines per new command; the command body lives in `apps/agent/src/cli/<command>.ts`. |
+| `apps/agent/src/cli/main.ts` (`runCommand`, `HELP_TEXT`), later `apps/agent/src/core/agent-runtime.ts` | `runCommand`: one wiring line per feature, next to the related ones; the behaviour lives in its own module. `HELP_TEXT`: add lines, do not reflow existing ones. Once RV-ARC-02 has moved the wiring to `agent-runtime.ts`, the same rule holds there. |
+| `apps/agent/src/core/session-hub.ts` | Additive only: one handler or one call into the lane's own module per item. Splitting or reordering it is an `arch` item. |
+| `apps/agent/src/core/relay-client.ts` | Owned by `version-gate` for the hello and its refusals. Other lanes add a callback option and its call, and leave the reconnect state machine alone. |
+| `packages/phone-core/src/realtime/realtime-client.ts` | One `apply()` case of ≤ 3 lines per message kind; the reducer lives in the lane's own module. Moving `apply()` out is an `arch` item. |
 | `apps/{agent,relay}/src/container.ts` | One wiring block per lane, appended; no reordering or refactors. |
 | `apps/agent/src/core/parse-config.ts`, `default-config-text.ts` | Each lane adds only its reserved top-level key (§4) and its own parser module. |
 | `apps/relay/drizzle/**` | Generated **last, after the final rebase**. If `main` gained a migration meanwhile, delete yours plus its `meta/` entry and regenerate. Never hand-merge `_journal.json`. |
