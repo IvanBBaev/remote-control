@@ -1,0 +1,129 @@
+{
+  "comment": "Shared by packages/crypto/src/push-summary.test.ts and apps/mobile/targets/notification-service/Tests. The phone static private key is 32 bytes of 1, the agent one 32 bytes of 2. sealed = nonce || ciphertext || tag, base64.",
+  "vectors": [
+    {
+      "name": "request with every field",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "4a0aab7c962fa561d8de6ab2",
+      "plaintext": "{\"v\":1,\"p\":\"billing-api\",\"l\":\"Run a command\",\"s\":\"npm test\",\"r\":\"0190a1b2-2222-7000-8000-000000000001\"}",
+      "sealed": "SgqrfJYvpWHY3mqy4qY+AEOOU47xomsicBNLARaLAxaPdAcAQkOv8tO/SO/XHU/w2r/NWpkFYmJJsIvw/BE/u9+m1ihFb9Ivr9BCtI6Mf179FVPGxt8w4C7oZWTqkw/I92W/vXqCl6htX61BuZ3NAG/eT36N5aFo9/mQuml6XzqVX/w=",
+      "opens": true,
+      "summary": {
+        "v": 1,
+        "p": "billing-api",
+        "l": "Run a command",
+        "s": "npm test",
+        "r": "0190a1b2-2222-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "label only",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "6b0b6e3347ffbfd3fdaaa185",
+      "plaintext": "{\"v\":1,\"l\":\"Edit a file\"}",
+      "sealed": "awtuM0f/v9P9qqGFdrtwyRL3rheFoj5Bc8j7FbWgcK5LOvsstaIs7WXxP90ZgefTbZJhCbw=",
+      "opens": true,
+      "summary": {
+        "v": 1,
+        "l": "Edit a file"
+      }
+    },
+    {
+      "name": "non-ASCII text and a hidden-character marker",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "8c0c2d76b86b058452a05c61",
+      "plaintext": "{\"v\":1,\"p\":\"проект\",\"l\":\"Run a command\",\"s\":\"echo \\\"⟨U+202E⟩ 🚀\\\"\"}",
+      "sealed": "jAwtdrhrBYRSoFxhwKvLGRkYCVuUJsMyDCYrSv4O/WlA9koHbGeBHYobf+e6jS9gIU/8NbOzHSYCTgCh26z4xlBJ7Xttc6frJQjJshnRoz58YlHRXoUdD6VBuXA+xIey0F9mFC17z2HohpM=",
+      "opens": true,
+      "summary": {
+        "v": 1,
+        "p": "проект",
+        "l": "Run a command",
+        "s": "echo \"⟨U+202E⟩ 🚀\""
+      }
+    },
+    {
+      "name": "finished turn",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "ad0de83969bb1f3677d49756",
+      "plaintext": "{\"v\":1,\"p\":\"infra\",\"l\":\"Finished\",\"k\":\"finished\"}",
+      "sealed": "rQ3oOWm7HzZ31JdWv32oVJm5b3QtDhZ6NRiACXOFsjVLpyhT1A+/XDHZmrCYC7K2Bc4UNiAptPcr+Y+5orOi+lwtEKQLLD/62V1FqZo=",
+      "opens": true,
+      "summary": {
+        "v": 1,
+        "p": "infra",
+        "l": "Finished",
+        "k": "finished"
+      }
+    },
+    {
+      "name": "largest summary",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "ce0eaf70a2485c32789b965c",
+      "plaintext": "{\"v\":1,\"p\":\"пппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппп\",\"l\":\"Run a command\",\"s\":\"жжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжж\",\"r\":\"0190a1b2-2222-7000-8000-000000000001\"}",
+      "sealed": "zg6vcKJIXDJ4m5ZcN7V3aFwqQ/yjB2/ZgULNPP48c7rrDaptDZBCxFaFqxc4G97VCLQ305LpeTOaeY3IvaT2C2qjdikW1JtH26P48AcDucNJ10+SgglgWEFM8JusjhxKQOyU2Cib8df++dgqnqZS1bVNIqhRtqeILJ9WatzTYf5Jx+Gyui9z65Xidf3Eexja6kHu98Qw5Uv+JTiOMmrgP12UBkIWfJybIbllw75bXx45J/HeK7VTmGZU0Rdv75btOSsUuJFOVvCUG1oVRwsbYdbr80r1iVBX6Yi23Caf/zHZRmLmoNonIV17hxvo2M8Mmnm4qcTfZpYKwDo+bTwruhSksGiz8aUPkiHEhDmwWogirgdegAD4hN0YgOmWqDJFs+zVuFkz5NxbXBUEPFqO88eMhn31hW7ZF+mytIPOaDQLKzsqv+/lzfH1bEHlZLFrKaSbLngE4nQQpglZmYWpRaOVfluSkLoe1/XWo/M7QRv/cryoFzWlsmy8lac8MgkwQrkbPpx2WRZ61a1MfwCzpDdXBr/djgnEywisG3eDPInZTPAw6u56EKpRZPVzFfGGTJjxv3UqY1hukGzRdSHjQiKi7+gQZrBLMQ0+RzUiDutolNtc6kH2xVyX5i3daJ6+J6JsnC1MpEkWmqYXkZ0yE6SnqWsOVLiDexp5rU9xTD48tJnZwbz4+ZGqkr8sPA3oJhukjE+pOR71I9yoOgRNbdzo/NmZPGsyyonCBGNpfauoCPeyuiBvjlZ9bhX+y8hS/iZDw2KCeLP33zICWq4zTHqYOcpWiMuvHzvFvMKoki62jGDTx3gUzyNSw+RbgCx2SSw/E2GvCsaSARL6E6yTCpc7NUV0fAyBvgc5gik4jtgONG46XQb1slsLZaVV/Z4369vETXwGIzQnJJMaGVq2ANLi/D4pRtic0ywtnNTGJ1Nv2OiOdqFywpxfI5ji5U5MFvg1S+fjY2bk9qEZArAqwZzpmLPsQILbbchGSTRlTfxki0xWf5hXoIxuJ45lnBI+tdg+2K4//i72HhkRZ95xHAvI8EiyMzZ39syHO79brUNamR2juS5ANJ8nEyMDIStQHV3Md9eBhqJSH9/hWJ0bTNnrz/SM3HSpqiLwXZXPdWg=",
+      "opens": true,
+      "summary": {
+        "v": 1,
+        "p": "пппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппппп",
+        "l": "Run a command",
+        "s": "жжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжж",
+        "r": "0190a1b2-2222-7000-8000-000000000001"
+      }
+    },
+    {
+      "name": "unknown version",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "ef0f6a3f739846805def5d6b",
+      "plaintext": "{\"v\":2,\"l\":\"Run a command\"}",
+      "sealed": "7w9qP3OYRoBd711rCwkezKq22pWPHul87Oqa1ZLpEmYlQSUKJkAqCBJIYuY1Sp7vRau722nf3g==",
+      "opens": true,
+      "summary": null
+    },
+    {
+      "name": "missing label",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "3153d4da650486b330247371",
+      "plaintext": "{\"v\":1,\"p\":\"infra\"}",
+      "sealed": "MVPU2mUEhrMwJHNxbjo0YoBfyb/fcqQ93bYweKicxhmU6oADuYbGWi+NJBMdlS4=",
+      "opens": true,
+      "summary": null
+    },
+    {
+      "name": "not JSON",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "10521195b4d49c011550b846",
+      "plaintext": "Run a command",
+      "sealed": "EFIRlbTUnAEVULhGyKpckzMwS1GKpD7cD990WtY9b50MLODLdIMSfi8=",
+      "opens": true,
+      "summary": null
+    },
+    {
+      "name": "another push id",
+      "rid": "0190a1b2-1111-7000-8000-000000000002",
+      "nonce": "735156dc7f27df051a1fb94c",
+      "plaintext": "{\"v\":1,\"l\":\"Run a command\"}",
+      "sealed": "c1FW3H8n3wUaH7lMV7SiGhAs4YaZOtSDu+st1styEBvvpCMzsgLuN1xy5nU+87ctr2hqMdMpQA==",
+      "opens": false,
+      "summary": null
+    },
+    {
+      "name": "tampered ciphertext",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "52509393aef7c5b73f6b727b",
+      "plaintext": "{\"v\":1,\"l\":\"Run a command\"}",
+      "sealed": "UlCTk673xbc/a3J7lbRNpjJ6cBy9hYs6frpAamX21pvGIDCYB1C8z0Q/fNjOP7GJGlea3PQOvQ==",
+      "opens": false,
+      "summary": null
+    },
+    {
+      "name": "truncated below nonce and tag",
+      "rid": "0190a1b2-1111-7000-8000-000000000001",
+      "nonce": "b557d0d651637fe090618f9f",
+      "plaintext": "{\"v\":1,\"l\":\"Run a command\"}",
+      "sealed": "tVfQ1lFjf+CQYY+f1IFaofMAeBznwDDZ8WPM",
+      "opens": false,
+      "summary": null
+    }
+  ]
+}

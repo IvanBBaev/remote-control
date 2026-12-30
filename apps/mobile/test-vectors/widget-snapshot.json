@@ -1,0 +1,96 @@
+{
+  "comment": "The App Group snapshot the app writes, and what the widgets must show from it later (WidgetSnapshot.at).",
+  "now": 1800000000000,
+  "sessions": [
+    {
+      "machine": "MacBook Pro",
+      "title": "t",
+      "status": "idle",
+      "updatedAt": 1800000000000,
+      "id": "ok/1",
+      "project": "billing-api",
+      "approval": {
+        "requestId": "r",
+        "toolLabel": "Run a command",
+        "toolKind": "command",
+        "detail": "d",
+        "cwd": "~",
+        "expiresAt": 1800000060000,
+        "canAlways": false
+      }
+    },
+    {
+      "machine": "Mac mini",
+      "title": "t",
+      "status": "idle",
+      "updatedAt": 1800000000000,
+      "id": "ask",
+      "project": "сайт",
+      "question": {
+        "requestId": "q",
+        "header": "h",
+        "prompt": "p",
+        "options": [
+          {
+            "label": "a"
+          }
+        ],
+        "expiresAt": 1800000090000
+      }
+    },
+    {
+      "machine": "MacBook Pro",
+      "title": "t",
+      "status": "working",
+      "updatedAt": 1800000000000,
+      "id": "work",
+      "project": "infra"
+    }
+  ],
+  "snapshot": "{\"version\":1,\"writtenAt\":1800000000000,\"sample\":false,\"waiting\":2,\"needsOk\":1,\"questions\":1,\"errors\":0,\"working\":1,\"nextExpiry\":1800000060000,\"rows\":[{\"id\":\"ok/1\",\"machine\":\"MacBook Pro\",\"project\":\"billing-api\",\"state\":\"needs-ok\",\"label\":\"Run a command\",\"expiresAt\":1800000060000,\"url\":\"remotecontrol://session/ok%2F1\"},{\"id\":\"ask\",\"machine\":\"Mac mini\",\"project\":\"сайт\",\"state\":\"question\",\"label\":\"Has a question\",\"expiresAt\":1800000090000,\"url\":\"remotecontrol://session/ask\"},{\"id\":\"work\",\"machine\":\"MacBook Pro\",\"project\":\"infra\",\"state\":\"working\",\"label\":\"Working\",\"url\":\"remotecontrol://session/work\"}],\"url\":\"remotecontrol://session/ok%2F1\"}",
+  "later": [
+    {
+      "at": 1800000000000,
+      "waiting": 2,
+      "needsOk": 1,
+      "questions": 1,
+      "errors": 0,
+      "working": 1,
+      "nextExpiry": 1800000060000,
+      "url": "remotecontrol://session/ok%2F1",
+      "rows": ["ok/1", "ask", "work"]
+    },
+    {
+      "at": 1800000059999,
+      "waiting": 2,
+      "needsOk": 1,
+      "questions": 1,
+      "errors": 0,
+      "working": 1,
+      "nextExpiry": 1800000060000,
+      "url": "remotecontrol://session/ok%2F1",
+      "rows": ["ok/1", "ask", "work"]
+    },
+    {
+      "at": 1800000060000,
+      "waiting": 1,
+      "needsOk": 0,
+      "questions": 1,
+      "errors": 0,
+      "working": 1,
+      "nextExpiry": 1800000090000,
+      "url": "remotecontrol://session/ask",
+      "rows": ["ask", "work"]
+    },
+    {
+      "at": 1800000090000,
+      "waiting": 0,
+      "needsOk": 0,
+      "questions": 0,
+      "errors": 0,
+      "working": 1,
+      "url": "remotecontrol://",
+      "rows": ["work"]
+    }
+  ]
+}

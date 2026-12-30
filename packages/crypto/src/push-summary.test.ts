@@ -1,13 +1,16 @@
+import { decodePushSummary } from '@remote-control/protocol';
 import { describe, expect, it } from 'vitest';
 
-import { utf8 } from './bytes.js';
+import { fromHex, utf8 } from './bytes.js';
 import { deriveNotificationKey } from './notification-key.js';
+import { x25519KeyPairFromPrivateKey } from './primitives/x25519.js';
 import {
   MAX_PUSH_SUMMARY_BYTES,
   MAX_PUSH_SUMMARY_PLAINTEXT_BYTES,
   openPushSummary,
   sealPushSummary,
 } from './push-summary.js';
+import vectors from '../test-vectors/push-summary.json' with { type: 'json' };
 import { seededRandom, staticKey } from '../test/support.js';
 
 const code = (expected: string) =>
@@ -85,5 +88,27 @@ describe('push summary (D5)', () => {
     await expect(openPushSummary(stranger, ENVELOPE, sealed)).rejects.toThrow(
       code('decrypt_failed'),
     );
+  });
+});
+
+describe('shared vectors', () => {
+  it('push summary matches shared vectors', async () => {
+    const phone = await x25519KeyPairFromPrivateKey(new Uint8Array(32).fill(1));
+    const agent = await x25519KeyPairFromPrivateKey(new Uint8Array(32).fill(2));
+    const seal = await deriveNotificationKey(agent.privateKey, phone.publicKey, ['encrypt']);
+    const open = await deriveNotificationKey(phone.privateKey, agent.publicKey, ['decrypt']);
+    for (const { name, rid, nonce, plaintext, sealed, opens, summary } of vectors.vectors) {
+      const blob = Uint8Array.from(atob(sealed), (char) => char.charCodeAt(0));
+      if (!opens) {
+        await expect(openPushSummary(open, rid, blob), name).rejects.toThrow(
+          code('decrypt_failed'),
+        );
+        continue;
+      }
+      expect(await openPushSummary(open, rid, blob), name).toEqual(utf8(plaintext));
+      expect(decodePushSummary(plaintext) ?? null, name).toEqual(summary);
+      const fixed = { bytes: () => fromHex(nonce) };
+      expect(await sealPushSummary(seal, rid, utf8(plaintext), fixed), name).toEqual(blob);
+    }
   });
 });

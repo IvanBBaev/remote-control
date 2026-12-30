@@ -66,13 +66,15 @@ enum PushSummaryReader {
   /// Shows the summary fields as sealed: the agent has already replaced every hidden or
   /// direction-changing character with a `⟨U+XXXX⟩` marker (V3-S03b), so the extension
   /// needs no reveal of its own.
-  static func apply(to content: UNMutableNotificationContent) {
+  static func apply(
+    to content: UNMutableNotificationContent, keys: @autoclosure () -> [SymmetricKey] = loadKeys()
+  ) {
     guard
       let rc = content.userInfo["rc"] as? [String: Any],
       let rid = rc["rid"] as? String,
       let sum = rc["sum"] as? String,
       let sealed = Data(base64Encoded: sum),
-      let summary = open(sealed: sealed, rid: rid, keys: loadKeys())
+      let summary = open(sealed: sealed, rid: rid, keys: keys())
     else { return }
 
     if let project = summary.p {
@@ -119,8 +121,14 @@ enum PushSummaryReader {
     ]
     var result: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-      let data = result as? Data,
-      let shared = try? JSONDecoder().decode([SharedNotificationKey].self, from: data)
+      let data = result as? Data
+    else { return [] }
+    return parseKeys(data)
+  }
+
+  /// The keys in the Keychain item: a JSON array of `SharedNotificationKey`.
+  static func parseKeys(_ data: Data) -> [SymmetricKey] {
+    guard let shared = try? JSONDecoder().decode([SharedNotificationKey].self, from: data)
     else { return [] }
     return shared.compactMap { entry in
       guard let raw = Data(base64Encoded: entry.key), raw.count == 32 else { return nil }

@@ -213,6 +213,21 @@ from a paired agent, because the summary is sealed with that pairing's key.
 - Per-option answer buttons. The summary carries no options, so a question is answered
   by a Reply whose text matches an option label.
 
+## RV-MOB-09 — Swift tests and simulator build in CI (2026-12-30)
+
+`.github/workflows/native-ios.yml` runs on macOS when the app or the packages it uses
+change. It has two jobs:
+
+- `swift-tests`: `xcodebuild test` on `apps/mobile/targets/Package.swift`, a test-only
+  package around the notification service and the widget snapshot reader.
+- `build`: `expo prebuild --platform ios`, then an unsigned simulator build of the app with
+  its extensions.
+
+The Swift and TypeScript tests read the same vectors: `packages/crypto/test-vectors/push-summary.json`
+and `apps/mobile/test-vectors/*.json`. A change to a sealed format, a shared key name or the
+snapshot shape fails on both sides until the vectors are updated. The vectors hold no keys:
+both sides build them from fixed bytes (32 times 1, 2, 3 or 4).
+
 ## M4-08 — TestFlight and physical iPhone
 
 **Result: pending.** Record the date, build number, commit, Xcode version, iPhone

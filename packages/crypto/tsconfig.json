@@ -7,6 +7,6 @@
     "types": ["node"],
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "fixtures/*.json"],
+  "include": ["src", "test", "fixtures/*.json", "test-vectors/*.json"],
   "references": [{ "path": "../protocol" }]
 }

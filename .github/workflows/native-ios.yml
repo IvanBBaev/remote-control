@@ -1,0 +1,71 @@
+name: native-ios
+
+# The Swift side of the native app (RV-MOB-09, ADR 0017): unit tests on the vectors the
+# TypeScript tests share, and a simulator build of the app with its extensions. Nothing is
+# signed, uploaded or released here.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/native-ios.yml
+      - apps/mobile/**
+      - packages/crypto/**
+      - packages/phone-core/**
+      - packages/protocol/**
+      - pnpm-lock.yaml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift-tests:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: xcodebuild test (shared vectors)
+        working-directory: apps/mobile/targets
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
+              | select(.name | startswith("iPhone"))] | last | .udid // empty')
+          test -n "$device" || { echo "no iPhone simulator on this runner"; exit 1; }
+          xcodebuild test -scheme NativeTargets-Package -destination "id=$device"
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable corepack (pnpm from packageManager field)
+        run: corepack enable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: expo prebuild --platform ios
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform ios
+        env:
+          CI: '1'
+
+      - name: xcodebuild build (app and extensions)
+        working-directory: apps/mobile/ios
+        run: |
+          workspace=$(ls -d *.xcworkspace)
+          xcodebuild build -quiet -workspace "$workspace" -scheme "${workspace%.xcworkspace}" \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO

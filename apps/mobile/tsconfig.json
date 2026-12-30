@@ -21,7 +21,7 @@
     "tsBuildInfoFile": "node_modules/.cache/tsc/tsconfig.tsbuildinfo",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "app.config.ts", "eas.json"],
+  "include": ["src", "app.config.ts", "eas.json", "test-vectors/*.json"],
   "references": [
     { "path": "../../packages/crypto" },
     { "path": "../../packages/phone-core" },

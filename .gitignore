@@ -9,3 +9,5 @@ coverage/
 .certs/
 playwright-report/
 test-results/
+apps/mobile/targets/.build/
+apps/mobile/targets/.swiftpm/

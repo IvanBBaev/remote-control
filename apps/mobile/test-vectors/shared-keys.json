@@ -1,0 +1,4 @@
+{
+  "comment": "The Keychain item the app writes and the notification service reads. The keys are 32 bytes of 3 and 32 bytes of 4.",
+  "item": "[{\"deviceId\":\"other-agent\",\"key\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},{\"deviceId\":\"agent\",\"key\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\"}]"
+}
