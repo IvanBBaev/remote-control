@@ -64,3 +64,30 @@ test('D2 — the A key allows, still with the passkey (UV)', async ({
   const after = (await authenticator.credentials())[0];
   expect(after?.signCount).toBeGreaterThan(signatures?.signCount ?? 0);
 });
+
+test('D3 — the web app is installable on a desktop', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+
+  const cdp = await page.context().newCDPSession(page);
+  const { data, errors } = await cdp.send('Page.getAppManifest');
+  expect(errors).toEqual([]);
+  const manifest = JSON.parse(data ?? '{}') as {
+    display?: string;
+    icons?: { src: string; sizes: string }[];
+  };
+  expect(manifest.display).toBe('standalone');
+  for (const sizes of ['192x192', '512x512']) {
+    const icon = manifest.icons?.find((entry) => entry.sizes === sizes);
+    expect(icon, sizes).toBeDefined();
+    const response = await page.request.get(icon!.src);
+    expect(response.headers()['content-type'], sizes).toContain('image/png');
+  }
+
+  // Chromium's own installability audit, which Lighthouse's removed PWA category reported.
+  // A Playwright context is off the record; that is the one error a real profile lacks.
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  expect(
+    installabilityErrors.map(({ errorId }) => errorId).filter((id) => id !== 'in-incognito'),
+  ).toEqual([]);
+});
