@@ -147,10 +147,25 @@ export function NewSessionScreen() {
   const [machineId, setMachineId] = useState<string>();
   const [repositoryId, setRepositoryId] = useState<string>();
   const [prompt, setPrompt] = useState('');
-  const [picked, setPicked] = useState<PermissionMode>('default');
+  const [picked, setPicked] = useState<{ target: string; mode: PermissionMode }>();
   const command = useCommand();
 
-  if (sorted.length === 0) {
+  const machine =
+    (machineId === undefined ? undefined : machines[machineId]) ??
+    sorted.find(reachable) ??
+    sorted[0];
+  const repositories = machine?.repositories ?? [];
+  const repository =
+    repositories.find((candidate) => candidate.id === repositoryId) ?? repositories[0];
+  const target = JSON.stringify([machine?.deviceId, repository?.id, repository?.path]);
+  const bound = repository?.maxPermissionMode;
+  const modes = bound === undefined ? [] : permissionModesUpTo(bound);
+  // Snapshots can change the selected folder without a form event. Forget the old
+  // choice even if the previous folder or its former bound later returns.
+  const choice = picked?.target === target && modes.includes(picked.mode) ? picked.mode : undefined;
+  if (picked && choice === undefined) setPicked(undefined);
+
+  if (!machine) {
     return (
       <Screen title="New session" back="/sessions">
         <Notice>Pair a computer first.</Notice>
@@ -163,23 +178,10 @@ export function NewSessionScreen() {
     );
   }
 
-  const machine =
-    (machineId === undefined ? undefined : machines[machineId]) ??
-    sorted.find(reachable) ??
-    sorted[0]!;
-  const repositories = machine.repositories;
-  const repository =
-    repositories.find((candidate) => candidate.id === repositoryId) ?? repositories[0];
   // The computer's config bounds the mode per folder; an agent before M2-09 sends no
   // bound and gets no mode. The pick falls back to the default, or to the only mode a
   // `plan`-bound folder allows.
-  const bound = repository?.maxPermissionMode;
-  const modes = bound === undefined ? [] : permissionModesUpTo(bound);
-  const permissionMode = modes.includes(picked)
-    ? picked
-    : modes.includes('default') || modes.length === 0
-      ? 'default'
-      : modes[modes.length - 1]!;
+  const permissionMode = choice ?? (bound === 'plan' ? 'plan' : 'default');
   const online = reachable(machine);
   const text = prompt.trim();
   const canStart =
@@ -202,7 +204,6 @@ export function NewSessionScreen() {
           onChange={(event) => {
             setMachineId(event.target.value);
             setRepositoryId(undefined);
-            setPicked('default');
           }}
         >
           {sorted.map((candidate) => (
@@ -226,10 +227,7 @@ export function NewSessionScreen() {
                   key={JSON.stringify([machine.deviceId, candidate.id, candidate.path])}
                   repository={candidate}
                   checked={candidate.id === repository?.id}
-                  onPick={() => {
-                    setRepositoryId(candidate.id);
-                    setPicked('default');
-                  }}
+                  onPick={() => setRepositoryId(candidate.id)}
                 />
               ))}
             </ul>
@@ -242,7 +240,9 @@ export function NewSessionScreen() {
               id="new-mode"
               name="permissionMode"
               value={permissionMode}
-              onChange={(event) => setPicked(event.target.value as PermissionMode)}
+              onChange={(event) => {
+                setPicked({ target, mode: event.target.value as PermissionMode });
+              }}
             >
               {modes.map((mode) => (
                 <option key={mode} value={mode}>

@@ -280,6 +280,58 @@ describe('new session screen (M1-04)', () => {
     expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
   });
 
+  it('resets the mode when a snapshot selects a different folder (M2-09)', async () => {
+    const api = { ...repository(MAC, 'api'), maxPermissionMode: 'acceptEdits' as const };
+    const web = { ...repository(MAC, 'web'), maxPermissionMode: 'acceptEdits' as const };
+    const mac = machine(MAC, 'Studio Mac', true, { repositories: [api, web] });
+    const { test, start } = await open('/new', [mac]);
+    start.mockResolvedValue(accepted(RID));
+    const refresh = (repositories: Repository[]) => {
+      act(() => {
+        test.phone.realtime.setState({ machines: { [MAC]: { ...mac, repositories } } });
+      });
+    };
+    await write('#new-prompt', 'Go');
+    await pick('#new-mode', 'acceptEdits');
+    refresh([{ ...api }, web]);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('acceptEdits');
+    refresh([web]);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
+    await click(button('Start'));
+    expect(start).toHaveBeenCalledExactlyOnceWith(MAC, web, 'Go', 'default');
+    refresh([api, web]);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
+  });
+
+  it('keeps a mode local to the same computer, folder path and allowed modes (M2-09)', async () => {
+    const api = { ...repository(MAC, 'api'), maxPermissionMode: 'acceptEdits' as const };
+    const mac = machine(MAC, 'Studio Mac', true, { repositories: [api] });
+    const { test, start } = await open('/new', [mac]);
+    start.mockResolvedValue(accepted(RID));
+    const refresh = (repo: Repository) => {
+      const laptop = machine(LAPTOP, 'Work laptop', true, { repositories: [repo] });
+      act(() => {
+        test.phone.realtime.setState({ machines: { [LAPTOP]: laptop } });
+      });
+    };
+    await pick('#new-mode', 'acceptEdits');
+    const other = { ...api, machineId: LAPTOP };
+    refresh(other);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
+    await pick('#new-mode', 'acceptEdits');
+    const moved = { ...other, path: '/moved/api' };
+    refresh(moved);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
+    await pick('#new-mode', 'acceptEdits');
+    refresh({ ...moved, maxPermissionMode: 'plan' });
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('plan');
+    refresh(moved);
+    expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
+    await write('#new-prompt', 'Go');
+    await click(button('Start'));
+    expect(start).toHaveBeenCalledExactlyOnceWith(LAPTOP, moved, 'Go', 'default');
+  });
+
   it.each([
     ['not_allowed', "That folder is not on your computer's allow-list."],
     ['start_failed', 'The computer did not start the session.'],
