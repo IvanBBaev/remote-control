@@ -173,6 +173,79 @@ describe('machines screen', () => {
     expect(mounted.container.querySelectorAll('.machine-history')).toHaveLength(1);
   });
 
+  it('ages project history and last heard on their own clocks without last seen', async () => {
+    const test = createTestPhone();
+    vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    const now = test.timer.now();
+    const relayOffset = 120_000;
+    const entry = {
+      project: 'api',
+      sessions: 1,
+      toolCalls: 1,
+      approvals: 0,
+      denials: 0,
+      activeMs: 1_000,
+    };
+    const offline = machine('a', 'Studio Mac', false, null);
+    test.phone.realtime.setState({
+      relayOffset,
+      machines: {
+        a: {
+          ...offline,
+          lastHeard: now - 55_000,
+          history: [{ ...entry, lastActiveAt: now + relayOffset - 59_000 }],
+        },
+      },
+    });
+    mounted = await renderApp('/machines', fixtures.onboarded, { phone: test.phone });
+    const row = mounted.container.querySelector('.machine-list li')!;
+    expect(row.textContent).toContain('last active less than a minute ago');
+    expect(test.timer.pending).toBe(1);
+    act(() => test.timer.advance(1_000));
+    expect(row.textContent).toContain('last active 1 minute ago');
+    expect(row.textContent).toContain('Agent last heard less than a minute ago');
+    act(() => test.timer.advance(4_000));
+    expect(row.textContent).toContain('Agent last heard 1 minute ago');
+    expect(test.timer.pending).toBe(1);
+    act(() => {
+      test.phone.realtime.setState({
+        machines: { a: { ...offline, history: [{ ...entry, lastActiveAt: null }] } },
+      });
+    });
+    expect(test.timer.pending).toBe(0);
+  });
+
+  it('updates hour and day labels with one timer across projects', async () => {
+    const test = createTestPhone();
+    vi.spyOn(test.phone, 'connect').mockResolvedValue();
+    const now = test.timer.now();
+    const entry = { sessions: 1, toolCalls: 1, approvals: 0, denials: 0, activeMs: 1_000 };
+    test.phone.realtime.setState({
+      machines: {
+        a: {
+          ...machine('a', 'Studio Mac', false, null),
+          history: [
+            { ...entry, project: 'api', lastActiveAt: now - 3_599_000 },
+            { ...entry, project: 'web', lastActiveAt: now - 86_398_000 },
+          ],
+        },
+      },
+    });
+    mounted = await renderApp('/machines', fixtures.onboarded, { phone: test.phone });
+    const rows = [...mounted.container.querySelectorAll('.machine-history .project-usage')];
+    expect(rows[0]!.textContent).toContain('last active 59 minutes ago');
+    expect(rows[1]!.textContent).toContain('last active 23 hours ago');
+    act(() => test.timer.advance(1_000));
+    expect(rows[0]!.textContent).toContain('last active 1 hour ago');
+    expect(rows[1]!.textContent).toContain('last active 23 hours ago');
+    act(() => test.timer.advance(1_000));
+    expect(rows[1]!.textContent).toContain('last active 1 day ago');
+    expect(test.timer.pending).toBe(1);
+    mounted.unmount();
+    mounted = undefined;
+    expect(test.timer.pending).toBe(0);
+  });
+
   it("shows this phone's counters per computer and project (M1-11)", async () => {
     const test = createTestPhone();
     const now = test.timer.now();

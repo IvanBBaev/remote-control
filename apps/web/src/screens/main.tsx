@@ -21,20 +21,37 @@ import { ComposeBox } from './session-commands.js';
 import { SessionList, sessionName } from './session-list.js';
 import { useWideLayout } from './use-wide-layout.js';
 
+/** Match the minute, hour and day boundaries used by ago(). */
+function ageDelay(age: number) {
+  const hour = 60 * 60_000;
+  const day = 24 * hour;
+  const unit = age < hour ? 60_000 : age < day ? hour : day;
+  return unit - (Math.max(0, age) % unit);
+}
+
 /** One local wake-up for all computers, even when the relay has gone quiet. */
-function presenceDelay(machines: MachineView[], confirmedAt: number | null, relayNow: number) {
+function presenceDelay(machines: MachineView[], state: RealtimeState, localNow: number) {
+  const relayNow = localNow + state.relayOffset;
   let delay = Infinity;
   for (const machine of machines) {
-    const seen = machine.online ? confirmedAt : machine.lastSeen;
+    // The phone stamps receipt locally. Project history uses the relay clock.
+    if (machine.lastHeard !== undefined) {
+      delay = Math.min(delay, ageDelay(localNow - machine.lastHeard));
+    }
+    for (const entry of machine.history ?? []) {
+      if (entry.lastActiveAt !== null) {
+        delay = Math.min(delay, ageDelay(relayNow - entry.lastActiveAt));
+      }
+    }
+    const seen = machine.online ? state.confirmedAt : machine.lastSeen;
     if (seen === null) continue;
     const age = relayNow - seen;
-    // At exactly two heartbeats the label is still online. Once offline,
-    // update "last seen" on the minute relative to that computer's timestamp.
+    // At exactly two heartbeats the label is still online.
     const next =
       machine.online && age <= PRESENCE_STALE_MS
-        ? PRESENCE_STALE_MS - age + 1
-        : 60_000 - (Math.max(0, age) % 60_000);
-    delay = Math.min(delay, next, 60_000);
+        ? Math.min(PRESENCE_STALE_MS - age + 1, 60_000)
+        : ageDelay(age);
+    delay = Math.min(delay, next);
   }
   return delay;
 }
@@ -54,7 +71,7 @@ export function MachinesScreen() {
   const [, refresh] = useState(0);
   const localNow = phone.now();
   const relayNow = localNow + realtime.relayOffset;
-  const delay = presenceDelay(machines, realtime.confirmedAt, relayNow);
+  const delay = presenceDelay(machines, realtime, localNow);
   useEffect(() => {
     if (!Number.isFinite(delay)) return;
     const handle = phone.after(Math.max(1, localNow + delay - phone.now()), () => {
