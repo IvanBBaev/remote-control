@@ -155,6 +155,28 @@ describe('diff view (M2-02)', () => {
     expect(text()).not.toContain(FILE);
   });
 
+  it('keeps long lines keyboard-focusable and labelled after reopening a hunk', async () => {
+    const { answer } = await openFile();
+    answer({ status: 'ready', patch: FIXTURE_PATCH });
+    await settle();
+    const [first, second] = all('.diff-header') as HTMLButtonElement[];
+    expect(second!.id).not.toBe('');
+    expect(second!.id).not.toBe(first!.id);
+    const focusLongLine = () => {
+      const block = all('pre.diff').at(-1) as HTMLPreElement;
+      expect(block.textContent).toContain('"long"'.repeat(80));
+      expect(block.getAttribute('aria-labelledby')).toBe(second!.id);
+      expect(block.tabIndex).toBe(0);
+      block.focus();
+      expect(document.activeElement).toBe(block);
+    };
+    focusLongLine();
+    await click(second!);
+    expect(all('pre.diff[tabindex="0"]')).toHaveLength(1);
+    await click(second!);
+    focusLongLine();
+  });
+
   it('AC: collapses and expands a hunk', async () => {
     const { answer } = await openFile();
     answer({ status: 'ready', patch: FIXTURE_PATCH, truncated: false });

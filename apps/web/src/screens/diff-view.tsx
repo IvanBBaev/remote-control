@@ -1,5 +1,5 @@
 import { MAX_DIFF_LINES } from '@remote-control/protocol';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
@@ -32,7 +32,13 @@ function lineClass(line: string): string {
 }
 
 /** React owns the pre. Its read-only content needs no per-line reconciliation. */
-function DiffLines({ lines }: { readonly lines: readonly string[] }) {
+function DiffLines({
+  lines,
+  headerId,
+}: {
+  readonly lines: readonly string[];
+  readonly headerId: string;
+}) {
   const render = useCallback(
     (pre: HTMLPreElement | null) => {
       if (!pre) return;
@@ -51,14 +57,17 @@ function DiffLines({ lines }: { readonly lines: readonly string[] }) {
     },
     [lines],
   );
-  return <pre className="diff" ref={render} />;
+  // Keyboard users need to focus the scroll container to pan long lines.
+  return <pre className="diff" ref={render} tabIndex={0} role="group" aria-labelledby={headerId} />;
 }
 
 function Hunk({ hunk }: { readonly hunk: DiffHunk }) {
+  const headerId = useId();
   const [open, setOpen] = useState(true);
   return (
     <div className="diff-hunk">
       <button
+        id={headerId}
         type="button"
         className="diff-header"
         aria-expanded={open}
@@ -66,7 +75,7 @@ function Hunk({ hunk }: { readonly hunk: DiffHunk }) {
       >
         {hunk.header}
       </button>
-      {open && <DiffLines lines={hunk.lines} />}
+      {open && <DiffLines lines={hunk.lines} headerId={headerId} />}
     </div>
   );
 }
