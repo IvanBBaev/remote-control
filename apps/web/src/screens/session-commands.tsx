@@ -1,6 +1,6 @@
 import { permissionModesUpTo } from '@remote-control/protocol';
 import type { PermissionMode, Repository, Session } from '@remote-control/protocol';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useStore } from 'zustand';
@@ -27,37 +27,58 @@ export const PERMISSION_MODE_LABELS: Readonly<Record<PermissionMode, string>> = 
 const reachable = (machine: MachineView | undefined): boolean =>
   machine?.online === true && machine.session === 'open';
 
+type Attempt = { requestId?: string; failure?: Failure };
+
 /**
  * Sends one start or instruction and follows it in the store: the passkey sheet first
  * (D7), then "waiting" until the agent's `decision_result` or the relay's error.
  */
-function useCommand() {
+function useCommand(startMachineId?: string) {
   const { phone } = useAppState();
-  const [requestId, setRequestId] = useState<string>();
+  // Keep the latest attempt per computer while this screen is mounted. A
+  // compose box has just one target and uses the undefined key.
+  const [attempts, setAttempts] = useState(() => new Map<string | undefined, Attempt>());
+  const current = attempts.get(startMachineId);
+  const setAttempt = (attempt: Attempt) => {
+    setAttempts((previous) => new Map(previous).set(startMachineId, attempt));
+  };
   const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<Failure>();
   const busy = useRef(false);
-  const view = useStore(phone.realtime, (state) =>
-    requestId === undefined ? undefined : state.commands[requestId],
-  );
+  const commands = useStore(phone.realtime, (state) => state.commands);
+  // Returning to /new must not offer a second Start on the same computer. Follow
+  // only an unanswered start, keeping its ID so the reply can still be opened.
+  const pending = useMemo(() => {
+    if (startMachineId === undefined) return undefined;
+    return Object.keys(commands).find((id) => {
+      const command = commands[id]!;
+      return (
+        command.kind === 'start' &&
+        command.machineId === startMachineId &&
+        commandText(command) === undefined
+      );
+    });
+  }, [commands, startMachineId]);
+  if (pending !== undefined && pending !== current?.requestId) {
+    setAttempt({ requestId: pending });
+  }
+  const view = current?.requestId === undefined ? undefined : commands[current.requestId];
 
   const run = async (send: () => Promise<CommandResult>): Promise<void> => {
     if (busy.current) return;
     busy.current = true;
     setSending(true);
-    setRequestId(undefined);
-    setFailure(undefined);
+    setAttempt({});
     const result = await send();
     busy.current = false;
     setSending(false);
-    if (result.ok) setRequestId(result.requestId);
-    else setFailure(result.failure);
+    if (result.ok) setAttempt({ requestId: result.requestId });
+    else setAttempt({ failure: result.failure });
   };
 
   const status = view === undefined ? undefined : commandText(view);
   /** Sent and not yet answered: a second tap would start a second session. */
   const waiting = view !== undefined && status === undefined;
-  return { run, view, status, waiting, sending, failure };
+  return { run, view, status, waiting, sending, failure: current?.failure };
 }
 
 function CommandStatus({
@@ -148,12 +169,11 @@ export function NewSessionScreen() {
   const [repositoryId, setRepositoryId] = useState<string>();
   const [prompt, setPrompt] = useState('');
   const [picked, setPicked] = useState<{ target: string; mode: PermissionMode }>();
-  const command = useCommand();
-
   const machine =
     (machineId === undefined ? undefined : machines[machineId]) ??
     sorted.find(reachable) ??
     sorted[0];
+  const command = useCommand(machine?.deviceId);
   const repositories = machine?.repositories ?? [];
   const repository =
     repositories.find((candidate) => candidate.id === repositoryId) ?? repositories[0];

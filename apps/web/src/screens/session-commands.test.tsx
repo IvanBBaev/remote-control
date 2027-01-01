@@ -210,8 +210,8 @@ describe('new session screen (M1-04)', () => {
     expect(button('Start').disabled).toBe(true);
     await click(mounted!.container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!);
     await write('#new-prompt', '  Fix the tests ');
-    track(test, { machineId: MAC, kind: 'start', target: web.id, text: 'Fix the tests' });
     await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: web.id, text: 'Fix the tests' });
     expect(start).toHaveBeenCalledWith(MAC, web, 'Fix the tests', 'default');
     // No bound from the computer: no mode picker, only the default.
     expect(query('#new-mode')).toBeNull();
@@ -246,6 +246,109 @@ describe('new session screen (M1-04)', () => {
     expect(query('#compose-text')).toBeNull();
   });
 
+  it('resumes an unanswered Start after leaving /new and follows its reply', async () => {
+    const api = repository(MAC, 'api');
+    const { app, test, start } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [api] }),
+    ]);
+    start.mockResolvedValue(accepted(RID));
+    await write('#new-prompt', 'Go');
+    await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
+    await click(query<HTMLAnchorElement>('a.back')!);
+    expect(app.path()).toBe('/sessions');
+    await app.go(-1);
+    await write('#new-prompt', 'Go');
+    expect(text()).toContain('Sent. Waiting for your computer…');
+    expect(button('Start').disabled).toBe(true);
+    const form = query('form.new-session')!;
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(start).toHaveBeenCalledOnce();
+
+    answer(test, {
+      result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: 'new' },
+    });
+    expect(text()).toContain('Open the session');
+    expect(button('Start').disabled).toBe(false);
+    await click(query<HTMLAnchorElement>('a.back')!);
+    await app.go(-1);
+    await write('#new-prompt', 'Another prompt');
+    expect(text()).not.toContain('Open the session');
+    expect(button('Start').disabled).toBe(false);
+  });
+
+  it('blocks only starts on the same computer and releases them on a relay error', async () => {
+    const api = repository(MAC, 'api');
+    const laptopApi = { ...api, machineId: LAPTOP };
+    const { test, start } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [api, repository(MAC, 'web')] }),
+      machine(LAPTOP, 'Work laptop', true, { repositories: [laptopApi] }),
+    ]);
+    await write('#new-prompt', 'Go');
+    track(test, { machineId: MAC, kind: 'instruct', target: api.id, text: 'Go' }, 'instruction');
+    expect(button('Start').disabled).toBe(false);
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
+    await click(mounted!.container.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!);
+    expect(button('Start').disabled).toBe(true);
+    await pick('#new-machine', LAPTOP);
+    expect(button('Start').disabled).toBe(false);
+    expect(text()).not.toContain('Waiting for your computer');
+    await pick('#new-machine', MAC);
+    expect(button('Start').disabled).toBe(true);
+    answer(test, { relayError: 'expired' });
+    expect(text()).toContain('Not delivered in time.');
+    expect(button('Start').disabled).toBe(false);
+    await pick('#new-machine', LAPTOP);
+    expect(text()).not.toContain('Not delivered in time.');
+    start.mockResolvedValue(accepted('other'));
+    await click(button('Start'));
+    expect(start).toHaveBeenCalledExactlyOnceWith(LAPTOP, laptopApi, 'Go', 'default');
+  });
+
+  it('keeps both Start replies when the selected computer changes', async () => {
+    const api = repository(MAC, 'api');
+    const web = repository(LAPTOP, 'web');
+    const { test, start } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [api] }),
+      machine(LAPTOP, 'Work laptop', true, { repositories: [web] }),
+    ]);
+    await write('#new-prompt', 'Go');
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
+    expect(button('Start').disabled).toBe(true);
+    await pick('#new-machine', LAPTOP);
+    track(test, { machineId: LAPTOP, kind: 'start', target: web.id, text: 'Go' }, 'second');
+    answer(test, { relayError: 'expired' });
+    expect(text()).toContain('Waiting for your computer');
+    expect(text()).not.toContain('Not delivered in time.');
+    expect(button('Start').disabled).toBe(true);
+
+    await pick('#new-machine', MAC);
+    expect(text()).toContain('Not delivered in time.');
+    expect(button('Start').disabled).toBe(false);
+    const result: DecisionResultMessage = {
+      t: 'decision_result',
+      requestId: 'second',
+      result: 'accepted',
+      sessionId: 'new',
+    };
+    answer(test, { result }, 'second');
+    expect(text()).not.toContain('Open the session');
+    start.mockResolvedValueOnce({ ok: false, failure: 'cancelled', requestId: 'retry' });
+    await click(button('Start'));
+    expect(text()).toContain('Face ID was cancelled.');
+    expect(text()).not.toContain('Not delivered in time.');
+
+    await pick('#new-machine', LAPTOP);
+    expect(text()).toContain('Open the session');
+    expect(text()).not.toContain('Face ID was cancelled.');
+    expect(button('Start').disabled).toBe(false);
+    await pick('#new-machine', MAC);
+    expect(text()).toContain('Face ID was cancelled.');
+    expect(text()).not.toContain('Open the session');
+  });
+
   it.each(['.', '..'])('opens a newly started %s session and sends to its exact ID', async (id) => {
     const api = repository(MAC, 'api');
     const mac = machine(MAC, 'Studio Mac', true, {
@@ -255,8 +358,8 @@ describe('new session screen (M1-04)', () => {
     const { test, start } = await open('/new', [mac]);
     start.mockResolvedValue(accepted(RID));
     await write('#new-prompt', 'Go');
-    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
     await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
     answer(test, {
       result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: id },
     });
@@ -294,8 +397,8 @@ describe('new session screen (M1-04)', () => {
     expect(query<HTMLSelectElement>('#new-mode')?.value).toBe('default');
     await pick('#new-mode', 'acceptEdits');
     await write('#new-prompt', 'Go');
-    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
     await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
     expect(start).toHaveBeenLastCalledWith(MAC, api, 'Go', 'acceptEdits');
 
     // Another folder resets the pick and offers only what its bound allows.
@@ -369,9 +472,9 @@ describe('new session screen (M1-04)', () => {
       machine(MAC, 'Studio Mac', true, { repositories: [repository(MAC, 'api')] }),
     ]);
     start.mockResolvedValue(accepted(RID));
-    track(test, { machineId: MAC, kind: 'start', target: `${MAC}-api`, text: 'Go' });
     await write('#new-prompt', 'Go');
     await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: `${MAC}-api`, text: 'Go' });
     answer(test, { result: { t: 'decision_result', requestId: RID, result: 'rejected', reason } });
     expect(query('p.notice.error[role="alert"]')?.textContent).toContain(shown);
     // Answered: Start works again.
@@ -385,8 +488,8 @@ describe('new session screen (M1-04)', () => {
     ]);
     start.mockResolvedValueOnce(accepted(RID));
     await write('#new-prompt', 'First');
-    track(test, { machineId: MAC, kind: 'start', target: repo.id, text: 'First' });
     await click(button('Start'));
+    track(test, { machineId: MAC, kind: 'start', target: repo.id, text: 'First' });
     answer(test, {
       result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: 'old' },
     });
