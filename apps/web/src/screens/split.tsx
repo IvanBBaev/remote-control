@@ -8,18 +8,21 @@ import { useWideLayout } from './use-wide-layout.js';
  * screen the sessions list stays on the left and the route's screen fills the right.
  */
 export function SessionsSplit() {
-  if (!useWideLayout()) return <Outlet />;
+  const wide = useWideLayout();
+  // Keep the outlet mounted so resizing does not discard drafts or move focus.
   return (
-    <div className="split-view">
-      <nav className="split-list" aria-label="Sessions">
-        <SessionList />
-        <div className="actions">
-          <Link className="button primary" to="/new">
-            New session
-          </Link>
-        </div>
-      </nav>
-      <div className="split-detail">
+    <div className={wide ? 'split-view' : undefined}>
+      {wide && (
+        <nav className="split-list" aria-label="Sessions">
+          <SessionList />
+          <div className="actions">
+            <Link className="button primary" to="/new">
+              New session
+            </Link>
+          </div>
+        </nav>
+      )}
+      <div className={wide ? 'split-detail' : undefined}>
         <Outlet />
       </div>
     </div>

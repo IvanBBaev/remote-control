@@ -201,6 +201,26 @@ describe('two-pane layout (M2-05)', () => {
     expect(mounted!.heading()).toBe('fix-tests');
   });
 
+  it('keeps the unsent prompt and focus when switching between one and two panes', async () => {
+    const { screen } = await open('/new', 390);
+    const prompt = () => mounted!.container.querySelector<HTMLTextAreaElement>('#new-prompt')!;
+    const field = prompt();
+    field.focus();
+    act(() => {
+      Reflect.set(HTMLTextAreaElement.prototype, 'value', 'Review the draft', field);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    screen.resize(1280);
+    expect(detail()?.contains(field)).toBe(true);
+    expect(prompt().value).toBe('Review the draft');
+    expect(document.activeElement).toBe(field);
+    screen.resize(390);
+    expect(list()).toBeNull();
+    expect(prompt().value).toBe('Review the draft');
+    expect(document.activeElement).toBe(field);
+  });
+
   it('stays on one pane when the platform cannot tell the width', async () => {
     const test = createTestPhone();
     vi.spyOn(test.phone, 'connect').mockResolvedValue();
