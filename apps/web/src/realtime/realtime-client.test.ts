@@ -848,6 +848,46 @@ describe('realtime client', () => {
       const socket = await t.connect();
       expect(socket.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
       expect(t.store.getState().commands[RID]?.relayError).toBe('expired');
+      expect(t.store.getState().commands[RID]?.expiredAfterSend).toBeUndefined();
+    });
+
+    it('flags an unconfirmed Start without retrying it after expiry', async () => {
+      const t = await setup();
+      await t.client.start();
+      const first = await t.connect();
+      // Two seconds remain before expiry. The computer sees the request, but
+      // the connection drops before either the ack or the result reaches us.
+      const issued = t.timer.now() - (DECISION_TTL_SECONDS - 2) * 1000;
+      t.client.command(AGENT, {
+        t: 'start',
+        start: { machineId: AGENT, repositoryId: REPO.id, prompt: 'Go' },
+        decision: { ...decision(issued, 'start'), payload: REPO.id },
+      });
+      await t.client.framesProcessed();
+      const sent = first.of('data').filter((frame) => frame.cls === 'command');
+      expect(sent).toHaveLength(1);
+      await expect(t.agent.read(sent[0]!)).resolves.toMatchObject({ t: 'start' });
+
+      first.onclose?.({});
+      t.timer.advance(2_000);
+      const next = await t.connect(t.sockets.last);
+      expect(next.of('data').filter((frame) => frame.cls === 'command')).toEqual([]);
+      const view = t.store.getState().commands[RID];
+      expect(view?.expiredAfterSend).toBe(true);
+      expect(view?.relayError).toBeUndefined();
+      expect(view?.result).toBeUndefined();
+
+      await t.agent.send(next, {
+        t: 'decision_result',
+        requestId: RID,
+        result: 'accepted',
+        sessionId: 'later',
+      });
+      await t.client.framesProcessed();
+      expect(t.store.getState().commands[RID]?.result).toMatchObject({
+        result: 'accepted',
+        sessionId: 'later',
+      });
     });
   });
 

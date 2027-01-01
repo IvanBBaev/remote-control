@@ -45,21 +45,21 @@ function useCommand(startMachineId?: string) {
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
   const commands = useStore(phone.realtime, (state) => state.commands);
-  // Returning to /new must not offer a second Start on the same computer. Follow
-  // only an unanswered start, keeping its ID so the reply can still be opened.
-  const pending = useMemo(() => {
+  // Always follow an outstanding Start on this computer. On returning to /new,
+  // also show an unconfirmed outcome if it was the last Start here. A newer
+  // attempt supersedes that warning, even if the user cancels the passkey sheet.
+  const follow = useMemo(() => {
     if (startMachineId === undefined) return undefined;
-    return Object.keys(commands).find((id) => {
-      const command = commands[id]!;
-      return (
-        command.kind === 'start' &&
-        command.machineId === startMachineId &&
-        commandText(command) === undefined
-      );
-    });
-  }, [commands, startMachineId]);
-  if (pending !== undefined && pending !== current?.requestId) {
-    setAttempt({ requestId: pending });
+    let unconfirmed: string | undefined;
+    for (const [id, command] of Object.entries(commands)) {
+      if (command.kind !== 'start' || command.machineId !== startMachineId) continue;
+      if (commandText(command) === undefined) return id;
+      unconfirmed = command.expiredAfterSend && command.result === undefined ? id : undefined;
+    }
+    return current === undefined ? unconfirmed : undefined;
+  }, [commands, startMachineId, current]);
+  if (follow !== undefined && follow !== current?.requestId) {
+    setAttempt({ requestId: follow });
   }
   const view = current?.requestId === undefined ? undefined : commands[current.requestId];
 

@@ -279,6 +279,50 @@ describe('new session screen (M1-04)', () => {
     expect(button('Start').disabled).toBe(false);
   });
 
+  it('recovers an unconfirmed Start after leaving /new and opens a late reply', async () => {
+    const api = repository(MAC, 'api');
+    const { app, test, start } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [api] }),
+      machine(LAPTOP, 'Work laptop', true),
+    ]);
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
+    await click(query<HTMLAnchorElement>('a.back')!);
+    answer(test, { expiredAfterSend: true });
+    await app.go(-1);
+    expect(text()).toContain('The session may have started. Check Sessions');
+    expect(text()).not.toContain('Nothing was sent.');
+    expect(text()).not.toContain('Waiting for your computer');
+    expect(start).not.toHaveBeenCalled();
+    await pick('#new-machine', LAPTOP);
+    expect(text()).not.toContain('The session may have started.');
+    await pick('#new-machine', MAC);
+    await write('#new-prompt', 'Go');
+    expect(button('Start').disabled).toBe(false);
+
+    answer(test, {
+      result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: 'later' },
+    });
+    expect(text()).not.toContain('The session may have started.');
+    expect(query('a[href="/sessions/later"]')?.textContent).toBe('Open the session');
+  });
+
+  it('does not revive an old delivery warning after a newer Start', async () => {
+    const api = repository(MAC, 'api');
+    const { app, test } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [api] }),
+    ]);
+    const command: CommandView = { machineId: MAC, kind: 'start', target: api.id, text: 'Go' };
+    track(test, { ...command, expiredAfterSend: true });
+    expect(text()).toContain('The session may have started.');
+    track(test, command, 'retry');
+    expect(text()).toContain('Waiting for your computer');
+    answer(test, { relayError: 'expired' }, 'retry');
+    expect(text()).toContain('Nothing was sent.');
+    await click(query<HTMLAnchorElement>('a.back')!);
+    await app.go(-1);
+    expect(text()).not.toContain('The session may have started.');
+  });
+
   it('blocks only starts on the same computer and releases them on a relay error', async () => {
     const api = repository(MAC, 'api');
     const laptopApi = { ...api, machineId: LAPTOP };
@@ -702,6 +746,17 @@ describe('commandText', () => {
     expect(commandText({ ...view, relayError: 'rate_limited' })).toBe(
       'The relay refused it. Try again.',
     );
+    expect(commandText({ ...view, kind: 'instruct', expiredAfterSend: true })).toContain(
+      'Your message may have arrived. Check the session',
+    );
+    const result: DecisionResultMessage = {
+      t: 'decision_result',
+      requestId: RID,
+      result: 'rejected',
+      reason: 'not_allowed',
+    };
+    const late = commandText({ ...view, expiredAfterSend: true, result });
+    expect(late).toContain('Nothing was started.');
     expect(rejected('too_late')).toContain('Too late');
     expect(rejected('expired')).toContain('Too late');
     expect(rejected('future')).toContain("phone's clock is ahead");

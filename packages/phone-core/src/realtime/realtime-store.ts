@@ -89,6 +89,8 @@ export interface CommandView {
   readonly result?: DecisionResultMessage;
   /** The relay refused the envelope, or the decision expired before it could be sent. */
   readonly relayError?: RelayErrorCode;
+  /** A retry expired after a send. Only a later result can confirm the outcome. */
+  readonly expiredAfterSend?: true;
 }
 
 /**

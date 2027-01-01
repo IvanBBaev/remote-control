@@ -70,6 +70,11 @@ export function commandText(view: CommandView): string | undefined {
   if (view.result?.result === 'accepted') {
     return view.kind === 'start' ? 'Session started.' : 'Sent to the session.';
   }
+  if (view.expiredAfterSend) {
+    return view.kind === 'start'
+      ? 'The session may have started. Check Sessions before trying again.'
+      : 'Your message may have arrived. Check the session before sending it again.';
+  }
   if (view.relayError === 'expired') return 'Not delivered in time. Nothing was sent.';
   if (view.relayError !== undefined) return 'The relay refused it. Try again.';
   return undefined;

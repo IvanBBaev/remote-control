@@ -492,7 +492,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       if (outgoing.machineId !== machineId) continue;
       if (outgoing.message.decision.expires_at * 1000 <= relayNow) {
         outbox.delete(requestId);
-        updateCommand(requestId, { relayError: 'expired' });
+        // A lost acknowledgement does not mean the computer missed the command.
+        if (outgoing.envelopeId === undefined) updateCommand(requestId, { relayError: 'expired' });
+        else updateCommand(requestId, { expiredAfterSend: true });
         continue;
       }
       if (!resendUnacked && outgoing.envelopeId !== undefined) continue;
