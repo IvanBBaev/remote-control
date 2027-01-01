@@ -149,6 +149,21 @@ describe('two-pane layout (M2-05)', () => {
     expect(detail()?.querySelector('h1')?.textContent).toBe('docs');
   });
 
+  it('marks only the open session when opaque IDs differ by case', async () => {
+    const { test } = await open('/sessions/sess-1', 1280);
+    const sessions = [session('sess-1', 'lower'), session('SESS-1', 'upper')];
+    act(() => {
+      test.phone.realtime.setState({ machines: { [MAC]: { ...machine, sessions } } });
+    });
+    const links = () => [...list()!.querySelectorAll<HTMLAnchorElement>('.session-list a')];
+    const current = () => links().map((link) => link.getAttribute('aria-current'));
+    expect(current()).toEqual(['page', null]);
+    expect(detail()?.querySelector('h1')?.textContent).toBe('lower');
+    await click(links()[1]!);
+    expect(current()).toEqual([null, 'page']);
+    expect(detail()?.querySelector('h1')?.textContent).toBe('upper');
+  });
+
   it('requires a new tap for the same file in another session', async () => {
     const { test } = await open('/sessions/sess-1', 1280);
     const asked = vi.spyOn(test.phone, 'diff').mockImplementation(() => undefined);

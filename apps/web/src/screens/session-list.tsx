@@ -35,7 +35,7 @@ export function SessionList() {
       <ul className="session-list">
         {machine.sessions.map((session) => (
           <li key={session.id}>
-            <NavLink to={`/sessions/${encodeURIComponent(session.id)}`}>
+            <NavLink caseSensitive to={`/sessions/${encodeURIComponent(session.id)}`}>
               <span className="session-name">{sessionName(session)}</span>
               <span className={`badge state-${session.state}`}>{STATE_LABEL[session.state]}</span>
               <span className="meta">{session.statusText}</span>
