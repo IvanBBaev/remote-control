@@ -138,8 +138,10 @@ export function ApprovalCard({ view }: { readonly view: ApprovalView }) {
   useEffect(() => {
     if (!deciding) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (isTyping(event.target)) return;
+      // Outside a shadow root the event target is the host, not the input.
+      if (event.composedPath().some(isTyping)) return;
       const key = event.key.toLowerCase();
       if (key === DENY_KEY) {
         event.preventDefault();

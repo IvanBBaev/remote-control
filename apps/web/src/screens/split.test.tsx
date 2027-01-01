@@ -263,6 +263,7 @@ describe('Allow/Deny keys (M2-05)', () => {
 
   it.each([
     ['a held down', { repeat: true }],
+    ['text composition', { isComposing: true }],
     ['Ctrl+A', { ctrlKey: true }],
     ['Cmd+A', { metaKey: true }],
     ['Alt+A', { altKey: true }],
@@ -279,6 +280,28 @@ describe('Allow/Deny keys (M2-05)', () => {
     const input = document.createElement('input');
     mounted!.container.append(input);
     await press('d', {}, input);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('leaves a key handled by a focused control alone', async () => {
+    const { test, decide } = await open(`/requests/${REQUEST}`, 1280, approval());
+    tick(test, TAP_GUARD_MS);
+    const button = mounted!.button('Deny');
+    button.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    await press('a', { cancelable: true }, button);
+    expect(decide).not.toHaveBeenCalled();
+    await press('d');
+    expect(decide).toHaveBeenCalledWith(MAC, expect.anything(), 'deny');
+  });
+
+  it('ignores a key typed in an input inside a shadow root', async () => {
+    const { test, decide } = await open(`/requests/${REQUEST}`, 1280, approval());
+    tick(test, TAP_GUARD_MS);
+    const host = document.createElement('div');
+    mounted!.container.append(host);
+    const input = document.createElement('textarea');
+    host.attachShadow({ mode: 'open' }).append(input);
+    await press('d', { composed: true }, input);
     expect(decide).not.toHaveBeenCalled();
   });
 
