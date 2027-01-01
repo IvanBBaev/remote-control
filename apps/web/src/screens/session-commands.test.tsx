@@ -157,6 +157,33 @@ describe('new session screen (M1-04)', () => {
     expect(query('code.details')).toBeNull();
   });
 
+  it('keeps a path reveal local to the same computer, folder and path', async () => {
+    const first = { ...repository(MAC, 'api'), id: 'api' };
+    const second = { ...repository(LAPTOP, 'api'), id: 'api' };
+    const laptop = machine(LAPTOP, 'Work laptop', true, { repositories: [second] });
+    const { test } = await open('/new', [
+      machine(MAC, 'Studio Mac', true, { repositories: [first] }),
+      laptop,
+    ]);
+    await click(button('Show path'));
+    expect(query('code.details')?.textContent).toBe(first.path);
+    await pick('#new-machine', LAPTOP);
+    expect(query('code.details')).toBeNull();
+    expect(button('Show path').getAttribute('aria-expanded')).toBe('false');
+    await click(button('Show path'));
+    expect(query('code.details')?.textContent).toBe(second.path);
+
+    const moved = { ...second, path: '/moved/api' };
+    const updated = { ...laptop, repositories: [moved] };
+    act(() => {
+      test.phone.realtime.setState({ machines: { [LAPTOP]: updated } });
+    });
+    expect(query('code.details')).toBeNull();
+    expect(text()).not.toContain(moved.path);
+    await click(button('Show path'));
+    expect(query('code.details')?.textContent).toBe(moved.path);
+  });
+
   it('keeps Start off while offline, without folders or without a prompt', async () => {
     await open('/new', [
       machine(MAC, 'Studio Mac', true),

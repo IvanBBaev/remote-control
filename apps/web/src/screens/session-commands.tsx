@@ -212,7 +212,7 @@ export function NewSessionScreen() {
             <ul className="repository-list">
               {repositories.map((candidate) => (
                 <RepositoryChoice
-                  key={candidate.id}
+                  key={JSON.stringify([machine.deviceId, candidate.id, candidate.path])}
                   repository={candidate}
                   checked={candidate.id === repository?.id}
                   onPick={() => {
