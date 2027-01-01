@@ -11,7 +11,10 @@ export const sessionName = (session: Session) => session.name ?? 'Session';
 
 /** Keep unique URLs intact. A copied ambiguous link needs its computer in the fragment. */
 export function sessionLink(machineId: string, id: string, ambiguous: boolean) {
-  const path = `/sessions/${encodeURIComponent(id)}`;
+  // Browsers resolve "." and ".." even when percent-encoded. A separate path
+  // keeps these IDs distinct from every ordinary single-segment link.
+  const segment = id === '.' || id === '..' ? `dot/${id.length}` : encodeURIComponent(id);
+  const path = `/sessions/${segment}`;
   return {
     to: ambiguous ? `${path}#machine=${encodeURIComponent(machineId)}` : path,
     // Keep an ordinary click pinned if another computer later reports the same ID.
@@ -22,11 +25,13 @@ export function sessionLink(machineId: string, id: string, ambiguous: boolean) {
 /** Both panes must choose the same computer, even when the list is sorted differently. */
 export function useSelectedSession(machines: RealtimeState['machines']) {
   const route = useMatch('/sessions/:id');
+  const dots = useMatch('/sessions/dot/:count')?.params.count;
   const location = useLocation();
   // The router's decoded param folds both "%2F" and "%252F" into a slash.
   // Session IDs are opaque. Decode the original segment exactly once.
-  const segment = location.pathname.split('/')[2];
-  if (!route || segment === undefined) return undefined;
+  let segment = route ? location.pathname.split('/')[2] : undefined;
+  if (dots === '1' || dots === '2') segment = '.'.repeat(Number(dots));
+  if (segment === undefined) return undefined;
   let id: string;
   try {
     id = decodeURIComponent(segment);

@@ -110,6 +110,7 @@ export const ROUTES: RouteObject[] = [
         children: [
           { path: '/sessions', element: <SessionsScreen /> },
           { path: '/sessions/:id', element: <SessionScreen /> },
+          { path: '/sessions/dot/:count', element: <SessionScreen /> },
           { path: '/requests/:id', element: <RequestScreen /> },
           { path: '/new', element: <NewSessionScreen /> },
         ],

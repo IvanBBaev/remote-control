@@ -246,6 +246,34 @@ describe('new session screen (M1-04)', () => {
     expect(query('#compose-text')).toBeNull();
   });
 
+  it.each(['.', '..'])('opens a newly started %s session and sends to its exact ID', async (id) => {
+    const api = repository(MAC, 'api');
+    const mac = machine(MAC, 'Studio Mac', true, {
+      repositories: [api],
+      sessions: [session({ id, name: 'Chosen', followUp: true })],
+    });
+    const { test, start } = await open('/new', [mac]);
+    start.mockResolvedValue(accepted(RID));
+    await write('#new-prompt', 'Go');
+    track(test, { machineId: MAC, kind: 'start', target: api.id, text: 'Go' });
+    await click(button('Start'));
+    answer(test, {
+      result: { t: 'decision_result', requestId: RID, result: 'accepted', sessionId: id },
+    });
+    const link = [...mounted!.container.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Open the session',
+    );
+    expect(link).toBeDefined();
+    const url = new URL(link!.getAttribute('href')!, 'https://app.example');
+    mounted!.unmount();
+    const { instruct } = await open(url.pathname + url.hash, [mac]);
+    expect(mounted!.heading()).toBe('Chosen');
+    instruct.mockResolvedValue(accepted(RID));
+    await write('#compose-text', 'Only here');
+    await click(button('Send'));
+    expect(instruct).toHaveBeenCalledExactlyOnceWith(MAC, id, 'Only here');
+  });
+
   it('offers the modes up to the folder bound and starts in the picked one (M2-09)', async () => {
     const api = { ...repository(MAC, 'api'), maxPermissionMode: 'acceptEdits' as const };
     const web = { ...repository(MAC, 'web'), maxPermissionMode: 'plan' as const };

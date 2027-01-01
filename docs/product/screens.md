@@ -248,7 +248,8 @@ screens through their accessible names, which are part of the screen contract:
   `#machine=<deviceId>` fragment. "Open the session" also uses the fragment if another
   computer already reports the new ID. Only the selected row is current. Opening a
   plain `/sessions/:id` URL without a prior selection keeps the original first-match
-  behavior.
+  behavior. The IDs `.` and `..` use `/sessions/dot/1` and `/sessions/dot/2` so browsers
+  preserve the selected session when opening a copied link.
 - Session (`/sessions/:id`) adds the thin view under the state line: the last prompt,
   the steps of the current turn (at most 20), the changed files and the last answer.
   A changed file shows its file name and `+N −M`; a tap shows the full path and its diff

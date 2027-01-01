@@ -100,6 +100,31 @@ describe('sessions list (M1-05)', () => {
     expect(text()).toContain('New session');
   });
 
+  it.each([
+    ['.', '/sessions/dot/1'],
+    ['..', '/sessions/dot/2'],
+    ['%2E', '/sessions/%252E'],
+    ['dot/1', '/sessions/dot%2F1'],
+  ] as const)('opens a copied list link for the exact ID %s', async (id, path) => {
+    const ids = ['.', '..', '%2E', 'dot/1'];
+    const mac = machine(
+      MAC,
+      'Studio Mac',
+      ids.map((key) => session({ id: key, name: `Chosen ${key}` })),
+    );
+    const laptop = machine(LAPTOP, 'Work laptop', [
+      session({ id, machineId: LAPTOP, name: 'Other' }),
+    ]);
+    await open('/sessions', [laptop, mac]);
+    const link = all('.session-list a')[ids.indexOf(id)]!;
+    const url = new URL(link.getAttribute('href')!, 'https://app.example');
+    expect(url.pathname).toBe(path);
+    expect(url.hash).toBe(`#machine=${MAC}`);
+    mounted!.unmount();
+    await open(url.pathname + url.hash, [laptop, mac]);
+    expect(mounted!.heading()).toBe(`Chosen ${id}`);
+  });
+
   it('keeps a unique selection pinned if another computer later reports that ID', async () => {
     const mac = machine(MAC, 'Studio Mac', [FIXTURE]);
     const test = await open('/sessions', [mac]);
@@ -123,6 +148,14 @@ describe('sessions list (M1-05)', () => {
 });
 
 describe('session view (M1-05, D21)', () => {
+  it('does not open a different session for an invalid dot count', async () => {
+    await open('/sessions/dot/3', [
+      machine(MAC, 'Studio Mac', [session({ id: 'dot' }), session({ id: '...' })]),
+    ]);
+    expect(text()).toContain('This session no longer exists.');
+    expect(all('#compose-text')).toHaveLength(0);
+  });
+
   it('resolves a copied session link against the indicated computer only', async () => {
     const mac = machine(MAC, 'Studio Mac', [FIXTURE]);
     const laptop = machine(LAPTOP, 'Air', [session({ machineId: LAPTOP, name: 'Other' })]);
