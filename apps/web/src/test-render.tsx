@@ -1,7 +1,8 @@
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import type { NavigateFunction } from 'react-router';
 
 import { AppStateProvider } from './app-state.js';
 import type { PlatformActions } from './app-state.js';
@@ -26,8 +27,8 @@ export interface Rendered {
   unmount(): void;
 }
 
-function LocationProbe({ onChange }: { onChange: (path: string) => void }) {
-  onChange(useLocation().pathname);
+function LocationProbe({ onChange }: { onChange: (path: string, go: NavigateFunction) => void }) {
+  onChange(useLocation().pathname, useNavigate());
   return null;
 }
 
@@ -64,6 +65,8 @@ const noPlatform: PlatformActions = {
 export interface RenderedApp extends Rendered {
   /** Current router path, as `useLocation()` sees it. */
   path(): string;
+  /** Move through the memory router's history, including fragments and state. */
+  go(delta: number): Promise<void>;
 }
 
 export interface RenderAppOptions {
@@ -90,6 +93,7 @@ export async function renderApp(
         : { status: 'signed-out' },
     });
   let current = path;
+  let navigate: NavigateFunction;
   const rendered = await render(
     <MemoryRouter initialEntries={[path]}>
       <AppStateProvider
@@ -101,14 +105,24 @@ export async function renderApp(
       >
         <AppRoutes />
         <LocationProbe
-          onChange={(p) => {
+          onChange={(p, go) => {
             current = p;
+            navigate = go;
           }}
         />
       </AppStateProvider>
     </MemoryRouter>,
   );
-  return { ...rendered, path: () => current };
+  return {
+    ...rendered,
+    path: () => current,
+    async go(delta) {
+      await act(async () => {
+        await navigate(delta);
+      });
+      await settle();
+    },
+  };
 }
 
 /** Lets every queued promise and timer-free continuation run inside `act`. */

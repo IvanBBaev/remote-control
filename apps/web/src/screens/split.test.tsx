@@ -164,6 +164,44 @@ describe('two-pane layout (M2-05)', () => {
     expect(detail()?.querySelector('h1')?.textContent).toBe('upper');
   });
 
+  it('tracks the selected computer across history for two sessions with the same ID', async () => {
+    const { test } = await open('/sessions/sess-1', 1280);
+    const laptop = {
+      ...machine,
+      deviceId: 'agent-air',
+      name: 'Air',
+      sessions: [{ ...session('sess-1', 'On the Air'), machineId: 'agent-air' }],
+    };
+    act(() => {
+      test.phone.realtime.setState({ machines: { [MAC]: machine, 'agent-air': laptop } });
+    });
+    const links = () => [...list()!.querySelectorAll<HTMLAnchorElement>('.session-list a')];
+    const current = () => links().map((link) => link.getAttribute('aria-current'));
+    // The existing plain URL picks the first snapshot, even though Air sorts first.
+    expect(mounted!.heading()).toBe('fix-tests');
+    expect(current()).toEqual([null, 'page', null]);
+    expect(links()[0]!.getAttribute('href')).toBe('/sessions/sess-1#machine=agent-air');
+    expect(links()[1]!.getAttribute('href')).toBe('/sessions/sess-1#machine=agent-mac');
+    expect(links()[2]!.getAttribute('href')).toBe('/sessions/sess-2');
+    await click(links()[0]!);
+    expect(mounted!.heading()).toBe('On the Air');
+    expect(current()).toEqual(['page', null, null]);
+    expect(document.activeElement).toBe(detail()?.querySelector('h1'));
+    await mounted!.go(-1);
+    expect(mounted!.heading()).toBe('fix-tests');
+    expect(current()).toEqual([null, 'page', null]);
+    await mounted!.go(1);
+    expect(mounted!.heading()).toBe('On the Air');
+    expect(current()).toEqual(['page', null, null]);
+
+    act(() => {
+      test.phone.realtime.setState({ machines: { [MAC]: machine } });
+    });
+    expect(current()).toEqual([null, null]);
+    expect(text()).toContain('This session no longer exists.');
+    expect(detail()?.querySelector('#compose-text')).toBeNull();
+  });
+
   it('requires a new tap for the same file in another session', async () => {
     const { test } = await open('/sessions/sess-1', 1280);
     const asked = vi.spyOn(test.phone, 'diff').mockImplementation(() => undefined);

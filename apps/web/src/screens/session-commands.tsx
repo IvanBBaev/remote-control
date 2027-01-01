@@ -11,6 +11,7 @@ import type { CommandView, MachineView } from '../realtime/realtime-store.js';
 import { ErrorNotice, Notice, Screen } from './layout.js';
 import { commandText, failureText } from './request-status.js';
 import type { Failure } from './request-status.js';
+import { sessionLink } from './session-list.js';
 
 /** The longest prompt the protocol carries (`StartSession.prompt`, `Instruction.text`). */
 export const MAX_PROMPT_LENGTH = 16_384;
@@ -71,6 +72,16 @@ function CommandStatus({
   readonly failure: Failure | undefined;
 }) {
   const sessionId = view?.result?.result === 'accepted' ? view.result.sessionId : undefined;
+  const { phone } = useAppState();
+  const ambiguous = useStore(
+    phone.realtime,
+    (state) =>
+      sessionId !== undefined &&
+      Object.values(state.machines).some(
+        (machine) =>
+          machine.deviceId !== view?.machineId && machine.sessions.some((s) => s.id === sessionId),
+      ),
+  );
   return (
     <>
       {failure !== undefined && <ErrorNotice>{failureText(failure)}</ErrorNotice>}
@@ -81,9 +92,9 @@ function CommandStatus({
         ) : (
           <ErrorNotice>{status}</ErrorNotice>
         ))}
-      {sessionId !== undefined && (
+      {sessionId !== undefined && view !== undefined && (
         <div className="actions">
-          <Link className="button primary" to={`/sessions/${encodeURIComponent(sessionId)}`}>
+          <Link className="button primary" {...sessionLink(view.machineId, sessionId, ambiguous)}>
             Open the session
           </Link>
         </div>

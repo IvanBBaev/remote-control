@@ -100,6 +100,22 @@ describe('sessions list (M1-05)', () => {
     expect(text()).toContain('New session');
   });
 
+  it('keeps a unique selection pinned if another computer later reports that ID', async () => {
+    const mac = machine(MAC, 'Studio Mac', [FIXTURE]);
+    const test = await open('/sessions', [mac]);
+    const link = mounted!.container.querySelector<HTMLAnchorElement>('.session-list a')!;
+    expect(link.getAttribute('href')).toBe('/sessions/sess-1');
+    await click(link);
+    const laptop = machine(LAPTOP, 'Air', [session({ machineId: LAPTOP, name: 'Other' })]);
+    act(() => {
+      test.phone.realtime.setState({ machines: { [LAPTOP]: laptop, [MAC]: mac } });
+    });
+    expect(mounted!.heading()).toBe('fix-tests');
+    await mounted!.go(-1);
+    await mounted!.go(1);
+    expect(mounted!.heading()).toBe('fix-tests');
+  });
+
   it('says so when no computer has a session', async () => {
     await open('/sessions', [machine(MAC, 'Studio Mac', [])]);
     expect(text()).toContain('No sessions yet.');
@@ -107,6 +123,23 @@ describe('sessions list (M1-05)', () => {
 });
 
 describe('session view (M1-05, D21)', () => {
+  it('resolves a copied session link against the indicated computer only', async () => {
+    const mac = machine(MAC, 'Studio Mac', [FIXTURE]);
+    const laptop = machine(LAPTOP, 'Air', [session({ machineId: LAPTOP, name: 'Other' })]);
+    await open('/sessions/sess-1#machine=agent-laptop', [mac, laptop]);
+    expect(mounted!.heading()).toBe('Other');
+    expect(text()).not.toContain('Fix the failing test');
+  });
+
+  it.each(['missing', '', 'agent-laptop&machine=other'])(
+    'does not fall back to another computer for an invalid target %s',
+    async (target) => {
+      await open(`/sessions/sess-1#machine=${target}`, [machine(MAC, 'Studio Mac', [FIXTURE])]);
+      expect(text()).toContain('This session no longer exists.');
+      expect(all('#compose-text')).toHaveLength(0);
+    },
+  );
+
   it('renders a fixture session that fits in one message', async () => {
     const snapshot: SnapshotMessage = {
       t: 'snapshot',

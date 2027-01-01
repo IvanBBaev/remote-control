@@ -1,7 +1,7 @@
 import { HOOK_SEEN, NO_HOOK_SEEN, SETUP_CHECKLIST } from '@remote-control/protocol';
 import type { ChangedFile, PairedDevice, Repository } from '@remote-control/protocol';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link } from 'react-router';
 import { useStore } from 'zustand';
 
 import { useAppState } from '../app-state.js';
@@ -18,7 +18,7 @@ import { historySummary, machineUsage, usageSummary } from '../realtime/usage-st
 import { DiffView } from './diff-view.js';
 import { ErrorNotice, Notice, Screen } from './layout.js';
 import { ComposeBox } from './session-commands.js';
-import { SessionList, sessionName } from './session-list.js';
+import { SessionList, sessionName, useSelectedSession } from './session-list.js';
 import { useWideLayout } from './use-wide-layout.js';
 
 /** Match the minute, hour and day boundaries used by ago(). */
@@ -334,15 +334,6 @@ export function SessionsScreen() {
   );
 }
 
-/** The session with `id` and the computer it runs on, from the latest snapshots. */
-const findSession = (machines: RealtimeState['machines'], id: string) => {
-  for (const machine of Object.values(machines)) {
-    const session = machine.sessions.find((candidate) => candidate.id === id);
-    if (session !== undefined) return { machineId: machine.deviceId, session };
-  }
-  return undefined;
-};
-
 /** The file name of a path (D21: the full path only on a tap). */
 export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? 'File';
@@ -376,12 +367,9 @@ function ChangedFileItem(props: {
  * changed and the last answer, plus the follow-up compose box (M1-04). Diffs only on a tap.
  */
 export function SessionScreen() {
-  const { id = '' } = useParams();
   const { phone } = useAppState();
-  const found = findSession(
-    useStore(phone.realtime, (state) => state.machines),
-    id,
-  );
+  const machines = useStore(phone.realtime, (state) => state.machines);
+  const found = useSelectedSession(machines);
   const connected = useStore(phone.realtime, (state) => state.connection === 'open');
   if (found === undefined) {
     return (

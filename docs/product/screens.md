@@ -233,8 +233,9 @@ screens through their accessible names, which are part of the screen contract:
   disabled with "This session runs in a terminal. Continue it there.", "This session has
   ended." or "Offline.". A live update keeps the draft on the same computer. If the
   same session ID resolves to another computer, the box starts empty and shows no
-  delivery status from the previous computer. Unknown id: "This session no longer
-  exists." ("Connecting…" before the first connection).
+  delivery status from the previous computer. An unknown ID or a missing selected
+  computer shows "This session no longer exists." ("Connecting…" before the first
+  connection).
 
 ### Sessions and the live feed (M1-05, D21)
 
@@ -242,6 +243,12 @@ screens through their accessible names, which are part of the screen contract:
   by name; computers without sessions are left out). Each row links to the session and
   shows its name (else "Session"), a state badge (Starting, Working, Needs you, Idle,
   Ended) and the status line (what it waits for, e.g. "Waiting for approval").
+- Session links keep the selected computer in the browser history. When two computers
+  report the same session ID, the list distinguishes the links with a local
+  `#machine=<deviceId>` fragment. "Open the session" also uses the fragment if another
+  computer already reports the new ID. Only the selected row is current. Opening a
+  plain `/sessions/:id` URL without a prior selection keeps the original first-match
+  behavior.
 - Session (`/sessions/:id`) adds the thin view under the state line: the last prompt,
   the steps of the current turn (at most 20), the changed files and the last answer.
   A changed file shows its file name and `+N −M`; a tap shows the full path and its diff

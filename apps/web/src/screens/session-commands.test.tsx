@@ -230,6 +230,20 @@ describe('new session screen (M1-04)', () => {
       (a) => a.textContent === 'Open the session',
     );
     expect(link?.getAttribute('href')).toBe('/sessions/sess%2F9');
+
+    // The new session may not appear in the Mac's snapshot until after the answer.
+    const laptop = machine(LAPTOP, 'Work laptop', true, {
+      sessions: [session({ id: 'sess/9', machineId: LAPTOP, followUp: true })],
+    });
+    act(() => {
+      test.phone.realtime.setState((state) => ({
+        machines: { ...state.machines, [LAPTOP]: laptop },
+      }));
+    });
+    expect(link?.getAttribute('href')).toBe('/sessions/sess%2F9#machine=agent-mac');
+    await click(link!);
+    expect(text()).toContain('This session no longer exists.');
+    expect(query('#compose-text')).toBeNull();
   });
 
   it('offers the modes up to the folder bound and starts in the picked one (M2-09)', async () => {
@@ -320,6 +334,42 @@ describe('new session screen (M1-04)', () => {
 });
 
 describe('session compose box (M1-04)', () => {
+  it('distinguishes a literal %2F from a slash on the selected computer', async () => {
+    const literal = session({ id: 'a%2Fb', name: 'Literal', followUp: true });
+    const slash = session({ id: 'a/b', name: 'Slash', followUp: true });
+    const mac = machine(MAC, 'Studio Mac', true, { sessions: [slash, literal] });
+    const laptop = machine(LAPTOP, 'Work laptop', true, {
+      sessions: [{ ...literal, machineId: LAPTOP, name: 'Other' }],
+    });
+    const { instruct } = await open('/sessions', [mac, laptop]);
+    instruct.mockResolvedValue(accepted(RID));
+    const links = mounted!.container.querySelectorAll<HTMLAnchorElement>('.session-list a');
+    expect(links[1]!.getAttribute('href')).toBe('/sessions/a%252Fb#machine=agent-mac');
+    await click(links[1]!);
+    expect(mounted!.heading()).toBe('Literal');
+    await write('#compose-text', 'Only here');
+    await click(button('Send'));
+    expect(instruct).toHaveBeenCalledExactlyOnceWith(MAC, literal.id, 'Only here');
+    await mounted!.go(-1);
+    await click(query<HTMLAnchorElement>('.session-list a')!);
+    expect(mounted!.heading()).toBe('Slash');
+  });
+
+  it('sends a follow-up to the chosen computer even when another has the same ID', async () => {
+    const mac = machine(MAC, 'Studio Mac', true, { sessions: [session({ followUp: true })] });
+    const laptop = machine(LAPTOP, 'Work laptop', true, {
+      sessions: [session({ machineId: LAPTOP, name: 'On the laptop', followUp: true })],
+    });
+    const { instruct } = await open('/sessions', [mac, laptop]);
+    instruct.mockResolvedValue(accepted(RID));
+    const links = mounted!.container.querySelectorAll<HTMLAnchorElement>('.session-list a');
+    await click(links[1]!);
+    expect(mounted!.heading()).toBe('On the laptop');
+    await write('#compose-text', 'On this computer');
+    await click(button('Send'));
+    expect(instruct).toHaveBeenCalledExactlyOnceWith(LAPTOP, 'sess-1', 'On this computer');
+  });
+
   it('keeps a draft on refresh but never transfers it to another computer', async () => {
     const live = session({ followUp: true });
     const mac = machine(MAC, 'Studio Mac', true, { sessions: [live] });

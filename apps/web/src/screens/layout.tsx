@@ -14,12 +14,12 @@ export interface ScreenProps {
 
 /** One screen: a header with the title (the `<h1>`) and the content below it. */
 export function Screen({ title, back, children }: ScreenProps) {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const heading = useRef<HTMLHeadingElement>(null);
   // A live update to a session or request must not steal focus from its controls.
   useEffect(() => {
     heading.current?.focus();
-  }, [pathname]);
+  }, [pathname, hash]);
   return (
     <section className="screen" aria-labelledby="screen-title">
       <header className="screen-header">
