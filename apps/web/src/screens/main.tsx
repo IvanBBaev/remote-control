@@ -439,7 +439,11 @@ export function SessionScreen() {
           <p className="session-text">{session.lastAnswer}</p>
         </div>
       )}
-      <ComposeBox key={session.id} machineId={machineId} session={session} />
+      <ComposeBox
+        key={JSON.stringify([machineId, session.id])}
+        machineId={machineId}
+        session={session}
+      />
     </Screen>
   );
 }

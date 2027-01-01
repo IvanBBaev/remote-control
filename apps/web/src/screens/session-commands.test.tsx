@@ -320,6 +320,57 @@ describe('new session screen (M1-04)', () => {
 });
 
 describe('session compose box (M1-04)', () => {
+  it('keeps a draft on refresh but never transfers it to another computer', async () => {
+    const live = session({ followUp: true });
+    const mac = machine(MAC, 'Studio Mac', true, { sessions: [live] });
+    const laptop = machine(LAPTOP, 'Work laptop', true, {
+      sessions: [{ ...live, machineId: LAPTOP, name: 'Laptop session' }],
+    });
+    const { test, instruct } = await open('/sessions/sess-1', [mac, laptop]);
+    await write('#compose-text', 'Run on the Mac');
+    const refreshed = { ...mac, sessions: [{ ...live, statusText: 'Ready' }] };
+    act(() => {
+      test.phone.realtime.setState({ machines: { [MAC]: refreshed, [LAPTOP]: laptop } });
+    });
+    expect(text()).toContain('Ready');
+    expect(query<HTMLTextAreaElement>('#compose-text')?.value).toBe('Run on the Mac');
+
+    // The Mac stops reporting this ID. The route now resolves to the laptop.
+    act(() => {
+      test.phone.realtime.setState({ machines: { [LAPTOP]: laptop } });
+    });
+    expect(mounted!.heading()).toBe('Laptop session');
+    expect(query<HTMLTextAreaElement>('#compose-text')?.value).toBe('');
+    expect(button('Send').disabled).toBe(true);
+    expect(instruct).not.toHaveBeenCalled();
+  });
+
+  it('leaves a pending follow-up and its eventual answer on the original computer', async () => {
+    const live = session({ followUp: true });
+    const { test, instruct } = await open('/sessions/sess-1', [
+      machine(MAC, 'Studio Mac', true, { sessions: [live] }),
+    ]);
+    instruct.mockResolvedValue(accepted(RID));
+    await write('#compose-text', 'First');
+    track(test, { machineId: MAC, kind: 'instruct', target: live.id, text: 'First' });
+    await click(button('Send'));
+    expect(text()).toContain('Waiting for your computer');
+
+    const laptop = machine(LAPTOP, 'Work laptop', true, {
+      sessions: [{ ...live, machineId: LAPTOP }],
+    });
+    act(() => {
+      test.phone.realtime.setState({ machines: { [LAPTOP]: laptop } });
+    });
+    await write('#compose-text', 'Second');
+    expect(button('Send').disabled).toBe(false);
+    expect(text()).not.toContain('Waiting for your computer');
+    answer(test, { result: { t: 'decision_result', requestId: RID, result: 'accepted' } });
+    expect(text()).not.toContain('Sent to the session.');
+    expect(query<HTMLTextAreaElement>('#compose-text')?.value).toBe('Second');
+    expect(instruct).toHaveBeenCalledExactlyOnceWith(MAC, live.id, 'First');
+  });
+
   it.each(['Next message', 'First'])(
     'keeps a new draft typed during confirmation: %s',
     async (draft) => {

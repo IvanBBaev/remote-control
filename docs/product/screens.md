@@ -231,8 +231,10 @@ screens through their accessible names, which are part of the screen contract:
   status line, the live feed (below), and the compose box. The box is enabled only when the agent marks the
   session `followUp` (a background session) and the computer is online; otherwise it is
   disabled with "This session runs in a terminal. Continue it there.", "This session has
-  ended." or "Offline.". Unknown id: "This session no longer exists." ("Connecting…"
-  before the first connection).
+  ended." or "Offline.". A live update keeps the draft on the same computer. If the
+  same session ID resolves to another computer, the box starts empty and shows no
+  delivery status from the previous computer. Unknown id: "This session no longer
+  exists." ("Connecting…" before the first connection).
 
 ### Sessions and the live feed (M1-05, D21)
 
